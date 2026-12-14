@@ -7,6 +7,6 @@ contextBridge.exposeInMainWorld('pl', {
     return r.data;
   },
   on: (ch, cb) => {
-    if (['pl:queue', 'pl:state', 'pl:prop', 'pl:loaded', 'pl:error', 'pl:osd'].includes(ch)) ipcRenderer.on(ch, (_e, d) => cb(d));
+    if (['pl:queue', 'pl:state', 'pl:prop', 'pl:loaded', 'pl:error', 'pl:osd', 'pl:mini', 'pl:rec'].includes(ch)) ipcRenderer.on(ch, (_e, d) => cb(d));
   },
 });

@@ -5,6 +5,7 @@ const crypto = require('crypto');
 const { Xtream, parseM3uLink } = require('./src/xtream');
 const { Mpv } = require('./src/mpv');
 const { raiseVideo } = require('./src/win32');
+const { Recorder } = require('./src/recorder');
 
 app.setName('Orbyt');
 if (process.env.ORBYT_DATA) app.setPath('userData', process.env.ORBYT_DATA); // separate profile for testing
@@ -28,7 +29,7 @@ const SETTINGS_FILE = path.join(DATA, 'settings.json');
 const DEFAULT_SETTINGS = {
   liveFormat: 'ts', hwdec: true, quality: 'high', smooth: true, deinterlace: true, fullscreen: false,
   bufferMB: 512, audioLang: 'eng,en', subLang: '', userAgent: '', mpvPath: '',
-  pinHash: '', lockAdult: true, cleanNames: true, mergeDupes: true,
+  pinHash: '', lockAdult: true, cleanNames: true, mergeDupes: true, startLast: false,
 };
 
 function readJson(f, fallback) { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return fallback; } }
@@ -100,10 +101,11 @@ function openAccount(acc) {
   xt = makeSource(acc, acc.id);
   userFile = path.join(DATA, `user-${acc.id}.json`);
   user = { favorites: { live: [], vod: [], series: [] }, progress: {}, recent: [], locked: { live: [], vod: [], series: [] }, hidden: { live: [], vod: [], series: [] },
-    catOrder: { live: [], vod: [], series: [] }, catSetup: false, reminders: [], ...readJson(userFile, {}) };
+    catOrder: { live: [], vod: [], series: [] }, catSetup: false, reminders: [], lists: [], schedule: [], ...readJson(userFile, {}) };
   for (const k of ['locked', 'hidden', 'catOrder']) user[k] = { live: [], vod: [], series: [], ...(user[k] || {}) };
   guideIndex = null;
   scheduleReminders();
+  scheduleRecordings();
 }
 async function connect(acc) {
   openAccount(acc);
@@ -122,9 +124,14 @@ let videoWin = null, ctrlWin = null, publicQueue = null, props = {}, lastTimeSen
 const TITLE_H = 38;
 const playerOpen = () => !!(videoWin && !videoWin.isDestroyed());
 
+let mini = false; // mini player: a small window in the corner while you browse the app
 function playerBounds() {
   const b = win.getContentBounds();
   if (win.isFullScreen()) return b;
+  if (mini) {
+    const w = Math.round(Math.max(320, Math.min(460, b.width * 0.32))), h = Math.round(w * 9 / 16);
+    return { x: b.x + b.width - w - 22, y: b.y + b.height - h - 22, width: w, height: h };
+  }
   return { x: b.x, y: b.y + TITLE_H, width: b.width, height: Math.max(100, b.height - TITLE_H) };
 }
 function syncPlayer() {
@@ -136,7 +143,8 @@ function syncPlayer() {
 }
 
 async function openPlayer() {
-  if (playerOpen()) { ctrlWin.focus(); return; }
+  closeMulti();
+  if (playerOpen()) { if (!mini) ctrlWin.focus(); return; }
   const b = playerBounds();
   const common = { ...b, frame: false, show: false, resizable: false, movable: false, minimizable: false, maximizable: false,
     fullscreenable: false, skipTaskbar: true, hasShadow: false, roundedCorners: false, thickFrame: false };
@@ -168,7 +176,7 @@ function closePlayer() {
   clearTimeout(sleepTimer); sleepAt = 0;
   mpv.stop();
   for (const w of [ctrlWin, videoWin]) if (w && !w.isDestroyed()) w.destroy();
-  ctrlWin = videoWin = null; publicQueue = null; props = {};
+  ctrlWin = videoWin = null; publicQueue = null; props = {}; mini = false;
   if (win && !win.isDestroyed()) { if (win.isFullScreen()) win.setFullScreen(false); win.focus(); }
 }
 
@@ -180,13 +188,13 @@ function wid() {
 async function startPlayback(queue) {
   publicQueue = {
     mode: queue.mode, index: queue.index,
-    items: queue.items.map(({ title, logo, num, liveId, sub, poster, archive, quality }) => ({ title, logo, num, liveId, sub, poster, archive, quality })),
+    items: queue.items.map(({ title, logo, num, liveId, sub, poster, archive, quality, chId }) => ({ title, logo, num, liveId, sub, poster, archive, quality, chId })),
   };
   await openPlayer();
   sendCtrl('pl:queue', publicQueue);
   await mpv.play(queue, wid());
   fixVideoLayer();
-  if (settings.fullscreen && !win.isFullScreen()) win.setFullScreen(true);
+  if (settings.fullscreen && !mini && !win.isFullScreen()) win.setFullScreen(true);
 }
 
 mpv.on('state', (s) => {
@@ -214,7 +222,26 @@ mpv.on('progress', ({ item, pos, dur }) => {
 
 let volTimer = null;
 const plHandlers = {
-  snapshot: () => ({ queue: publicQueue, props, fullscreen: win.isFullScreen(), loading: mpv.loading }),
+  snapshot: () => ({ queue: publicQueue, props, fullscreen: win.isFullScreen(), loading: mpv.loading, mini, recording: currentRecording() }),
+  mini: (v) => {
+    mini = v == null ? !mini : !!v;
+    if (mini && win.isFullScreen()) win.setFullScreen(false);
+    syncPlayer();
+    sendCtrl('pl:mini', mini);
+    if (mini) win.focus(); else ctrlWin.focus();
+    return mini;
+  },
+  record: ({ title, end }) => {
+    const it = mpv.current(); if (!it || !it.chId) throw new Error('Only live channels can be recorded.');
+    const on = recorder.isRecording(it.chId);
+    if (on) { recorder.stop(on.id); mpv.osd('Recording stopped. Find it under Recordings.', 3000); return null; }
+    return startRecording({ channelId: it.chId, channelName: it.title, title: title || it.title, end }).then((r) => { mpv.osd(`Recording ${r.title}`, 2500); return r; });
+  },
+  multiview: () => {
+    const it = mpv.current(); if (!it || !it.chId) return;
+    const spec = { id: it.chId, name: it.title, logo: it.logo, num: it.num, liveId: it.liveId };
+    openMulti([spec]);
+  },
   pause: () => mpv.cmd(['cycle', 'pause']),
   setPause: (v) => mpv.set('pause', !!v),
   seek: ({ sec, mode }) => mpv.cmd(['seek', sec, mode || 'relative', 'exact']),
@@ -229,7 +256,7 @@ const plHandlers = {
   go: (i) => mpv.go(i),
   track: ({ kind, id }) => mpv.set(kind, id),
   subToggle: () => mpv.cmd(['cycle', 'sub-visibility']),
-  fullscreen: (v) => { win.setFullScreen(v == null ? !win.isFullScreen() : !!v); },
+  fullscreen: (v) => { if (mini) { mini = false; sendCtrl('pl:mini', false); } win.setFullScreen(v == null ? !win.isFullScreen() : !!v); },
   close: () => closePlayer(),
   epg: (id) => xt.shortEpg(id, 4),
   reloadLive: () => { const q = mpv.queue; if (q) mpv.go(q.index); },
@@ -437,7 +464,7 @@ handle('reminders:toggle', (r) => {
 handle('user:pref', (k, v) => { user.prefs = user.prefs || {}; if (v == null) delete user.prefs[k]; else user.prefs[k] = v; saveUser(); return user.prefs; });
 // Display-only settings: saved without restarting the player.
 handle('settings:ui', (patch) => {
-  const ok = ['cleanNames', 'mergeDupes'];
+  const ok = ['cleanNames', 'mergeDupes', 'startLast'];
   for (const k of Object.keys(patch)) if (ok.includes(k)) settings[k] = patch[k];
   writeJson(SETTINGS_FILE, settings);
   return settings;
@@ -500,7 +527,7 @@ handle('play:catchup', async ({ channel, prog }) => {
 // Live: channels = [{id, name, num}], index = channel to start on
 handle('play:live', async ({ channels, index }) => {
   const items = channels.map((c) => ({
-    key: 'live:' + (c.rid || c.id), liveId: c.epgId || c.id, title: c.name, num: c.num || 0, logo: c.logo || '', archive: !!c.archive, quality: c.quality || '',
+    key: 'live:' + (c.rid || c.id), chId: c.id, liveId: c.epgId || c.id, title: c.name, num: c.num || 0, logo: c.logo || '', archive: !!c.archive, quality: c.quality || '',
     resolve: () => xt.streamUrl('live', c.id, null, settings.liveFormat), headers: hdrs('live', c.id),
     // the same channel in another quality: used when this stream stops working
     fallbacks: (c.alts || []).map((id) => () => xt.streamUrl('live', id, null, settings.liveFormat)),
@@ -538,7 +565,7 @@ handle('play:series', async ({ series, episodes, index, fromStart }) => {
   return true;
 });
 
-handle('play:stop', () => { closePlayer(); return true; });
+handle('play:stop', () => { closePlayer(); closeMulti(); return true; });
 handle('open:external', (url) => { if (/^https?:\/\//.test(url)) shell.openExternal(url); return true; });
 
 // ---------- updates (GitHub Releases) ----------
@@ -571,6 +598,231 @@ handle('update:check', async () => {
 handle('update:install', () => { if (updater && updateState.status === 'ready') { mpv.stop(); setImmediate(() => updater.quitAndInstall(false, true)); } return true; });
 
 // ---------- window ----------
+// ---------- own channel lists ----------
+handle('lists:save', (lists) => {
+  user.lists = (Array.isArray(lists) ? lists : []).slice(0, 50).map((l) => ({ id: String(l.id), name: String(l.name || 'My list').slice(0, 60), ids: (l.ids || []).map(Number).filter(Boolean).slice(0, 2000) }));
+  saveUser();
+  return user.lists;
+});
+
+// ---------- recordings ----------
+const { findMpv } = require('./src/mpv');
+const recorder = new Recorder({
+  findBin: () => findMpv(settings.mpvPath),
+  // the test profile keeps its recordings to itself
+  dir: process.env.ORBYT_DATA ? path.join(DATA, 'Recordings') : path.join(app.getPath('videos'), 'Orbyt'),
+  indexFile: path.join(DATA, 'recordings.json'),
+  logDir: path.join(DATA, 'mpv'),
+});
+recorder.on('change', () => { send('rec:change'); sendCtrl('pl:rec', currentRecording()); });
+recorder.on('done', (r) => {
+  if (Notification.isSupported()) {
+    const n = new Notification({ title: 'Recording finished', body: `${r.title} (${r.channelName}) is ready to watch.`, icon: path.join(__dirname, 'build', 'icon.png') });
+    n.on('click', () => { if (win) { win.show(); win.focus(); } send('rec:open'); });
+    n.show();
+  }
+});
+recorder.on('failed', (r) => send('rec:failed', r));
+function currentRecording() { const it = mpv.current(); return it && it.chId ? recorder.isRecording(it.chId) : null; }
+
+async function startRecording({ channelId, channelName, title, end }) {
+  const url = await xt.streamUrl('live', channelId, null, 'ts');
+  if (!url) throw new Error("Can't open this channel to record it.");
+  // a couple of minutes extra: programmes often start or end a little late
+  return recorder.start({ channelId, channelName, title, end: end ? end + 2 * 60000 : 0 }, url, hdrs('live', channelId), settings.userAgent);
+}
+
+let recTimers = [];
+function scheduleRecordings() {
+  recTimers.forEach(clearTimeout); recTimers = [];
+  if (!user) return;
+  const now = Date.now();
+  const before = user.schedule.length;
+  user.schedule = user.schedule.filter((r) => r.end > now);
+  if (user.schedule.length !== before) saveUser();
+  for (const r of user.schedule) {
+    const at = r.start - 60000 - now; // start a minute early
+    if (at > 2 ** 31 - 1) continue;
+    recTimers.push(setTimeout(() => {
+      user.schedule = user.schedule.filter((x) => x.id !== r.id); saveUser();
+      startRecording({ channelId: r.channelId, channelName: r.channelName, title: r.title, end: r.end })
+        .catch((e) => send('rec:failed', { ...r, error: e.message }))
+        .finally(() => send('rec:change'));
+    }, Math.max(0, at)));
+  }
+}
+handle('rec:list', () => ({ ...recorder.list(), scheduled: user ? user.schedule : [], dir: recorder.dir }));
+handle('rec:now', (o) => startRecording(o));
+handle('rec:stop', (id) => { recorder.stop(id); return true; });
+handle('rec:schedule', (r) => {
+  const id = r.channelId + ':' + r.start;
+  const i = user.schedule.findIndex((x) => x.id === id);
+  if (i >= 0) user.schedule.splice(i, 1);
+  else user.schedule.push({ id, channelId: r.channelId, channelName: r.channelName, title: r.title, start: r.start, end: r.end });
+  user.schedule.sort((a, b) => a.start - b.start);
+  saveUser(); scheduleRecordings(); send('rec:change');
+  return user.schedule;
+});
+handle('rec:delete', async (id) => {
+  const x = recorder.remove(id); if (!x) return false;
+  try { await shell.trashItem(x.file); } catch {} // to the Recycle Bin, so it can be brought back
+  return true;
+});
+handle('rec:play', async (id) => {
+  const x = recorder.list().done.find((r) => r.id === id);
+  if (!x) throw new Error('This recording is no longer there.');
+  const when = new Date(x.start).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  const key = 'rec:' + x.id, p = user.progress[key];
+  await startPlayback({ mode: 'vod', index: 0, start: p && !p.done ? p.pos : 0,
+    items: [{ key, title: x.title, sub: `${x.channelName} · recorded ${when}`, url: x.file, poster: '', meta: { kind: 'rec', id: x.id, name: x.title } }] });
+  return true;
+});
+handle('rec:folder', () => { fs.mkdirSync(recorder.dir, { recursive: true }); shell.openPath(recorder.dir); return true; });
+
+// ---------- multiview: up to four channels at once ----------
+// A black box window over the app holds one small native window per channel, each with its own mpv,
+// and a transparent page on top with the labels and buttons.
+let mv = null; // { box, ctrl, slots: [{ ch, win, mpv } | null], layout, audio }
+const mvOpen = () => !!(mv && mv.box && !mv.box.isDestroyed());
+const mvSend = (ch, d) => { if (mvOpen() && mv.ctrl && !mv.ctrl.isDestroyed()) mv.ctrl.webContents.send(ch, d); };
+function mvRects() {
+  const b = playerBounds(), top = 0, gap = 3;
+  const W = b.width, H = b.height - top;
+  const n = mv.layout;
+  const cells = n === 2
+    ? [[0, 0, 0.5, 1], [0.5, 0, 0.5, 1]]
+    : [[0, 0, 0.5, 0.5], [0.5, 0, 0.5, 0.5], [0, 0.5, 0.5, 0.5], [0.5, 0.5, 0.5, 0.5]];
+  return cells.map(([x, y, w, h]) => {
+    const rx = Math.round(x * W) + (x ? gap : 0), ry = top + Math.round(y * H) + (y ? gap : 0);
+    return { x: rx, y: ry, width: Math.round(w * W) - (x ? gap : 0), height: Math.round(h * H) - (y ? gap : 0) };
+  });
+}
+function syncMulti() {
+  if (!mvOpen()) return;
+  const b = playerBounds();
+  mv.box.setBounds(b);
+  if (mv.ctrl && !mv.ctrl.isDestroyed()) mv.ctrl.setBounds(b);
+  const rects = mvRects();
+  mv.slots.forEach((s, i) => { if (s && s.win && !s.win.isDestroyed()) { const r = rects[i]; s.win.setBounds({ x: b.x + r.x, y: b.y + r.y, width: r.width, height: r.height }); } });
+  mvSend('mv:layout', mvState());
+}
+function mvState() {
+  return { layout: mv.layout, audio: mv.audio, rects: mvRects(), fullscreen: win.isFullScreen(),
+    slots: mv.slots.slice(0, mv.layout).map((s) => (s ? { ch: s.ch, loading: s.loading, error: s.error } : null)) };
+}
+async function openMulti(specs) {
+  if (playerOpen()) closePlayer();
+  if (!mvOpen()) {
+    const b = playerBounds();
+    const common = { ...b, frame: false, show: false, resizable: false, movable: false, minimizable: false, maximizable: false,
+      fullscreenable: false, skipTaskbar: true, hasShadow: false, roundedCorners: false, thickFrame: false };
+    mv = { slots: [null, null, null, null], layout: 4, audio: 0 };
+    mv.box = new BaseWindow({ ...common, parent: win, backgroundColor: '#05060a', focusable: false });
+    mv.ctrl = new BrowserWindow({ ...common, parent: mv.box, transparent: true, backgroundColor: '#00000000',
+      webPreferences: { preload: path.join(__dirname, 'mv-preload.js'), contextIsolation: true, sandbox: true } });
+    mv.ctrl.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    mv.ctrl.webContents.on('will-navigate', (e) => e.preventDefault());
+    const ready = new Promise((r) => mv.ctrl.webContents.once('did-finish-load', r));
+    mv.ctrl.loadFile(path.join(__dirname, 'renderer', 'multiview.html'));
+    await ready;
+    mv.box.showInactive();
+    mv.ctrl.show(); mv.ctrl.focus();
+    send('player:state', { playing: true, mode: 'multi', title: 'Multiview', key: 'multi' });
+  }
+  for (const spec of specs) {
+    const free = mv.slots.findIndex((s, i) => i < mv.layout && !s);
+    if (free < 0) break;
+    await mvSet(free, spec);
+  }
+  mvSend('mv:layout', mvState());
+}
+function mvItem(c) {
+  return { key: 'live:' + c.id, chId: c.id, liveId: c.liveId || c.id, title: c.name, num: c.num || 0, logo: c.logo || '',
+    resolve: () => xt.streamUrl('live', c.id, null, settings.liveFormat), headers: hdrs('live', c.id),
+    fallbacks: (c.alts || []).map((id) => () => xt.streamUrl('live', id, null, settings.liveFormat)) };
+}
+async function mvSet(i, spec) {
+  if (!mvOpen()) return;
+  let s = mv.slots[i];
+  if (!s) {
+    const b = playerBounds(), r = mvRects()[i];
+    const w = new BaseWindow({ x: b.x + r.x, y: b.y + r.y, width: r.width, height: r.height, parent: mv.box, frame: false, show: false, focusable: false,
+      resizable: false, movable: false, minimizable: false, maximizable: false, fullscreenable: false, skipTaskbar: true, hasShadow: false,
+      roundedCorners: false, thickFrame: false, backgroundColor: '#000000' });
+    const player = new Mpv(() => ({ ...settings, lite: true, fullscreen: false }), path.join(DATA, 'mpv-tile' + i));
+    s = mv.slots[i] = { win: w, mpv: player, ch: null, loading: true, error: false };
+    const fix = () => { let n = 0; const t = setInterval(() => { if (w.isDestroyed() || ++n > 30) return clearInterval(t); try { raiseVideo(winId(w)); } catch {} }, 100); };
+    player.on('loaded', () => { s.loading = false; s.error = false; fix(); if (mv && mv.ctrl && !mv.ctrl.isDestroyed()) mv.ctrl.moveTop(); mvSend('mv:layout', mvState()); });
+    player.on('error', () => { s.loading = false; s.error = true; mvSend('mv:layout', mvState()); });
+    player.on('osd', (o) => mvSend('mv:osd', { slot: i, text: o.text }));
+    w.showInactive();
+    mv.ctrl.moveTop();
+  }
+  s.ch = spec; s.loading = true; s.error = false;
+  mvSend('mv:layout', mvState());
+  await s.mpv.play({ mode: 'live', items: [mvItem(spec)], index: 0 }, winId(s.win));
+  await s.mpv.set('mute', i !== mv.audio);
+  mv.ctrl.moveTop();
+}
+function mvRemove(i) {
+  const s = mv && mv.slots[i]; if (!s) return;
+  s.mpv.stop();
+  if (!s.win.isDestroyed()) s.win.destroy();
+  mv.slots[i] = null;
+  if (mv.audio === i) { const next = mv.slots.findIndex(Boolean); mv.audio = next < 0 ? 0 : next; mvAudio(mv.audio); }
+}
+function mvAudio(i) {
+  mv.audio = i;
+  mv.slots.forEach((s, j) => { if (s) s.mpv.set('mute', j !== i).catch(() => {}); });
+}
+function closeMulti() {
+  if (!mv) return;
+  for (let i = 0; i < 4; i++) mvRemove(i);
+  for (const w of [mv.ctrl, mv.box]) if (w && !w.isDestroyed()) w.destroy();
+  mv = null;
+  send('player:state', { playing: false });
+  if (win && !win.isDestroyed()) win.focus();
+}
+function winId(w) { const h = w.getNativeWindowHandle(); return h.length >= 8 ? h.readBigUInt64LE(0).toString() : String(h.readUInt32LE(0)); }
+
+handle('play:multi', (specs) => openMulti(specs || []));
+const mvHandlers = {
+  snapshot: () => mvState(),
+  channels: async () => {
+    const [cats, list] = await Promise.all([xt.categories('live'), xt.list('live')]);
+    // hidden and PIN-locked categories stay out of the picker
+    const ADULT = /\b(adult|adults|xxx|18\+|\+18|porn|erotic|for adults)\b/i;
+    const hidden = new Set([...user.hidden.live, ...user.locked.live].map(String));
+    if (settings.pinHash && settings.lockAdult) for (const c of cats) if (ADULT.test(c.name)) hidden.add(String(c.id));
+    return { cats: cats.filter((c) => !hidden.has(String(c.id))), list: list.filter((c) => !hidden.has(String(c.cat))).map((c) => ({ id: c.id, name: c.name, logo: c.logo, num: c.num, cat: c.cat, epg: c.epg })) };
+  },
+  set: ({ slot, ch }) => mvSet(slot, ch),
+  remove: (slot) => { mvRemove(slot); mvSend('mv:layout', mvState()); },
+  audio: (slot) => { mvAudio(slot); mvSend('mv:layout', mvState()); },
+  layout: (n) => {
+    mv.layout = n === 2 ? 2 : 4;
+    if (mv.layout === 2) for (const i of [2, 3]) mvRemove(i);
+    if (mv.audio >= mv.layout) mvAudio(0);
+    syncMulti();
+  },
+  fullscreen: () => { win.setFullScreen(!win.isFullScreen()); },
+  close: () => closeMulti(),
+  // watch one tile on its own, with all the normal player controls
+  single: async (slot) => {
+    const s = mv.slots[slot]; if (!s) return;
+    const c = s.ch;
+    closeMulti();
+    pushRecent(c.id);
+    await startPlayback({ mode: 'live', index: 0, items: [mvItem(c)] });
+  },
+  epg: (id) => xt.shortEpg(id, 2),
+  volume: (v) => { mv.slots.forEach((s) => { if (s) s.mpv.set('volume', Math.max(0, Math.min(150, v))).catch(() => {}); }); },
+};
+ipcMain.handle('mv', async (e, type, arg) => {
+  if (!mvOpen() || !mv.ctrl || e.sender !== mv.ctrl.webContents) return { ok: false, error: 'no multiview' };
+  try { return { ok: true, data: await mvHandlers[type](arg) }; } catch (err) { return { ok: false, error: err.message }; }
+});
+
 function createWindow() {
   win = new BrowserWindow({
     width: 1480, height: 900, minWidth: 1100, minHeight: 680,
@@ -580,7 +832,15 @@ function createWindow() {
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false },
   });
   win.once('ready-to-show', () => win.show());
-  for (const ev of ['move', 'resize', 'maximize', 'unmaximize', 'restore', 'enter-full-screen', 'leave-full-screen']) win.on(ev, syncPlayer);
+  for (const ev of ['move', 'resize', 'maximize', 'unmaximize', 'restore', 'enter-full-screen', 'leave-full-screen']) win.on(ev, () => { syncPlayer(); syncMulti(); });
+  // Closing Orbyt stops recordings, so ask first.
+  win.on('close', (e) => {
+    if (!recorder.active.size) return;
+    const n = recorder.active.size;
+    const r = dialog.showMessageBoxSync(win, { type: 'question', buttons: ['Keep recording', 'Stop and quit'], defaultId: 0, cancelId: 0, title: 'Orbyt',
+      message: `Orbyt is recording ${n === 1 ? 'a programme' : n + ' programmes'}.`, detail: 'Closing Orbyt stops the recording. What has been recorded so far is kept.' });
+    if (r === 0) e.preventDefault(); else recorder.stopAll();
+  });
   win.on('closed', () => { win = null; });
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.webContents.on('will-navigate', (e) => e.preventDefault());
@@ -589,4 +849,4 @@ function createWindow() {
 
 Menu.setApplicationMenu(null);
 app.whenReady().then(() => { createWindow(); initUpdater(); });
-app.on('window-all-closed', () => { mpv.stop(); app.quit(); });
+app.on('window-all-closed', () => { mpv.stop(); closeMulti(); recorder.stopAll(); app.quit(); });

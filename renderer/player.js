@@ -23,7 +23,7 @@ const I = {
 const st = {
   queue: null, props: {}, fullscreen: false, loading: true, epg: [], epgFor: null,
   behind: false, drag: false, panelOpen: false, menuOpen: false, optsOpen: false, stats: false,
-  lastIndex: null, aspect: 'auto', sleepAt: 0,
+  lastIndex: null, aspect: 'auto', sleepAt: 0, mini: false, rec: null,
 };
 const ui = $('#ui');
 const live = () => st.queue && st.queue.mode === 'live';
@@ -175,7 +175,7 @@ pl.on('pl:prop', ({ name, value }) => {
   st.props[name] = value;
   switch (name) {
     case 'time-pos': case 'duration': case 'demuxer-cache-duration': case 'demuxer-cache-time': if (live() && name !== 'time-pos') break; renderTime(); break;
-    case 'pause': renderPlay(); if (live() && value) { st.behind = true; renderTime(); } wake(); break;
+    case 'pause': renderPlay(); renderMini(); if (live() && value) { st.behind = true; renderTime(); } wake(); break;
     case 'volume': case 'mute': renderVol(); break;
     case 'paused-for-cache': case 'cache-buffering-state': renderSpinner(); break;
     case 'track-list': case 'video-params/h': case 'video-codec': case 'hwdec-current': renderBadges(); if (st.menuOpen) buildMenu(); break;
@@ -184,7 +184,45 @@ pl.on('pl:prop', ({ name, value }) => {
   if (st.stats) renderStats();
 });
 
-function renderAll() { renderHeader(); renderPlay(); renderVol(); renderFs(); renderTime(); renderBadges(); renderSpinner(); }
+// ---------- mini player, recording, multiview ----------
+function setMini(v) {
+  st.mini = !!v;
+  document.body.classList.toggle('mini', st.mini);
+  if (st.mini) { toggleMenu(false); togglePanel(false); toggleOpts(false); toggleStats(false); }
+  renderMini(); wake();
+}
+function renderMini() {
+  const it = cur();
+  $('#m-title').textContent = it ? (live() && it.num ? `${it.num}  ${it.title}` : it.title) : '';
+  $('#m-pp').innerHTML = st.props.pause ? I.play : I.pause;
+}
+function renderRec() {
+  const on = !!st.rec;
+  $('#rec-pill').classList.toggle('hidden', !on);
+  $('#rec').classList.toggle('on', on);
+  $('#rec').title = on ? 'Stop recording (Ctrl+R)' : 'Record this programme (Ctrl+R)';
+  $('#rec').classList.toggle('hidden', !live());
+  $('#mvbtn').classList.toggle('hidden', !live());
+}
+async function record() {
+  if (!live()) return;
+  const p = nowProg();
+  try { st.rec = await pl.call('record', { title: p ? p.title : '', end: p ? p.end : 0 }); }
+  catch (e) { osd(e.message, 3500); }
+  renderRec();
+}
+function multiview() { if (live()) call('multiview'); }
+pl.on('pl:mini', setMini);
+pl.on('pl:rec', (r) => { st.rec = r; renderRec(); });
+$('#minibtn').onclick = () => call('mini', true);
+$('#m-expand').onclick = () => call('mini', false);
+$('#m-pp').onclick = () => togglePause();
+$('#m-close').onclick = () => close();
+$('#rec').onclick = record;
+$('#rec-pill').onclick = record;
+$('#mvbtn').onclick = multiview;
+
+function renderAll() { renderMini(); renderRec(); renderHeader(); renderPlay(); renderVol(); renderFs(); renderTime(); renderBadges(); renderSpinner(); }
 
 // ---------- controls ----------
 function togglePause() {
@@ -230,7 +268,7 @@ $('#hit').addEventListener('click', () => {
   if (st.menuOpen || st.panelOpen || st.optsOpen) { toggleMenu(false); togglePanel(false); toggleOpts(false); return; }
   clearTimeout(clickTimer); clickTimer = setTimeout(togglePause, 220);
 });
-$('#hit').addEventListener('dblclick', () => { clearTimeout(clickTimer); fullscreen(); });
+$('#hit').addEventListener('dblclick', () => { clearTimeout(clickTimer); if (st.mini) call('mini', false); else fullscreen(); });
 document.addEventListener('wheel', (e) => {
   if (e.target.closest('#panel, #menu, #opts-menu')) return;
   setVol((st.props.volume ?? 100) + (e.deltaY < 0 ? 5 : -5)); osd(`Volume ${st.props.volume}%`, 900);
@@ -431,6 +469,9 @@ document.addEventListener('keydown', (e) => {
     return;
   }
   const k = e.key.toLowerCase();
+  if (k === 'r' && e.ctrlKey) { e.preventDefault(); record(); return; }
+  if (k === 'n') { call('mini', !st.mini); return; }
+  if (k === 'v') { multiview(); return; }
   if (k === ' ' || k === 'k') { e.preventDefault(); togglePause(); }
   else if (k === 'f' || k === 'enter') fullscreen();
   else if (k === 'm') call('mute');
@@ -455,7 +496,7 @@ document.addEventListener('keydown', (e) => {
 // ---------- start ----------
 (async () => {
   const s = await pl.call('snapshot').catch(() => null);
-  if (s) { st.props = s.props || {}; st.fullscreen = s.fullscreen; st.loading = s.loading; if (s.queue) { st.queue = s.queue; buildPanel(); loadEpg(); } }
+  if (s) { st.props = s.props || {}; st.fullscreen = s.fullscreen; st.loading = s.loading; st.rec = s.recording || null; setMini(s.mini); if (s.queue) { st.queue = s.queue; buildPanel(); loadEpg(); } }
   st.sleepAt = (await pl.call('sleepAt').catch(() => 0)) || 0; renderSleep();
   renderAll(); wake();
 })();

@@ -38,6 +38,11 @@
 - **Find any programme.** Search for a show, a team or a film and Orbyt tells you which channel has it now, later today or tomorrow, and what you can still watch back.
 - **Reminders.** Click a show that hasn't started and choose *Remind me*. A minute before it begins you get a Windows notification; one click and it's on.
 - **Pause and rewind live TV.** Missed that goal? Step back with <kbd>←</kbd>, pause as long as you like, and click **LIVE** to catch up again. Orbyt keeps the live buffer on disk, so it can go back a long way.
+- **Multiview.** Up to four channels at once, in a 2×2 grid or side by side. Click a picture to hear it, double-click to watch it big. Perfect for a busy match day.
+- **Mini player.** Shrink the player to a corner and keep browsing the guide, your lists or movies while the channel plays on.
+- **Record live TV.** One click records what's on now, until the programme ends. Or click a show in the TV guide and choose *Record*: Orbyt starts a minute early and runs two minutes over. Recordings land in *Videos\Orbyt*, can be watched in Orbyt with resume, and cost almost no CPU because Orbyt saves the stream as it comes in.
+- **Your own channel lists.** Make lists like *Sport* or *Kids*, add channels with a right-click, drag them into your own order, and the list gets its own channel numbers, so typing 3 in the player takes you to number 3 in your list.
+- **Start where you left off.** Turn it on and Orbyt opens straight on the last channel you watched, like a TV.
 - **A real TV guide.** Every channel on a timeline with a live *now* line: scroll back a day, ahead half a day, filter by category or favourites, and click a show to watch it.
 - **Catch-up.** If your provider keeps an archive, shows that already aired get a small dot. Click one in the guide, or press **Watch** on the channel page, and it plays from the start.
 - **Parental PIN.** Set a PIN and adult categories lock themselves. Right-click any category to lock it or hide it completely.
@@ -111,6 +116,9 @@ Windows 10 or 11, 64-bit. Everything Orbyt needs, mpv included, comes in the ins
 | <kbd>M</kbd> | Mute |
 | <kbd>0</kbd>–<kbd>9</kbd> | Type a channel number (live) |
 | <kbd>R</kbd> | Back to the previous channel |
+| <kbd>Ctrl</kbd>+<kbd>R</kbd> | Record this programme, or stop recording |
+| <kbd>N</kbd> | Mini player |
+| <kbd>V</kbd> | Multiview (live TV) |
 | <kbd>P</kbd> | Picture format, speed, audio/subtitle sync and sleep timer |
 | <kbd>I</kbd> | Stream info: resolution, codec, bitrate, dropped frames |
 | <kbd>S</kbd> | Screenshot (saved in *Pictures\Orbyt*) |
@@ -134,6 +142,7 @@ Windows 10 or 11, 64-bit. Everything Orbyt needs, mpv included, comes in the ins
 | Categories | Which countries and categories you see, and which are pinned to the top |
 | Tidy channel names | Short names with quality labels instead of the provider's full names. On by default |
 | Combine duplicate channels | One entry per channel with a quality choice and automatic backup. On by default |
+| Start on the last channel | Open Orbyt straight on the channel you watched last. Off by default |
 | Reminders | The programmes you asked to be reminded of |
 | Parental controls | A 4 to 8 digit PIN, automatic lock for adult categories, and a list of the categories you locked or hid |
 | Accounts | Add, rename, switch or remove Xtream, M3U and portal accounts |

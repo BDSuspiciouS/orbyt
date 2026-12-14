@@ -27,6 +27,14 @@ const I = {
   clock: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
   search: '<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>',
   stop: '<svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>',
+  rec: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.6" fill="currentColor" stroke="none"/></svg>',
+  multi: '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="8" height="7" rx="1.5"/><rect x="13" y="4" width="8" height="7" rx="1.5"/><rect x="3" y="13" width="8" height="7" rx="1.5"/><rect x="13" y="13" width="8" height="7" rx="1.5"/></svg>',
+  listAdd: '<svg viewBox="0 0 24 24"><path d="M4 6h11M4 12h11M4 18h7M18 15v6M15 18h6"/></svg>',
+  list: '<svg viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01"/></svg>',
+  plus: '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
+  folder: '<svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>',
+  trash: '<svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>',
+  stop: '<svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" stroke="none"/></svg>',
   bell: '<svg viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg>',
   sliders: '<svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>',
   pin: '<svg viewBox="0 0 24 24"><path d="M9 4h6l-1 5 3 3v2H7v-2l3-3z"/><path d="M12 14v6"/></svg>',
@@ -75,7 +83,7 @@ function chunked(container, items, render, { root, size = 90, after } = {}) {
 // ---------- state ----------
 const S = {
   account: null, caps: { vod: true, series: true, catchup: true }, par: { hasPin: false, lockAdult: true }, unlocked: false,
-  raw: {}, cats: {}, lists: {}, settings: {}, reminders: [], byId: {}, catCount: {}, lockedCount: {}, user: null, playing: null, view: 'home', adding: false,
+  raw: {}, cats: {}, lists: {}, settings: {}, reminders: [], recs: { active: [], scheduled: [], done: [] }, byId: {}, catCount: {}, lockedCount: {}, user: null, playing: null, view: 'home', adding: false,
   live: { cat: 'all', q: '', sel: null },
   vod: { cat: 'all', q: '', sort: 'added' },
   series: { cat: 'all', q: '', sort: 'added' },
@@ -336,6 +344,13 @@ async function loadAll(force) {
   if ((S.view === 'vod' || S.view === 'series') && !S.raw[S.view].length) S.view = 'home';
   show('shell');
   go(S.view || 'home');
+  loadRecs();
+  // Optionally pick up where you left off: the last channel starts as soon as Orbyt opens.
+  if (!S.startedOnce) {
+    S.startedOnce = true;
+    const c = S.settings.startLast && S.user.recent.length ? S.byId.live.get(S.user.recent[0]) : null;
+    if (c) { const list = S.lists.live.filter((x) => x.cat === c.cat); setTimeout(() => playChannel(list, Math.max(0, list.indexOf(c))), 300); }
+  }
   // First time with a big list from many countries: let people pick what they want to see.
   const countries = new Set(S.cats.live.map((c) => c.cc).filter(Boolean));
   if (!S.user.catSetup && (countries.size >= 3 || S.cats.live.length > 60)) setTimeout(() => openCatManager('live', true), 400);
@@ -356,7 +371,7 @@ function go(view) {
   v.innerHTML = '';
   closeCtx();
   if (guideTimer) { clearInterval(guideTimer); guideTimer = null; }
-  const page = ({ home: Home, live: Live, guide: Guide, vod: () => Library('vod'), series: () => Library('series'), favorites: Favorites, settings: Settings })[view]();
+  const page = ({ home: Home, live: Live, guide: Guide, vod: () => Library('vod'), series: () => Library('series'), favorites: Favorites, recordings: Recordings, settings: Settings })[view]();
   v.appendChild(page);
 }
 
@@ -519,12 +534,15 @@ function catPane(kind, title, state, onPick, extra = []) {
     for (const c of items) {
       if (c.sep) { if (!q) list.appendChild(h('<div class="cat-sep"></div>')); continue; }
       if (q && !c.n && c.id !== state.cat) continue;
-      const b = h(`<button class="cat ${state.cat === c.id ? 'active' : ''} ${c.locked ? 'locked' : ''}">${c.locked ? I.lock : c.icon || ''}${c.cc ? `<span class="cc">${esc(c.cc)}</span>` : ''}<span class="t">${esc(c.name)}</span><span class="n">${c.n ?? ''}</span></button>`);
+      if (q && c.action) continue;
+      const b = h(`<button class="cat ${state.cat === c.id ? 'active' : ''} ${c.locked ? 'locked' : ''} ${c.cls || ''}">${c.locked ? I.lock : c.icon || ''}${c.cc ? `<span class="cc">${esc(c.cc)}</span>` : ''}<span class="t">${esc(c.name)}</span><span class="n">${c.n ?? ''}</span></button>`);
       b.onclick = async () => {
+        if (c.action) return c.action();
         if (c.locked) { if (!(await unlock())) return; state.cat = c.id; go(S.view); return; }
         state.cat = c.id; $$('.cat', list).forEach((x) => x.classList.remove('active')); b.classList.add('active'); onPick();
       };
       if (c.real) b.oncontextmenu = (e) => catMenu(e, kind, c);
+      else if (c.ctx) b.oncontextmenu = c.ctx;
       list.appendChild(b);
     }
   };
@@ -534,9 +552,13 @@ function catPane(kind, title, state, onPick, extra = []) {
 }
 
 // ---------- LIVE ----------
+const listOf = (id) => (S.user.lists || []).find((l) => l.id === String(id).replace(/^list:/, ''));
+// A list shows its channels in your order, numbered 1, 2, 3… so number keys in the player follow it.
+const listChans = (l) => chansOf(l ? l.ids : []).map((c, i) => Object.assign(Object.create(c), { num: i + 1 }));
 function liveItems() {
   const st = S.live; let arr;
-  if (st.cat === 'fav') arr = chansOf(S.user.favorites.live);
+  if (String(st.cat).startsWith('list:')) arr = listChans(listOf(st.cat));
+  else if (st.cat === 'fav') arr = chansOf(S.user.favorites.live);
   else if (st.cat === 'recent') arr = chansOf(S.user.recent);
   else arr = st.cat === 'all' ? S.lists.live : S.lists.live.filter((c) => c.cat === st.cat);
   if (st.q) { const q = norm(st.q); arr = arr.filter((c) => keyOf(c).includes(q)); }
@@ -546,10 +568,13 @@ function liveItems() {
 function Live() {
   const st = S.live;
   const root = h('<div class="view panes live"></div>');
-  const catName = () => ({ all: 'All channels', fav: 'Favorite channels', recent: 'Recently watched' })[st.cat] || (S.cats.live.find((c) => c.id === st.cat) || {}).name || '';
+  if (String(st.cat).startsWith('list:') && !listOf(st.cat)) st.cat = 'all';
+  const catName = () => ({ all: 'All channels', fav: 'Favorite channels', recent: 'Recently watched' })[st.cat] || (listOf(st.cat) || {}).name || (S.cats.live.find((c) => c.id === st.cat) || {}).name || '';
   root.appendChild(catPane('live', 'Live TV', st, () => renderList(), [
     { id: 'fav', name: 'Favorites', n: S.user.favorites.live.length, icon: I.heart },
     { id: 'recent', name: 'Recently watched', n: S.user.recent.length, icon: I.clock },
+    ...(S.user.lists || []).map((l) => ({ id: 'list:' + l.id, name: l.name, n: chansOf(l.ids).length, icon: I.list, ctx: (e) => listMenu(e, l) })),
+    { id: 'newlist', name: 'New list…', icon: I.plus, action: () => newList(), cls: 'add' },
   ]));
   const mid = h(`<section class="mid">
     <div class="mid-head"><h3></h3><div class="search-field">${I.search}<input placeholder="Search channels…" spellcheck="false"></div></div>
@@ -578,7 +603,8 @@ function Live() {
   function row(c, i) {
     const playing = S.playing && S.playing.key === 'live:' + c.id;
     const fav = isFav('live', c.id);
-    const el = h(`<div class="ch ${st.sel === c.id ? 'sel' : ''} ${playing ? 'playing' : ''}" data-id="${c.id}">
+    const inList = String(st.cat).startsWith('list:') && !st.q;
+    const el = h(`<div class="ch ${st.sel === c.id ? 'sel' : ''} ${playing ? 'playing' : ''} ${recOn(c.id) ? 'recording' : ''}" data-id="${c.id}" ${inList ? 'draggable="true"' : ''}>
       <div class="ch-num">${c.num || ''}</div>
       <div class="ch-logo">${logoHtml(c.logo, c.name)}</div>
       <div class="ch-info"><div class="ch-name"><span>${esc(c.name)}</span>${chips(variantOf(c))}</div><div class="ch-epg">&nbsp;</div><div class="ch-bar"></div></div>
@@ -590,14 +616,37 @@ function Live() {
       select(c.id);
     };
     el.ondblclick = (e) => { if (!e.target.closest('button')) playChannel(items, i); };
+    el.oncontextmenu = (e) => channelMenu(e, c, String(st.cat).startsWith('list:') ? listOf(st.cat) : null, () => renderList());
     return el;
   }
+  // drag channels into your own order inside a list
+  let dragId = null;
+  listEl.addEventListener('dragstart', (e) => { const r = e.target.closest('.ch[draggable]'); if (r) { dragId = +r.dataset.id; r.classList.add('drag'); } });
+  listEl.addEventListener('dragover', (e) => {
+    const r = e.target.closest('.ch[draggable]'); if (!r || dragId == null) return;
+    e.preventDefault();
+    const over = +r.dataset.id; if (over === dragId) return;
+    const dragged = $(`.ch[data-id="${dragId}"]`, listEl);
+    const after = [...listEl.children].indexOf(dragged) < [...listEl.children].indexOf(r);
+    r.parentNode.insertBefore(dragged, after ? r.nextSibling : r);
+  });
+  listEl.addEventListener('dragend', async () => {
+    if (dragId == null) return;
+    dragId = null;
+    const l = listOf(st.cat); if (!l) return;
+    // keep ids that the current filter doesn't show (hidden categories) at the end
+    const shown = [...listEl.querySelectorAll('.ch')].map((x) => +x.dataset.id);
+    const rest = l.ids.filter((id) => !shown.includes(id) && !shown.includes((S.byId.live.get(id) || {}).id));
+    l.ids = [...shown, ...rest];
+    await saveLists();
+    renderList();
+  });
 
   function renderList() {
     items = liveItems();
     $('h3', mid).innerHTML = `${esc(catName())}<span class="count">${items.length}</span>`;
     epgIo.disconnect();
-    if (!items.length) { listEl.innerHTML = `<div class="empty big"><b>No channels</b>${st.cat === 'fav' ? 'Click the heart on a channel to add it here.' : 'Nothing found.'}</div>`; return; }
+    if (!items.length) { listEl.innerHTML = `<div class="empty big"><b>No channels</b>${st.cat === 'fav' ? 'Click the heart on a channel to add it here.' : String(st.cat).startsWith('list:') ? 'Right-click a channel anywhere in Live TV and choose <b>Add to list</b>, or use the list button on the channel page.' : 'Nothing found.'}</div>`; return; }
     chunked(listEl, items, row, { root: listEl, after: (els) => els.forEach((el) => epgIo.observe(el)) });
     if (!st.sel || !items.some((c) => c.id === st.sel)) select(items[0].id, true);
     else renderDetail();
@@ -619,7 +668,10 @@ function Live() {
       <div class="logo-box">${logoHtml(c.logo, c.name)}</div>
       <div><h3>${esc(c.name)}</h3><div style="color:var(--muted);font-size:12.5px;margin-top:3px">${c.num ? 'Channel ' + c.num : ''}${c.archive ? ' · Catch-up ' + c.archiveDays + ' days' : ''}</div>
       ${c.variants ? `<div class="qual-pick"><span>Quality</span><div class="seg small">${c.variants.map((v) => `<button data-q="${v.id}" class="${variantOf(c) === v ? 'active' : ''}">${esc(v.quality || 'Standard')}${v.backup ? ' (backup)' : ''}</button>`).join('')}</div></div>` : ''}</div>
-      <div class="row"><button class="btn primary" id="d-play">${I.play}<span>Watch</span></button><button class="btn icon ${fav ? 'on' : ''}" id="d-fav" title="Favorite">${I.heart}</button></div>
+      <div class="row"><button class="btn primary" id="d-play">${I.play}<span>Watch</span></button><button class="btn icon ${fav ? 'on' : ''}" id="d-fav" title="Favorite">${I.heart}</button>
+        <button class="btn icon ${recOn(c.id) ? 'rec-on' : ''}" id="d-rec" title="${recOn(c.id) ? 'Stop recording' : 'Record what\'s on now'}">${I.rec}</button>
+        <button class="btn icon" id="d-list" title="Add to a list">${I.listAdd}</button>
+        <button class="btn icon" id="d-multi" title="Watch in multiview, with up to three more channels">${I.multi}</button></div>
     </div><div class="epg-list scroll"><div class="empty">Loading guide…</div></div>`;
     $$('[data-q]', detail).forEach((b) => { b.onclick = async () => {
       S.user.prefs = await orbyt.setPref('q:' + c.id, +b.dataset.q === c.variants[0].id ? null : +b.dataset.q);
@@ -628,6 +680,9 @@ function Live() {
       const i = items.findIndex((x) => x.id === c.id); playChannel(i >= 0 ? items : [c], Math.max(0, i));
     }; });
     $('#d-play', detail).onclick = () => { const i = items.findIndex((x) => x.id === c.id); playChannel(i >= 0 ? items : [c], Math.max(0, i)); };
+    $('#d-rec', detail).onclick = () => recordNow(c);
+    $('#d-list', detail).onclick = (e) => { const r = e.currentTarget.getBoundingClientRect(); channelMenu({ preventDefault() {}, clientX: r.left, clientY: r.bottom + 6 }, c, null, () => renderList(), true); };
+    $('#d-multi', detail).onclick = () => openMulti([c]);
     $('#d-fav', detail).onclick = async (e) => { const on = await toggleFav('live', c.id); e.currentTarget.classList.toggle('on', on); const r = $(`.ch[data-id="${c.id}"] .fav`, listEl); if (r) r.classList.toggle('on', on); };
     let list = await getEpg(c.id, 10);
     if (c.archive) {
@@ -647,7 +702,7 @@ function Live() {
       const dayHead = c.archive && day !== lastDay ? `<div class="epg-day">${esc(day)}</div>` : '';
       lastDay = day;
       return `${dayHead}<div class="epg-item ${isNow ? 'now' : ''} ${past ? 'past' : ''}" data-s="${p.start}"><div class="epg-time">${clock(p.start)}</div><div>
-        <div class="epg-title">${esc(p.title)}${isNow ? '<span class="tag-live">NOW</span>' : ''}${past && c.archive ? `<button class="cu" data-cu="${p.start}">${I.rewind}Watch</button>` : ''}${p.start > now ? `<button class="bell ${hasReminder(c.id, p.start) ? 'on' : ''}" data-rem="${p.start}" title="Remind me">${I.bell}</button>` : ''}</div>
+        <div class="epg-title">${esc(p.title)}${isNow ? '<span class="tag-live">NOW</span>' : ''}${past && c.archive ? `<button class="cu" data-cu="${p.start}">${I.rewind}Watch</button>` : ''}${p.start > now ? `<button class="bell ${hasReminder(c.id, p.start) ? 'on' : ''}" data-rem="${p.start}" title="Remind me">${I.bell}</button><button class="bell recb ${recScheduled(c.id, p.start) ? 'on' : ''}" data-recs="${p.start}" title="Record">${I.rec}</button>` : ''}</div>
         ${isNow ? `<div class="ch-bar"><i style="width:${pct(p)}%"></i></div>` : ''}
         ${p.desc ? `<div class="epg-desc">${esc(p.desc)}</div>` : ''}</div></div>`;
     }).join('');
@@ -655,6 +710,8 @@ function Live() {
       const b = e.target.closest('[data-cu]'); if (b) return playCatchup(c, list.find((p) => p.start === +b.dataset.cu));
       const r = e.target.closest('[data-rem]');
       if (r) { await toggleReminder(c, list.find((p) => p.start === +r.dataset.rem)); r.classList.toggle('on', hasReminder(c.id, +r.dataset.rem)); }
+      const rs = e.target.closest('[data-recs]');
+      if (rs) { await toggleSchedule(c, list.find((p) => p.start === +rs.dataset.recs)); rs.classList.toggle('on', recScheduled(c.id, +rs.dataset.recs)); }
     };
     const cur = $('.epg-item.now', box); if (cur) cur.scrollIntoView({ block: 'center' });
   }
@@ -684,7 +741,7 @@ function Guide() {
   const cats = S.cats.live.filter((c) => S.catCount.live[c.id]);
   const root = h(`<div class="view guide">
     <div class="g-head"><h2>TV guide</h2>
-      <select class="input g-cat"><option value="all">All channels</option><option value="fav">Favorites</option>${cats.map((c) => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('')}</select>
+      <select class="input g-cat"><option value="all">All channels</option><option value="fav">Favorites</option>${(S.user.lists || []).map((l) => `<option value="list:${esc(l.id)}">${esc(l.name)}</option>`).join('')}${cats.map((c) => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('')}</select>
       <div class="search-field">${I.search}<input class="g-q" placeholder="Find a channel…" spellcheck="false"></div>
       <div class="grow"></div>
       <span class="g-legend">${hasArchive ? `<i class="cu-dot"></i>Catch-up available` : ''}</span>
@@ -733,7 +790,8 @@ function Guide() {
       const isNow = p.start <= n && p.end > n, past = p.end <= n;
       const cu = past && c && c.archive;
       const rem = !past && !isNow && hasReminder(id, p.start);
-      return `<button class="g-prog ${isNow ? 'now' : ''} ${past ? 'past' : ''} ${cu ? 'cu' : ''} ${rem ? 'rem' : ''}" data-s="${p.start}" style="left:${l}px;width:${w}px" data-i="${i}" title="${esc(p.title)} · ${clock(p.start)}–${clock(p.end)}">
+      const rs = !past && recScheduled(id, p.start);
+      return `<button class="g-prog ${isNow ? 'now' : ''} ${past ? 'past' : ''} ${cu ? 'cu' : ''} ${rem ? 'rem' : ''} ${rs ? 'recs' : ''}" data-s="${p.start}" style="left:${l}px;width:${w}px" data-i="${i}" title="${esc(p.title)} · ${clock(p.start)}–${clock(p.end)}">
         <b>${esc(p.title)}</b><span>${clock(p.start)} – ${clock(p.end)}</span>${isNow ? `<i style="width:${pct(p)}%"></i>` : ''}</button>`;
     }).join('');
     lane._progs = progs.filter((p) => p.end > from && p.start < to);
@@ -741,7 +799,8 @@ function Guide() {
 
   function render() {
     const q = norm($('.g-q', root).value.trim());
-    chans = G.cat === 'fav' ? chansOf(S.user.favorites.live) : G.cat === 'all' ? S.lists.live : S.lists.live.filter((c) => c.cat === G.cat);
+    if (String(G.cat).startsWith('list:') && !listOf(G.cat)) G.cat = 'all';
+    chans = String(G.cat).startsWith('list:') ? listChans(listOf(G.cat)) : G.cat === 'fav' ? chansOf(S.user.favorites.live) : G.cat === 'all' ? S.lists.live : S.lists.live.filter((c) => c.cat === G.cat);
     if (q) chans = chans.filter((c) => keyOf(c).includes(q));
     io.disconnect();
     if (!chans.length) { rowsEl.innerHTML = '<div class="empty big"><b>No channels</b>Pick another category.</div>'; return; }
@@ -775,7 +834,7 @@ function progModal(c, p, chans) {
   const card = openModal(`<button class="m-close">${I.x}</button><div class="prog-modal"><div class="ch-logo">${logoHtml(c.logo, c.name)}</div><div>
     <span class="sub">${esc(c.name)} · ${new Date(p.start).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })} · ${clock(p.start)} – ${clock(p.end)}</span>
     <h2>${esc(p.title)}</h2>${p.desc ? `<p>${esc(p.desc)}</p>` : ''}<p class="sub">Starts in ${dur(Math.round((p.start - Date.now()) / 1000)) || 'a moment'}.</p>
-    <div class="row"><button class="btn" data-a="rem"></button><button class="btn" data-a="w">${I.play}<span>Watch channel now</span></button></div></div></div>`);
+    <div class="row"><button class="btn" data-a="rem"></button><button class="btn" data-a="rec"></button><button class="btn" data-a="w">${I.play}<span>Watch channel now</span></button></div></div></div>`);
   card.classList.add('small');
   const done = () => { card.classList.remove('small'); closeModal(); };
   const drawBtn = () => {
@@ -783,7 +842,9 @@ function progModal(c, p, chans) {
     b.innerHTML = `${on ? I.check : I.bell}<span>${on ? 'Reminder set' : 'Remind me'}</span>`;
     b.classList.toggle('primary', !on);
   };
-  drawBtn();
+  const drawRec = () => { const on = recScheduled(c.id, p.start), b = $('[data-a="rec"]', card); b.innerHTML = `${I.rec}<span>${on ? 'Recording planned' : 'Record'}</span>`; b.classList.toggle('rec-on', on); };
+  drawBtn(); drawRec();
+  $('[data-a="rec"]', card).onclick = async () => { await toggleSchedule(c, p); drawRec(); };
   $('.m-close', card).onclick = done;
   $('[data-a="rem"]', card).onclick = async () => { await toggleReminder(c, p); drawBtn(); };
   $('[data-a="w"]', card).onclick = () => { done(); const list = chans || S.lists.live.filter((x) => x.cat === c.cat); playChannel(list, Math.max(0, list.indexOf(c))); };
@@ -835,6 +896,182 @@ orbyt.on('reminder', (r) => {
   setTimeout(() => el.remove(), 5 * 60000);
 });
 orbyt.on('reminder:open', (r) => { $$('.rem-banner').forEach((el) => el.remove()); reminderPlay(r); });
+
+// ---------- own channel lists ----------
+async function saveLists() { S.user.lists = await orbyt.saveLists(S.user.lists || []); }
+function askText(title, sub, value, okText) {
+  return new Promise((resolve) => {
+    const card = openModal(`<div class="pin-card ask"><h2>${esc(title)}</h2><p>${esc(sub)}</p>
+      <input class="input" maxlength="60" spellcheck="false" value="${esc(value || '')}">
+      <div class="row"><button class="btn" data-x>Cancel</button><button class="btn primary" data-ok>${esc(okText || 'Save')}</button></div></div>`);
+    card.classList.add('small');
+    const inp = $('input', card); setTimeout(() => { inp.focus(); inp.select(); }, 30);
+    const done = (v) => { card.classList.remove('small'); closeModal(); resolve(v); };
+    $('[data-x]', card).onclick = () => done(null);
+    $('[data-ok]', card).onclick = () => done(inp.value.trim() || null);
+    inp.onkeydown = (e) => { if (e.key === 'Enter') done(inp.value.trim() || null); if (e.key === 'Escape') { e.stopPropagation(); done(null); } };
+  });
+}
+async function newList(addChannel) {
+  const name = await askText('New list', 'Give your list a name, like “Sport” or “Kids”. Your channels keep their own order and numbers in it.', '', 'Create');
+  if (!name) return null;
+  const l = { id: Date.now().toString(36), name, ids: addChannel ? [addChannel.id] : [] };
+  S.user.lists = [...(S.user.lists || []), l];
+  await saveLists();
+  toast(addChannel ? `${addChannel.name} is in “${name}”.` : `“${name}” is ready. Right-click channels to add them.`);
+  if (S.view === 'live') { if (!addChannel) S.live.cat = 'list:' + l.id; go('live'); }
+  return l;
+}
+function listMenu(e, l) {
+  e.preventDefault(); closeCtx();
+  ctxMenu = h(`<div class="ctx" style="left:${e.clientX}px;top:${e.clientY}px">
+    <button data-c="rename">${I.list}<span>Rename</span></button>
+    <button data-c="delete">${I.trash}<span>Delete list</span></button></div>`);
+  document.body.appendChild(ctxMenu);
+  ctxMenu.onclick = async (ev) => {
+    const b = ev.target.closest('[data-c]'); if (!b) return;
+    closeCtx();
+    if (b.dataset.c === 'rename') {
+      const name = await askText('Rename list', 'A new name for this list.', l.name);
+      if (!name) return;
+      l.name = name;
+    } else {
+      if (!confirm(`Delete the list “${l.name}”? The channels themselves stay where they are.`)) return;
+      S.user.lists = S.user.lists.filter((x) => x !== l);
+      if (S.live.cat === 'list:' + l.id) S.live.cat = 'all';
+    }
+    await saveLists(); go(S.view);
+  };
+}
+// Right-click on a channel (or the list button on the channel page)
+function channelMenu(e, c, inList, refresh, listsOnly) {
+  e.preventDefault(); closeCtx();
+  const lists = S.user.lists || [];
+  const has = (l) => chansOf(l.ids).includes(S.byId.live.get(c.id) || c);
+  ctxMenu = h(`<div class="ctx" style="left:${e.clientX}px;top:${e.clientY}px">
+    ${listsOnly ? '' : `<button data-c="play">${I.play}<span>Watch</span></button>
+    <button data-c="multi">${I.multi}<span>Watch in multiview</span></button>
+    <button data-c="rec">${I.rec}<span>${recOn(c.id) ? 'Stop recording' : 'Record now'}</span></button><div class="ctx-sep"></div>`}
+    <div class="ctx-lbl">Lists</div>
+    ${lists.map((l, i) => `<button data-l="${i}">${has(l) ? I.check : I.list}<span>${esc(l.name)}</span></button>`).join('')}
+    <button data-c="new">${I.plus}<span>New list…</span></button>
+    ${inList ? `<div class="ctx-sep"></div><button data-c="out">${I.x}<span>Remove from “${esc(inList.name)}”</span></button>` : ''}</div>`);
+  document.body.appendChild(ctxMenu);
+  const r = ctxMenu.getBoundingClientRect();
+  if (r.bottom > innerHeight - 8) ctxMenu.style.top = Math.max(8, innerHeight - r.height - 8) + 'px';
+  if (r.right > innerWidth - 8) ctxMenu.style.left = Math.max(8, innerWidth - r.width - 8) + 'px';
+  ctxMenu.onclick = async (ev) => {
+    const b = ev.target.closest('[data-c],[data-l]'); if (!b) return;
+    closeCtx();
+    const base = S.byId.live.get(c.id) || c;
+    if (b.dataset.l != null) {
+      const l = lists[+b.dataset.l];
+      if (has(l)) { l.ids = l.ids.filter((id) => (S.byId.live.get(id) || {}) !== base); toast(`${c.name} left “${l.name}”.`); }
+      else { l.ids.push(base.id); toast(`${c.name} is in “${l.name}”.`); }
+      await saveLists(); refresh && refresh(); return;
+    }
+    const a = b.dataset.c;
+    if (a === 'play') { const list = S.lists.live.filter((x) => x.cat === base.cat); playChannel(list, Math.max(0, list.indexOf(base))); }
+    if (a === 'multi') openMulti([base]);
+    if (a === 'rec') recordNow(base);
+    if (a === 'new') { await newList(base); refresh && refresh(); }
+    if (a === 'out') { inList.ids = inList.ids.filter((id) => (S.byId.live.get(id) || {}) !== base); await saveLists(); refresh && refresh(); }
+  };
+}
+
+// ---------- multiview ----------
+function multiSpec(c) {
+  const v = variantOf(c);
+  return { id: v.id, name: c.name, logo: c.logo, num: c.num, liveId: c.id, alts: (c.variants || []).filter((o) => o !== v).map((o) => o.id) };
+}
+function openMulti(chans) { run(orbyt.playMulti(chans.map(multiSpec))); }
+
+// ---------- recordings ----------
+async function loadRecs() {
+  S.recs = await orbyt.recordings().catch(() => S.recs);
+  return S.recs;
+}
+const recOn = (chId) => { const c = S.byId.live.get(chId); const ids = c ? [c.id, ...(c.variants || []).map((v) => v.id)] : [chId]; return S.recs.active.find((r) => ids.includes(r.channelId)); };
+const recScheduled = (chId, start) => S.recs.scheduled.some((r) => r.channelId === chId && r.start === start);
+async function recordNow(c) {
+  const on = recOn(c.id);
+  if (on) { await orbyt.stopRecording(on.id); toast('Recording stopped. It\'s under Recordings.'); return; }
+  const list = await getEpg(c.id, 4).catch(() => []);
+  const n = Date.now(), p = list.find((x) => x.start <= n && x.end > n);
+  try {
+    await orbyt.recordNow({ channelId: variantOf(c).id, channelName: c.name, title: p ? p.title : c.name, end: p ? p.end : 0 });
+    toast(p ? `Recording “${p.title}” until ${clock(p.end + 120000)}.` : `Recording ${c.name} for the next 3 hours. Stop it any time.`);
+  } catch (e) { toast(e.message, true); }
+}
+async function toggleSchedule(c, p) {
+  if (!p) return;
+  if (p.start <= Date.now()) return recordNow(c);
+  const was = recScheduled(c.id, p.start);
+  await orbyt.scheduleRecording({ channelId: c.id, channelName: c.name, title: p.title, start: p.start, end: p.end });
+  await loadRecs();
+  toast(was ? 'Recording cancelled.' : `“${p.title}” will be recorded. Keep Orbyt open (it can be minimised).`);
+  if (S.view === 'guide') { const el = $(`.g-row[data-id="${c.id}"] .g-prog[data-s="${p.start}"]`); if (el) el.classList.toggle('recs', !was); }
+}
+orbyt.on('rec:change', async () => {
+  await loadRecs();
+  if (S.view === 'recordings') drawRecordings();
+  $$('.ch').forEach((el) => el.classList.toggle('recording', !!recOn(+el.dataset.id)));
+  const b = $('#d-rec'); if (b && S.live.sel != null) { const on = recOn(S.live.sel); b.classList.toggle('rec-on', !!on); b.title = on ? 'Stop recording' : 'Record what\'s on now'; }
+  $('#sidebar [data-view="recordings"]').classList.toggle('live-dot', S.recs.active.length > 0);
+});
+orbyt.on('rec:open', () => go('recordings'));
+orbyt.on('rec:failed', (r) => toast(`Recording ${r.title || r.channelName} didn't work${r.error ? ': ' + r.error : '. The channel may be offline.'}`, true));
+
+const fmtSize = (b) => (b >= 1e9 ? (b / 1e9).toFixed(1) + ' GB' : Math.max(1, Math.round(b / 1e6)) + ' MB');
+const fmtWhen = (t) => new Date(t).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+function Recordings() {
+  const root = h(`<div class="view recs scroll"><div class="recs-wrap">
+    <div class="recs-head"><div><h2>Recordings</h2><p class="sub">Record what's on now from a channel page or the player (<kbd>Ctrl</kbd>+<kbd>R</kbd>), or plan a recording in the TV guide.</p></div>
+      <button class="btn small" id="r-folder">${I.folder}<span>Open folder</span></button></div>
+    <div class="recs-body"></div></div></div>`);
+  $('#r-folder', root).onclick = () => orbyt.openRecordings();
+  setTimeout(drawRecordings, 0);
+  loadRecs().then(drawRecordings);
+  return root;
+}
+let recTick = null;
+function drawRecordings() {
+  const body = $('.recs-body'); if (!body) return;
+  const { active, scheduled, done } = S.recs;
+  const logoFor = (id) => { const c = S.byId.live.get(id); return c ? logoHtml(c.logo, c.name) : `<b>${I.rec}</b>`; };
+  let html = '';
+  if (active.length) html += `<h3 class="recs-h"><i class="rec-dot"></i>Recording now</h3><div class="recs-list">${active.map((r) => `
+    <div class="rec-item live"><div class="ch-logo">${logoFor(r.channelId)}</div><div class="ri"><b>${esc(r.title)}</b><span>${esc(r.channelName)} · since ${clock(r.start)} · until ${clock(r.end)} · ${fmtSize(r.size || 0)}</span>
+      <div class="ch-bar"><i style="width:${Math.min(100, ((Date.now() - r.start) / (r.end - r.start)) * 100)}%"></i></div></div>
+      <button class="btn small" data-stop="${esc(r.id)}">${I.stop}<span>Stop</span></button></div>`).join('')}</div>`;
+  if (scheduled.length) html += `<h3 class="recs-h">Planned</h3><div class="recs-list">${scheduled.map((r, i) => `
+    <div class="rec-item"><div class="ch-logo">${logoFor(r.channelId)}</div><div class="ri"><b>${esc(r.title)}</b><span>${esc(r.channelName)} · ${fmtWhen(r.start)} – ${clock(r.end)}</span></div>
+      <button class="btn small ghost" data-unplan="${i}">Cancel</button></div>`).join('')}</div>
+      <p class="sub recs-note">Planned recordings start a minute early and run two minutes over. Orbyt needs to be open for them, minimised is fine.</p>`;
+  html += `<h3 class="recs-h">Recorded</h3>`;
+  html += done.length ? `<div class="recs-list">${done.map((r) => {
+    const mins = Math.max(1, Math.round((r.end - r.start) / 60000));
+    const p = S.user.progress['rec:' + r.id];
+    return `<div class="rec-item"><div class="ch-logo">${logoFor(r.channelId)}</div><div class="ri"><b>${esc(r.title)}</b><span>${esc(r.channelName)} · ${fmtWhen(r.start)} · ${dur(mins * 60)} · ${fmtSize(r.size)}</span>
+      ${p && !p.done && p.dur ? `<div class="ch-bar"><i style="width:${(p.pos / p.dur) * 100}%"></i></div>` : ''}</div>
+      <button class="btn small primary" data-play="${esc(r.id)}">${I.play}<span>${p && !p.done && p.pos ? 'Resume' : 'Watch'}</span></button>
+      <button class="btn small ghost icon-only" data-del="${esc(r.id)}" title="Delete (goes to the Recycle Bin)">${I.trash}</button></div>`;
+  }).join('')}</div>` : `<div class="empty big"><b>Nothing recorded yet</b>Open a channel and press the record button, or click a programme in the TV guide and choose <b>Record</b>.</div>`;
+  body.innerHTML = html;
+  body.onclick = async (e) => {
+    const t = e.target.closest('button'); if (!t) return;
+    if (t.dataset.stop) await orbyt.stopRecording(t.dataset.stop);
+    if (t.dataset.unplan != null) { const r = S.recs.scheduled[+t.dataset.unplan]; await orbyt.scheduleRecording(r); await loadRecs(); drawRecordings(); }
+    if (t.dataset.play) run(orbyt.playRecording(t.dataset.play));
+    if (t.dataset.del) {
+      const r = S.recs.done.find((x) => x.id === t.dataset.del);
+      if (!confirm(`Delete “${r.title}”? It goes to the Recycle Bin, so you can still get it back there.`)) return;
+      await orbyt.deleteRecording(r.id); await loadRecs(); drawRecordings(); toast('Moved to the Recycle Bin.');
+    }
+  };
+  clearInterval(recTick);
+  if (active.length) recTick = setInterval(async () => { if (S.view !== 'recordings') return clearInterval(recTick); await loadRecs(); drawRecordings(); }, 5000);
+}
 
 // ---------- category manager ----------
 async function openCatManager(kind, intro) {
@@ -1233,6 +1470,7 @@ function Settings() {
         <div class="set-row"><div class="lbl"><b>Categories</b><span>Choose which countries and categories you see, and pin favourites to the top.</span></div><button class="btn small primary" id="s-cats">Choose categories</button></div>
         <div class="set-row"><div class="lbl"><b>Tidy channel names</b><span>Shows “NPO 1” instead of “NL▌ NPO 1 HD 8K ◉ rec”, with the quality as a small label.</span></div><button class="toggle ${S.settings.cleanNames !== false ? 'on' : ''}" data-ui="cleanNames"></button></div>
         <div class="set-row"><div class="lbl"><b>Combine duplicate channels</b><span>One entry for the same channel in SD, HD, FHD and 4K. Pick the quality on the channel page; if a stream stops, Orbyt switches to another one.</span></div><button class="toggle ${S.settings.mergeDupes !== false ? 'on' : ''}" data-ui="mergeDupes"></button></div>
+        <div class="set-row"><div class="lbl"><b>Start on the last channel</b><span>Orbyt opens straight on the channel you watched last, like a TV.</span></div><button class="toggle ${S.settings.startLast ? 'on' : ''}" data-ui="startLast"></button></div>
         <div class="set-row"><div class="lbl"><b>Reminders</b><span>${S.reminders.length ? S.reminders.length + ' programme' + (S.reminders.length > 1 ? 's' : '') + ' coming up.' : 'Set them from the TV guide or a channel page.'}</span></div><button class="btn small" id="s-rem">Show reminders</button></div>
       </div>
       <div class="set-card"><h3>Parental controls</h3>

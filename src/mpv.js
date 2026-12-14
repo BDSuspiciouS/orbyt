@@ -66,8 +66,11 @@ class Mpv extends EventEmitter {
       '--vo=gpu-next', `--hwdec=${s.hwdec ? 'auto-safe' : 'no'}`,
       // buffering: large forward cache, wait a moment on underrun instead of stuttering
       // The back buffer lives on disk, so live TV can be paused and rewound for a long while.
-      '--cache=yes', `--demuxer-max-bytes=${s.bufferMB}MiB`, '--demuxer-max-back-bytes=3GiB',
-      '--cache-on-disk=yes', `--demuxer-cache-dir=${path.join(this.workDir, 'timeshift')}`,
+      ...(s.lite
+        // multiview tiles: several streams at once, so a small buffer in memory
+        ? ['--cache=yes', '--demuxer-max-bytes=48MiB', '--demuxer-max-back-bytes=8MiB']
+        : ['--cache=yes', `--demuxer-max-bytes=${s.bufferMB}MiB`, '--demuxer-max-back-bytes=3GiB',
+          '--cache-on-disk=yes', `--demuxer-cache-dir=${path.join(this.workDir, 'timeshift')}`]),
       '--demuxer-readahead-secs=20', '--cache-pause-initial=no', '--cache-pause-wait=2',
       '--network-timeout=25',
       '--stream-lavf-o=reconnect=1,reconnect_streamed=1,reconnect_on_network_error=1,reconnect_delay_max=6',
@@ -77,8 +80,8 @@ class Mpv extends EventEmitter {
       '--screenshot-format=png', '--screenshot-template=Orbyt %F %wH-%wM-%wS', `--log-file=${path.join(this.workDir, 'mpv.log')}`,
     ];
     if (s.volume != null) a.push(`--volume=${s.volume}`);
-    if (s.quality === 'high') a.push('--profile=high-quality');
-    if (s.smooth) a.push('--video-sync=display-resample', '--interpolation=yes', '--tscale=oversample');
+    if (s.quality === 'high' && !s.lite) a.push('--profile=high-quality');
+    if (s.smooth && !s.lite) a.push('--video-sync=display-resample', '--interpolation=yes', '--tscale=oversample');
     if (s.userAgent) a.push(`--user-agent=${s.userAgent}`);
     return a;
   }
