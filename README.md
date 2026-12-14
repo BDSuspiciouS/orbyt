@@ -1,74 +1,174 @@
-<div align="center">
+<p align="center">
+  <img src="docs/images/banner.png" alt="Orbyt: IPTV that feels like a streaming app" width="100%">
+</p>
 
-<img src="docs/assets/icon.png" width="96" alt="Orbyt">
+<p align="center">
+  <a href="https://github.com/BDSuspiciouS/orbyt/releases/latest"><img alt="Latest version" src="https://img.shields.io/github/v/release/BDSuspiciouS/orbyt?label=version&color=7c6cff&style=flat-square"></a>
+  <a href="https://github.com/BDSuspiciouS/orbyt/releases"><img alt="Downloads" src="https://img.shields.io/github/downloads/BDSuspiciouS/orbyt/total?color=4f8bff&style=flat-square"></a>
+  <img alt="Windows 10 and 11" src="https://img.shields.io/badge/Windows-10%20%7C%2011-2fd6f0?style=flat-square">
+  <img alt="Powered by mpv" src="https://img.shields.io/badge/playback-mpv-8b5cf6?style=flat-square">
+  <a href="LICENSE"><img alt="License: GPL-3.0" src="https://img.shields.io/badge/license-GPL--3.0-3bd47a?style=flat-square"></a>
+  <a href="#support-orbyt"><img alt="Support Orbyt" src="https://img.shields.io/badge/support-%E2%9D%A4-ff5f9e?style=flat-square"></a>
+</p>
 
-# Orbyt
+<p align="center">
+  <b>Your IPTV subscription, finally beautiful.</b> Orbyt turns an Xtream Codes account into an app that feels like<br>
+  a real streaming service: live TV with a guide, movies and series with posters and seasons, and a player<br>
+  that doesn't stutter, because it runs mpv right inside the app. No ads, no account, no tracking. Free and open source.
+</p>
 
-**IPTV that feels like a streaming app.**
+<p align="center">
+  <a href="https://github.com/BDSuspiciouS/orbyt/releases/latest"><b>⬇&nbsp; Download for Windows</b></a>
+  &nbsp;·&nbsp; <a href="https://bdsuspicious.github.io/orbyt/">Website</a>
+  &nbsp;·&nbsp; <a href="#what-it-does">What it does</a>
+  &nbsp;·&nbsp; <a href="#support-orbyt">Support the project</a>
+</p>
 
-Live TV, movies and series from your Xtream Codes account, in one fast and beautiful Windows app.
-Powered by mpv, so playback is sharp and smooth.
+<p align="center">
+  <img src="docs/assets/screens/home.jpg" alt="The Home page: a greeting, your numbers, new movies and series as posters" width="92%">
+</p>
 
-[**Download for Windows**](https://github.com/BDSuspiciouS/orbyt/releases/latest) · [Website](https://bdsuspicious.github.io/orbyt/) · [Sponsor ❤](https://github.com/sponsors/BDSuspiciouS)
+## What it does
 
-<img src="docs/assets/screens/home.jpg" alt="Orbyt home screen" width="900">
+- **Sign in once, everything's there.** Enter the server, username and password from your provider, or paste the full M3U link and Orbyt pulls the details out of it. Your live channels, movies and series load in seconds and stay cached on your PC, so the next start is instant and a provider that's briefly down doesn't leave you with an empty screen.
+- **Live TV with a real guide.** Categories down the left, every channel with what's on now and a progress bar of the programme, and on the right the next hours of the guide. Favourites and *Recently watched* sit at the top, and channels that offer catch-up show it.
+- **Zap like a TV.** In the player, <kbd>↑</kbd> and <kbd>↓</kbd> go to the previous and next channel, <kbd>L</kbd> opens the channel list on the side (with search) and the top bar shows the programme that's on and what comes next. Behind live after a pause? Click **LIVE** and you're back.
+- **Movies like a streaming service.** Posters with ratings, sorting by *Recently added*, *A–Z*, *Rating* or *Year*, and a details page with the plot, director, cast, genre, length and a trailer button.
+- **Series laid out properly.** Every season on its own tab, every episode with its picture, title, plot and length. Mark episodes as watched or unwatched, and *Resume S2 E4* picks up exactly where you were.
+- **Continue watching.** Orbyt remembers where you stopped in every movie and episode. Home shows what you were watching, and when an episode ends the next one starts by itself.
+- **Search everything.** Press <kbd>Ctrl</kbd>+<kbd>K</kbd> and type a few letters: channels, movies and series from your whole subscription, in milliseconds, even with tens of thousands of titles.
+- **Favourites.** One click on the heart keeps your channels, movies and series together on their own page.
+- **A player inside the app.** No extra window that pops up: video plays right in Orbyt, with its own controls that fade away while you watch. Click to pause, double-click for fullscreen, scroll for the volume (up to 150%).
+- **See what you're watching.** The player shows the resolution, codec, surround sound (5.1 or 7.1) and whether your graphics card is decoding, so you know at a glance whether that "4K" channel really is 4K.
+- **Audio and subtitles your way.** Pick another audio track or subtitles from the menu (languages shown by name), and set your preferred languages once in Settings so Orbyt chooses them for you every time.
+- **Your login stays yours.** It's encrypted with Windows' own protection and never leaves your PC. Orbyt talks only to your provider's server and to GitHub to look for updates.
+- **Updates itself.** New versions download quietly in the background; a small message asks you to restart when it's ready. Or check by hand under *Settings → About Orbyt*.
 
-</div>
+<p align="center">
+  <img src="docs/assets/screens/live.jpg" alt="Live TV: categories, every channel with what's on now, and the programme guide" width="49%">
+  <img src="docs/assets/screens/series-detail.jpg" alt="A series: seasons as tabs and every episode with picture, plot and length" width="49%">
+</p>
 
-## Features
+## Playback that doesn't stutter
 
-- **Live TV with a real guide:** categories, favourites, recently watched, and now/next for every channel. Zap with the arrow keys.
-- **Movies and series like a streaming service:** posters, ratings, plots, cast, and seasons with every episode one click away.
-- **Continue watching:** Orbyt remembers where you stopped and plays the next episode on its own.
-- **Search everything** with <kbd>Ctrl</kbd>+<kbd>K</kbd>.
-- **Playback that doesn't stutter:** mpv with GPU decoding (D3D11), display-synced motion, automatic deinterlacing, a large buffer and auto-reconnect.
-- **Private:** your login is encrypted by Windows and stays on your PC. No accounts, no analytics.
-- **Updates itself** from GitHub Releases.
+Most IPTV apps play video with a basic web player. Orbyt runs **[mpv](https://mpv.io)**, the player video enthusiasts trust, embedded right in the app and tuned for live television.
 
-| Live TV | Series | Player |
+| | What Orbyt does | What you notice |
 |---|---|---|
-| ![Live TV](docs/assets/screens/live.jpg) | ![Series](docs/assets/screens/series-detail.jpg) | ![Player](docs/assets/screens/player.jpg) |
+| 🎮 **Hardware decoding** | H.264, HEVC and AV1 decoded on your graphics card (D3D11) | 4K and HDR channels play smoothly, the fans stay quiet |
+| 🎞️ **Display-synced motion** | Frames are timed to your monitor's refresh rate, with smooth interpolation | No judder on football pans, sports and scrolling news tickers |
+| 📺 **Automatic deinterlacing** | 1080i and 576i channels are deinterlaced on the fly | Clean pictures, no combing lines on moving edges |
+| 🖼️ **High-quality scaling** | mpv's `gpu-next` renderer with its high-quality profile | SD and 720p channels look sharper on a big screen |
+| 🛟 **Large buffer, auto-reconnect** | Up to 1 GB of buffer, and a dropped stream is reconnected by itself, a few times if needed | A hiccup at your provider doesn't stop the match |
+| 🎚️ **Your choice of format** | MPEG-TS or HLS for live channels | Pick whichever your provider streams best |
+
+<p align="center">
+  <img src="docs/assets/screens/player.jpg" alt="The player: channel, programme now and next, quality badges and the controls" width="92%">
+</p>
 
 ## Install
 
-1. Download `Orbyt-Setup-x.y.z.exe` from the [latest release](https://github.com/BDSuspiciouS/orbyt/releases/latest).
-2. Run it. If Windows SmartScreen appears, click **More info → Run anyway** (the installer isn't code-signed yet).
-3. Sign in with the server, username and password from your provider, or paste an M3U link.
+1. Download `Orbyt-Setup-x.y.z.exe` from the [latest release](https://github.com/BDSuspiciouS/orbyt/releases/latest) and run it.
+2. Windows may say the app is from an unknown publisher, because the installer isn't code-signed yet (that costs money every year): choose *More info → Run anyway*.
+3. Sign in with the server, username and password from your provider (or paste your M3U link). That's it.
 
-> Orbyt is only a player. It does not include, host or sell any channels or content. Only use services you have the rights to watch.
+Windows 10 or 11, 64-bit. Everything Orbyt needs, mpv included, comes in the installer. Installing a new version over an old one keeps your login, favourites and progress.
 
-## Keyboard shortcuts
+> **Orbyt is only a player.** It does not include, host or sell any channels or content. You need your own subscription, and only use services you have the rights to watch.
 
-| Key | Action |
+## Keyboard
+
+| Key | In the player |
 |---|---|
 | <kbd>Space</kbd> | Play / pause |
-| <kbd>↑</kbd> <kbd>↓</kbd> | Previous / next channel (live) · volume (movies) |
-| <kbd>←</kbd> <kbd>→</kbd> | Back / forward 10 s (<kbd>Shift</kbd>: 1 min) |
+| <kbd>↑</kbd> <kbd>↓</kbd> | Previous / next channel (live) · volume (movies and series) |
+| <kbd>←</kbd> <kbd>→</kbd> | Back / forward 10 seconds (<kbd>Shift</kbd>: a minute) |
 | <kbd>PgUp</kbd> <kbd>PgDn</kbd> | Previous / next channel or episode |
-| <kbd>F</kbd> | Fullscreen |
-| <kbd>A</kbd> | Audio & subtitles |
+| <kbd>F</kbd> or double-click | Fullscreen |
+| <kbd>A</kbd> | Audio and subtitles |
 | <kbd>L</kbd> | Channel or episode list |
 | <kbd>M</kbd> | Mute |
-| <kbd>Esc</kbd> | Back / exit player |
+| <kbd>Esc</kbd> | Close a menu, leave fullscreen, then back to the app |
+| <kbd>Ctrl</kbd>+<kbd>K</kbd> | Search the whole app (outside the player) |
+
+## Settings
+
+| Setting | What it does |
+|---|---|
+| Hardware decoding | Let your graphics card decode video. On by default |
+| Smooth motion | Sync video to your display for judder-free motion. On by default |
+| Automatic deinterlacing | Clean up interlaced (1080i, 576i) channels. On by default |
+| Start in fullscreen | Open the player fullscreen right away |
+| Picture quality | *High* uses better scaling; *Normal* is lighter for older PCs |
+| Live format | MPEG-TS (usually the most stable) or HLS |
+| Buffer | 256 MB, 512 MB or 1 GB: more copes better with a shaky connection |
+| Audio and subtitle language | Your preferred languages, in order |
+| User agent | Only if your provider asks for a specific one |
+
+## Support Orbyt
+
+Orbyt is free, has no ads and collects nothing about you. It's made by one person, in spare time. If it makes your evenings better, a sponsorship keeps it going: more features, more testing on different hardware, faster fixes.
+
+<p>
+  <a href="https://github.com/sponsors/BDSuspiciouS"><img alt="Sponsor on GitHub" src="https://img.shields.io/badge/Sponsor%20on%20GitHub-%E2%9D%A4-ff5f9e?style=for-the-badge"></a>
+</p>
+
+Free ways to help: give the project a ⭐, tell a friend, or [report a bug or an idea](https://github.com/BDSuspiciouS/orbyt/issues/new/choose). Thank you.
+
+## Questions
+
+<details>
+<summary><b>Does Orbyt come with channels?</b></summary>
+
+No. Orbyt is only a player, like a TV without a subscription. You need your own subscription from a provider that gives you Xtream Codes details (a server address, username and password) or an M3U link.
+</details>
+
+<details>
+<summary><b>A channel stutters or keeps buffering</b></summary>
+
+Open **Settings** and switch **Live format** to HLS, or raise the **Buffer** to 1 GB. If it still happens, look at the badges in the top-right of the player: a channel that's really 1080i at a low bitrate will look rough in any app. You're welcome to [open an issue](https://github.com/BDSuspiciouS/orbyt/issues/new/choose) with the resolution and codec shown there (never post your server address, username or password).
+</details>
+
+<details>
+<summary><b>Is my login safe?</b></summary>
+
+Your details are stored only on your own PC, encrypted with Windows' built-in data protection (the same that Chrome and Edge use for saved passwords). Orbyt has no servers of its own and sends nothing anywhere except to your provider and to GitHub to look for updates.
+</details>
+
+<details>
+<summary><b>Windows SmartScreen blocks the installer</b></summary>
+
+New apps that aren't code-signed get this warning; a code-signing certificate costs money every year. Click *More info → Run anyway*. The complete source code is here, so anyone can check exactly what Orbyt does and build it themselves.
+</details>
+
+<details>
+<summary><b>Where are my settings and favourites stored?</b></summary>
+
+In `%APPDATA%\Orbyt`. Uninstalling Orbyt leaves that folder alone, so a reinstall picks up where you were. Delete it to start fresh.
+</details>
+
+<details>
+<summary><b>Is there a version for Mac, Android or TV?</b></summary>
+
+Not yet. Windows comes first. Sponsors help decide what's built next, so if you'd like another platform, say so in an issue.
+</details>
 
 ## Build from source
 
-Requirements: Windows 10/11, Node.js 20+, and an mpv build for Windows.
+You need Windows 10 or 11, [Node.js](https://nodejs.org) 20 or newer, and a Windows build of mpv.
 
 ```powershell
 git clone https://github.com/BDSuspiciouS/orbyt.git
 cd orbyt
 npm install
-# put mpv.exe (and its DLLs) in vendor\mpv\ , e.g. from https://github.com/shinchiro/mpv-winbuild-cmake/releases
-npm start          # run in development
-npm run mock       # optional: a fake Xtream server on 127.0.0.1:8899 (login test / test)
+# put mpv.exe and its files in vendor\mpv\, e.g. from https://github.com/shinchiro/mpv-winbuild-cmake/releases
+npm start          # run Orbyt from source
+npm run mock       # optional: a fake Xtream server on 127.0.0.1:8899 with fictional channels (login test / test)
 npm run dist       # build the installer into dist\
 ```
 
-## Support the project
-
-Orbyt is free, with no ads and no premium tier. If it makes your evenings better, consider [sponsoring on GitHub](https://github.com/sponsors/BDSuspiciouS). It pays for development and testing hardware, and sponsors help decide what gets built next.
+Orbyt is an Electron app with a plain HTML, CSS and JavaScript interface (no framework, no build step). mpv runs as a separate process, embedded in the window and controlled over its JSON IPC.
 
 ## License
 
-Orbyt is licensed under the [GNU General Public License v3.0](LICENSE). The installer includes mpv and FFmpeg; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+Orbyt is free software under the [GNU General Public License v3.0](LICENSE). The installer includes mpv and FFmpeg, which have their own licences: see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). All channel names, titles and artwork in the screenshots are made up.
