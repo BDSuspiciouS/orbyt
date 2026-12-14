@@ -32,6 +32,12 @@
 ## What it does
 
 - **Every kind of login.** Xtream Codes (server, username and password, or the full `get.php` link), an **M3U / M3U8 playlist** from a link or a file on your PC, with an **XMLTV guide** if you have one, or a **Stalker / MAC portal**. Add as many accounts as you like and switch in two clicks; favourites and progress are kept per account.
+- **Only the channels you want.** Big subscriptions come with hundreds of categories from dozens of countries. Orbyt spots the country of each category (`NL|`, `DE▌`, `[UK]`, flags…) and lets you switch whole countries on or off in one click, or pick category by category. Pin the ones you use most to the top and drag them in your own order. Works for live TV, movies and series.
+- **Clean channel names.** `NL▌ NPO 1 HD 8K ◉ rec` simply becomes **NPO 1**, with the picture quality and catch-up as small labels next to it.
+- **One channel, not four.** The same channel in SD, HD, FHD and 4K becomes one entry. Pick the quality on the channel page, and if a stream stops working Orbyt switches to another version of the same channel by itself.
+- **Find any programme.** Search for a show, a team or a film and Orbyt tells you which channel has it now, later today or tomorrow, and what you can still watch back.
+- **Reminders.** Click a show that hasn't started and choose *Remind me*. A minute before it begins you get a Windows notification; one click and it's on.
+- **Pause and rewind live TV.** Missed that goal? Step back with <kbd>←</kbd>, pause as long as you like, and click **LIVE** to catch up again. Orbyt keeps the live buffer on disk, so it can go back a long way.
 - **A real TV guide.** Every channel on a timeline with a live *now* line: scroll back a day, ahead half a day, filter by category or favourites, and click a show to watch it.
 - **Catch-up.** If your provider keeps an archive, shows that already aired get a small dot. Click one in the guide, or press **Watch** on the channel page, and it plays from the start.
 - **Parental PIN.** Set a PIN and adult categories lock themselves. Right-click any category to lock it or hide it completely.
@@ -97,7 +103,7 @@ Windows 10 or 11, 64-bit. Everything Orbyt needs, mpv included, comes in the ins
 |---|---|
 | <kbd>Space</kbd> | Play / pause |
 | <kbd>↑</kbd> <kbd>↓</kbd> | Previous / next channel (live) · volume (movies and series) |
-| <kbd>←</kbd> <kbd>→</kbd> | Back / forward 10 seconds (<kbd>Shift</kbd>: a minute) |
+| <kbd>←</kbd> <kbd>→</kbd> | Back / forward 10 seconds (<kbd>Shift</kbd>: a minute), also on live TV |
 | <kbd>PgUp</kbd> <kbd>PgDn</kbd> | Previous / next channel or episode |
 | <kbd>F</kbd> or double-click | Fullscreen |
 | <kbd>A</kbd> | Audio and subtitles |
@@ -125,6 +131,10 @@ Windows 10 or 11, 64-bit. Everything Orbyt needs, mpv included, comes in the ins
 | Buffer | 256 MB, 512 MB or 1 GB: more copes better with a shaky connection |
 | Audio and subtitle language | Your preferred languages, in order |
 | User agent | Only if your provider asks for a specific one |
+| Categories | Which countries and categories you see, and which are pinned to the top |
+| Tidy channel names | Short names with quality labels instead of the provider's full names. On by default |
+| Combine duplicate channels | One entry per channel with a quality choice and automatic backup. On by default |
+| Reminders | The programmes you asked to be reminded of |
 | Parental controls | A 4 to 8 digit PIN, automatic lock for adult categories, and a list of the categories you locked or hid |
 | Accounts | Add, rename, switch or remove Xtream, M3U and portal accounts |
 

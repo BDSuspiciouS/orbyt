@@ -1,4 +1,4 @@
-const { app, BaseWindow, BrowserWindow, ipcMain, safeStorage, shell, Menu, dialog } = require('electron');
+const { app, BaseWindow, BrowserWindow, ipcMain, safeStorage, shell, Menu, dialog, Notification } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
@@ -28,7 +28,7 @@ const SETTINGS_FILE = path.join(DATA, 'settings.json');
 const DEFAULT_SETTINGS = {
   liveFormat: 'ts', hwdec: true, quality: 'high', smooth: true, deinterlace: true, fullscreen: false,
   bufferMB: 512, audioLang: 'eng,en', subLang: '', userAgent: '', mpvPath: '',
-  pinHash: '', lockAdult: true,
+  pinHash: '', lockAdult: true, cleanNames: true, mergeDupes: true,
 };
 
 function readJson(f, fallback) { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return fallback; } }
@@ -99,8 +99,11 @@ function openAccount(acc) {
   activeId = acc.id;
   xt = makeSource(acc, acc.id);
   userFile = path.join(DATA, `user-${acc.id}.json`);
-  user = { favorites: { live: [], vod: [], series: [] }, progress: {}, recent: [], locked: { live: [], vod: [], series: [] }, hidden: { live: [], vod: [], series: [] }, ...readJson(userFile, {}) };
-  for (const k of ['locked', 'hidden']) user[k] = { live: [], vod: [], series: [], ...(user[k] || {}) };
+  user = { favorites: { live: [], vod: [], series: [] }, progress: {}, recent: [], locked: { live: [], vod: [], series: [] }, hidden: { live: [], vod: [], series: [] },
+    catOrder: { live: [], vod: [], series: [] }, catSetup: false, reminders: [], ...readJson(userFile, {}) };
+  for (const k of ['locked', 'hidden', 'catOrder']) user[k] = { live: [], vod: [], series: [], ...(user[k] || {}) };
+  guideIndex = null;
+  scheduleReminders();
 }
 async function connect(acc) {
   openAccount(acc);
@@ -177,7 +180,7 @@ function wid() {
 async function startPlayback(queue) {
   publicQueue = {
     mode: queue.mode, index: queue.index,
-    items: queue.items.map(({ title, logo, num, liveId, sub, poster, archive }) => ({ title, logo, num, liveId, sub, poster, archive })),
+    items: queue.items.map(({ title, logo, num, liveId, sub, poster, archive, quality }) => ({ title, logo, num, liveId, sub, poster, archive, quality })),
   };
   await openPlayer();
   sendCtrl('pl:queue', publicQueue);
@@ -352,6 +355,93 @@ handle('parental:setPin', ({ current, next }) => {
   writeJson(SETTINGS_FILE, settings);
   return { hasPin: !!settings.pinHash };
 });
+// Category manager: replace the hidden list and the order in one go.
+handle('user:setCats', (kind, { hidden, order, setup }) => {
+  if (Array.isArray(hidden)) user.hidden[kind] = hidden.map(String);
+  if (Array.isArray(order)) user.catOrder[kind] = order.map(String);
+  if (setup) user.catSetup = true;
+  saveUser();
+  return { hidden: user.hidden, catOrder: user.catOrder, catSetup: user.catSetup };
+});
+
+// ---------- programme search (whole guide) ----------
+let guideIndex = null; // { t, from, to, data: { channelId: [prog] } }
+async function wholeGuide() {
+  if (guideIndex && Date.now() - guideIndex.t < 20 * 60000) return guideIndex;
+  const from = Date.now() - 2 * 864e5, to = Date.now() + 2 * 864e5;
+  let data = {};
+  if (xt.guideAll) data = await xt.guideAll(from, to);
+  else if (xt.epgRange) {
+    // Sources without one guide file are asked per channel: favourites and recent first, at most 400.
+    const live = await xt.list('live');
+    const ids = [...new Set([...user.favorites.live, ...user.recent, ...live.map((c) => c.id)])].slice(0, 400);
+    data = await xt.epgRange(ids, from, to);
+  }
+  guideIndex = { t: Date.now(), from, to, data };
+  return guideIndex;
+}
+const normTxt = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+handle('epg:search', async (q, ids) => {
+  const n = normTxt(q).trim(); if (n.length < 2) return [];
+  const { data } = await wholeGuide();
+  const allow = Array.isArray(ids) ? new Set(ids) : null;
+  const now = Date.now(), out = [];
+  for (const [id, progs] of Object.entries(data)) {
+    if (allow && !allow.has(+id)) continue;
+    for (const p of progs) if (p.end > now - 864e5 && normTxt(p.title).includes(n)) out.push({ id: +id, title: p.title, desc: p.desc, start: p.start, end: p.end });
+  }
+  // what's on now first, then what's coming up, then what already aired
+  const rank = (p) => (p.start <= now && p.end > now ? 0 : p.start > now ? 1 : 2);
+  out.sort((a, b) => rank(a) - rank(b) || (rank(a) === 2 ? b.start - a.start : a.start - b.start));
+  const seen = new Set();
+  return out.filter((p) => { const k = p.id + ':' + p.start; if (seen.has(k)) return false; seen.add(k); return true; }).slice(0, 120);
+});
+
+// ---------- reminders ----------
+let reminderTimers = [];
+function scheduleReminders() {
+  reminderTimers.forEach(clearTimeout); reminderTimers = [];
+  if (!user) return;
+  const now = Date.now();
+  const before = user.reminders.length;
+  user.reminders = user.reminders.filter((r) => r.end > now);
+  if (user.reminders.length !== before) saveUser();
+  for (const r of user.reminders) {
+    const at = r.start - 60000 - now; // one minute before it starts
+    if (at > 2 ** 31 - 1) continue;
+    reminderTimers.push(setTimeout(() => fireReminder(r), Math.max(0, at)));
+  }
+}
+function fireReminder(r) {
+  if (!user || !user.reminders.some((x) => x.id === r.id)) return;
+  const when = r.start > Date.now() ? 'starts in a minute' : 'has started';
+  send('reminder', r);
+  sendCtrl('pl:osd', { text: `${r.title} ${when} on ${r.channelName}`, ms: 8000 });
+  if (Notification.isSupported()) {
+    const n = new Notification({ title: r.title, body: `${when[0].toUpperCase() + when.slice(1)} on ${r.channelName}. Click to watch.`, icon: path.join(__dirname, 'build', 'icon.png'), silent: false });
+    n.on('click', () => { if (win) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); } send('reminder:open', r); });
+    n.show();
+  }
+}
+handle('reminders:list', () => user.reminders);
+handle('reminders:toggle', (r) => {
+  const id = r.channelId + ':' + r.start;
+  const i = user.reminders.findIndex((x) => x.id === id);
+  if (i >= 0) user.reminders.splice(i, 1);
+  else user.reminders.push({ id, channelId: r.channelId, channelName: r.channelName, title: r.title, start: r.start, end: r.end });
+  user.reminders.sort((a, b) => a.start - b.start);
+  saveUser(); scheduleReminders();
+  return user.reminders;
+});
+
+handle('user:pref', (k, v) => { user.prefs = user.prefs || {}; if (v == null) delete user.prefs[k]; else user.prefs[k] = v; saveUser(); return user.prefs; });
+// Display-only settings: saved without restarting the player.
+handle('settings:ui', (patch) => {
+  const ok = ['cleanNames', 'mergeDupes'];
+  for (const k of Object.keys(patch)) if (ok.includes(k)) settings[k] = patch[k];
+  writeJson(SETTINGS_FILE, settings);
+  return settings;
+});
 handle('user:catFlag', (kind, catId, flag, on) => {
   if (!['locked', 'hidden'].includes(flag)) throw new Error('bad flag');
   const arr = user[flag][kind] || (user[flag][kind] = []);
@@ -410,10 +500,12 @@ handle('play:catchup', async ({ channel, prog }) => {
 // Live: channels = [{id, name, num}], index = channel to start on
 handle('play:live', async ({ channels, index }) => {
   const items = channels.map((c) => ({
-    key: 'live:' + c.id, liveId: c.id, title: c.name, num: c.num || 0, logo: c.logo || '', archive: !!c.archive,
+    key: 'live:' + (c.rid || c.id), liveId: c.epgId || c.id, title: c.name, num: c.num || 0, logo: c.logo || '', archive: !!c.archive, quality: c.quality || '',
     resolve: () => xt.streamUrl('live', c.id, null, settings.liveFormat), headers: hdrs('live', c.id),
+    // the same channel in another quality: used when this stream stops working
+    fallbacks: (c.alts || []).map((id) => () => xt.streamUrl('live', id, null, settings.liveFormat)),
   }));
-  pushRecent(channels[index].id);
+  pushRecent(channels[index].rid || channels[index].id);
   await startPlayback({ mode: 'live', items, index });
   return true;
 });

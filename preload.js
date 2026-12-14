@@ -22,6 +22,12 @@ contextBridge.exposeInMainWorld('orbyt', {
   epgRange: (ids, from, to) => call('data:epgRange', ids, from, to),
   caps: () => call('data:caps'),
   playCatchup: (o) => call('play:catchup', o),
+  setCats: (kind, o) => call('user:setCats', kind, o),
+  setPref: (k, v) => call('user:pref', k, v),
+  setUiSettings: (p) => call('settings:ui', p),
+  epgSearch: (q, ids) => call('epg:search', q, ids),
+  reminders: () => call('reminders:list'),
+  toggleReminder: (r) => call('reminders:toggle', r),
   categories: (k, f) => call('data:categories', k, f),
   list: (k, f) => call('data:list', k, f),
   vodInfo: (id) => call('data:vodInfo', id),
@@ -43,7 +49,7 @@ contextBridge.exposeInMainWorld('orbyt', {
   checkUpdate: () => call('update:check'),
   installUpdate: () => call('update:install'),
   on: (ch, cb) => {
-    const allowed = ['player:state', 'progress', 'update'];
+    const allowed = ['player:state', 'progress', 'update', 'reminder', 'reminder:open'];
     if (allowed.includes(ch)) ipcRenderer.on(ch, (_e, d) => cb(d));
   },
 });

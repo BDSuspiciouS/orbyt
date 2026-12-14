@@ -242,6 +242,28 @@ class Xtream {
 
   getHeaders() { return {}; }
 
+  // The whole guide at once (xmltv.php), for searching programmes. Cached on disk for 6 hours by loadXmltv.
+  async guideAll(from, to) {
+    const live = await this.list('live');
+    const byEpg = new Map();
+    for (const c of live) if (c.epg) { const k = c.epg.toLowerCase(); (byEpg.get(k) || byEpg.set(k, []).get(k)).push(c.id); }
+    if (!this.guideP || Date.now() - this.guideT > 30 * 60000) {
+      const { loadXmltv } = require('./xmltv');
+      const q = new URLSearchParams({ username: this.username, password: this.password });
+      this.guideT = Date.now();
+      this.guideP = loadXmltv(`${this.server}/xmltv.php?${q}`, { cacheFile: path.join(this.cacheDir, 'xmltv.json'), getUserAgent: this.getUserAgent, channelIds: [...byEpg.keys()] })
+        .catch((e) => { this.guideP = null; throw e; });
+    }
+    const { byId } = await this.guideP;
+    const out = {};
+    for (const [k, progs] of Object.entries(byId)) {
+      const ids = byEpg.get(k.toLowerCase()); if (!ids) continue;
+      const list = progs.filter((p) => p.end > from && p.start < to);
+      for (const id of ids) out[id] = list;
+    }
+    return out;
+  }
+
   streamUrl(type, id, ext, liveFormat = 'ts') {
     const u = encodeURIComponent(this.username), p = encodeURIComponent(this.password);
     if (type === 'live') return `${this.server}/live/${u}/${p}/${id}.${liveFormat === 'm3u8' ? 'm3u8' : 'ts'}`;

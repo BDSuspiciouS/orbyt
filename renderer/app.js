@@ -27,6 +27,10 @@ const I = {
   clock: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
   search: '<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>',
   stop: '<svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>',
+  bell: '<svg viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg>',
+  sliders: '<svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>',
+  pin: '<svg viewBox="0 0 24 24"><path d="M9 4h6l-1 5 3 3v2H7v-2l3-3z"/><path d="M12 14v6"/></svg>',
+  grip: '<svg viewBox="0 0 24 24"><circle cx="9" cy="7" r="1"/><circle cx="15" cy="7" r="1"/><circle cx="9" cy="12" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="9" cy="17" r="1"/><circle cx="15" cy="17" r="1"/></svg>',
   lock: '<svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>',
   eyeOff: '<svg viewBox="0 0 24 24"><path d="M3 3l18 18M10.6 6.1A9.8 9.8 0 0 1 12 6c5 0 8.5 4.2 9.5 6-.4.8-1.4 2.2-2.8 3.5M6.6 6.6C4.6 7.9 3.2 9.8 2.5 12c1 1.8 4.5 6 9.5 6 1.6 0 3-.4 4.3-1"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>',
   rewind: '<svg viewBox="0 0 24 24"><path d="M11 18V6l-8 6zM21 18V6l-8 6z"/></svg>',
@@ -71,7 +75,7 @@ function chunked(container, items, render, { root, size = 90, after } = {}) {
 // ---------- state ----------
 const S = {
   account: null, caps: { vod: true, series: true, catchup: true }, par: { hasPin: false, lockAdult: true }, unlocked: false,
-  raw: {}, cats: {}, lists: {}, byId: {}, catCount: {}, lockedCount: {}, user: null, playing: null, view: 'home', adding: false,
+  raw: {}, cats: {}, lists: {}, settings: {}, reminders: [], byId: {}, catCount: {}, lockedCount: {}, user: null, playing: null, view: 'home', adding: false,
   live: { cat: 'all', q: '', sel: null },
   vod: { cat: 'all', q: '', sort: 'added' },
   series: { cat: 'all', q: '', sort: 'added' },
@@ -153,6 +157,40 @@ function catLocked(kind, catId, name) {
   if (S.user.locked[kind].includes(String(catId))) return true;
   return S.par.hasPin && S.par.lockAdult && ADULT.test(name || '');
 }
+// The same channel in HD, FHD and 4K becomes one entry; the others stay available as qualities and as backups.
+function mergeDupes(list) {
+  for (const x of list) x.variants = null;
+  if (S.settings.mergeDupes === false) return list;
+  const first = new Map(), out = [];
+  for (const x of list) {
+    const key = x.cat + '|' + dupKey(x.name);
+    const g = first.get(key);
+    if (!g) { first.set(key, x); out.push(x); continue; }
+    (g.variants || (g.variants = [g])).push(x);
+  }
+  for (const x of out) {
+    if (!x.variants) continue;
+    x.variants.sort((a, b) => (a.backup - b.backup) || (QRANK[b.quality] - QRANK[a.quality]));
+    if (x.variants.some((v) => v.archive)) { x.archive = true; x.archiveDays = Math.max(...x.variants.map((v) => v.archiveDays || 0)); }
+  }
+  return out;
+}
+const chansOf = (ids) => { const seen = new Set(), out = []; for (const id of ids) { const c = S.byId.live.get(id); if (c && !seen.has(c)) { seen.add(c); out.push(c); } } return out; };
+const variantOf = (c) => { const pick = S.user.prefs && S.user.prefs['q:' + c.id]; return (c.variants && c.variants.find((v) => v.id === pick)) || (c.variants ? c.variants[0] : c); };
+
+// Tidy names once after loading: "NL▌ NPO 1 HD 8K ◉ rec" becomes "NPO 1", with NL and HD as small labels.
+function prepare() {
+  const clean = S.settings.cleanNames !== false;
+  for (const k of ['live', 'vod', 'series']) {
+    for (const c of S.cats[k] || []) { if (c._raw == null) c._raw = c.name; const t = cleanCategory(c._raw); c.cc = t.cc; c.name = clean ? t.name : c._raw; }
+    for (const x of S.raw[k] || []) {
+      if (x._raw == null) x._raw = x.name;
+      x._k = null;
+      if (k === 'live') { const t = cleanChannel(x._raw); x.cc = t.cc; x.quality = t.quality; x.backup = t.backup; x.name = clean ? t.name : x._raw; }
+      else { const t = countryOf(x._raw); x.name = clean ? t.rest.trim() || x._raw : x._raw; }
+    }
+  }
+}
 const catHidden = (kind, catId) => S.user.hidden[kind].includes(String(catId));
 function applyFilters() {
   for (const k of ['live', 'vod', 'series']) {
@@ -164,7 +202,9 @@ function applyFilters() {
       return true;
     });
     S.lockedCount[k] = locked;
-    S.byId[k] = new Map(S.lists[k].map((x) => [x.id, x]));
+    if (k === 'live') S.lists.live = mergeDupes(S.lists.live);
+    S.byId[k] = new Map();
+    for (const x of S.lists[k]) { S.byId[k].set(x.id, x); if (x.variants) for (const v of x.variants) S.byId[k].set(v.id, x); }
     const c = {}; for (const x of S.lists[k]) c[x.cat] = (c[x.cat] || 0) + 1;
     S.catCount[k] = c;
   }
@@ -284,8 +324,11 @@ async function loadAll(force) {
     done.add(k); update();
   }));
   S.raw.live.sort((a, b) => (a.num || 1e9) - (b.num || 1e9));
-  const [user, par, caps] = await Promise.all([orbyt.user(), orbyt.parental().catch(() => S.par), orbyt.caps().catch(() => null)]);
-  S.user = user; S.par = par; if (caps) S.caps = caps;
+  const [user, par, caps, st, rem] = await Promise.all([orbyt.user(), orbyt.parental().catch(() => S.par), orbyt.caps().catch(() => null),
+    orbyt.getSettings().catch(() => null), orbyt.reminders().catch(() => [])]);
+  S.user = user; S.par = par; if (caps) S.caps = caps; if (st) S.settings = st.settings || st; S.reminders = rem || [];
+  for (const k of ['hidden', 'locked', 'catOrder']) S.user[k] = { live: [], vod: [], series: [], ...(S.user[k] || {}) };
+  prepare();
   applyFilters();
   // Playlists without movies or series simply don't show those sections.
   for (const k of ['vod', 'series']) $(`#sidebar [data-view="${k}"]`).classList.toggle('hidden', !S.raw[k].length);
@@ -293,6 +336,9 @@ async function loadAll(force) {
   if ((S.view === 'vod' || S.view === 'series') && !S.raw[S.view].length) S.view = 'home';
   show('shell');
   go(S.view || 'home');
+  // First time with a big list from many countries: let people pick what they want to see.
+  const countries = new Set(S.cats.live.map((c) => c.cc).filter(Boolean));
+  if (!S.user.catSetup && (countries.size >= 3 || S.cats.live.length > 60)) setTimeout(() => openCatManager('live', true), 400);
 }
 
 // ---------- navigation ----------
@@ -362,10 +408,16 @@ async function run(p) { try { await p; } catch (e) { toast(e.message, true); } }
 function playChannel(list, index) {
   const ch = list[index];
   S.user.recent = [ch.id, ...S.user.recent.filter((x) => x !== ch.id)].slice(0, 30);
-  run(orbyt.playLive({ channels: list.map((c) => ({ id: c.id, name: c.name, num: c.num, logo: c.logo })), index }));
+  run(orbyt.playLive({ channels: list.map((c) => {
+    const v = variantOf(c);
+    const alts = (c.variants || []).filter((o) => o !== v).map((o) => o.id);
+    return { id: v.id, rid: c.id, epgId: c.id, name: c.name, num: c.num, logo: c.logo, archive: !!c.archive, quality: v.quality, alts };
+  }), index }));
 }
+function playCatchupOrAsk(c, p) { if (c.archive) playCatchup(c, p); else toast('This channel does not offer catch-up.'); }
 function playCatchup(c, p) {
   if (!p) return;
+  if (c.variants) c = { ...c, id: (c.variants.find((v) => v.archive) || c).id };
   run(orbyt.playCatchup({ channel: { id: c.id, name: c.name, logo: c.logo }, prog: { title: p.title, start: p.start, end: p.end } }));
 }
 function playMovie(m, fromStart) {
@@ -440,11 +492,21 @@ function posterCard(kind, it) {
   return el;
 }
 
+// Pinned categories first (in your order), then the rest as the provider lists them.
+function orderedCats(kind) {
+  const pin = new Map((S.user.catOrder[kind] || []).map((id, i) => [String(id), i]));
+  return S.cats[kind].map((c, i) => ({ c, i }))
+    .sort((a, b) => (pin.has(String(a.c.id)) ? pin.get(String(a.c.id)) : 1e6 + a.i) - (pin.has(String(b.c.id)) ? pin.get(String(b.c.id)) : 1e6 + b.i))
+    .map((x) => x.c);
+}
+const chips = (c) => `${c.quality ? `<span class="chip-q q${c.quality.toLowerCase()}">${c.quality}</span>` : ''}${c.archive ? `<span class="chip-q cu" title="Catch-up">${I.rewind}</span>` : ''}`;
+
 function catPane(kind, title, state, onPick, extra = []) {
-  const cats = S.cats[kind];
+  const cats = orderedCats(kind);
   const counts = S.catCount[kind];
-  const pane = h(`<aside class="cats"><div class="cats-head"><h2>${title}</h2><input placeholder="Search categories…" spellcheck="false"></div><div class="cat-list scroll"></div></aside>`);
+  const pane = h(`<aside class="cats"><div class="cats-head"><div class="cats-title"><h2>${title}</h2><button class="cm-open" title="Choose which categories you see">${I.sliders}<span>Edit</span></button></div><input placeholder="Search categories…" spellcheck="false"></div><div class="cat-list scroll"></div></aside>`);
   const list = $('.cat-list', pane);
+  $('.cm-open', pane).onclick = () => openCatManager(kind);
   const render = (q) => {
     list.innerHTML = '';
     const items = [
@@ -452,12 +514,12 @@ function catPane(kind, title, state, onPick, extra = []) {
       ...extra,
       { sep: true },
       ...cats.filter((c) => (counts[c.id] || S.lockedCount[kind][c.id]) && (!q || norm(c.name).includes(q)))
-        .map((c) => ({ id: c.id, name: c.name, n: counts[c.id] || S.lockedCount[kind][c.id], real: true, locked: !counts[c.id] })),
+        .map((c) => ({ id: c.id, name: c.name, cc: c.cc, n: counts[c.id] || S.lockedCount[kind][c.id], real: true, locked: !counts[c.id] })),
     ];
     for (const c of items) {
       if (c.sep) { if (!q) list.appendChild(h('<div class="cat-sep"></div>')); continue; }
       if (q && !c.n && c.id !== state.cat) continue;
-      const b = h(`<button class="cat ${state.cat === c.id ? 'active' : ''} ${c.locked ? 'locked' : ''}">${c.locked ? I.lock : c.icon || ''}<span class="t">${esc(c.name)}</span><span class="n">${c.n ?? ''}</span></button>`);
+      const b = h(`<button class="cat ${state.cat === c.id ? 'active' : ''} ${c.locked ? 'locked' : ''}">${c.locked ? I.lock : c.icon || ''}${c.cc ? `<span class="cc">${esc(c.cc)}</span>` : ''}<span class="t">${esc(c.name)}</span><span class="n">${c.n ?? ''}</span></button>`);
       b.onclick = async () => {
         if (c.locked) { if (!(await unlock())) return; state.cat = c.id; go(S.view); return; }
         state.cat = c.id; $$('.cat', list).forEach((x) => x.classList.remove('active')); b.classList.add('active'); onPick();
@@ -474,8 +536,8 @@ function catPane(kind, title, state, onPick, extra = []) {
 // ---------- LIVE ----------
 function liveItems() {
   const st = S.live; let arr;
-  if (st.cat === 'fav') arr = S.user.favorites.live.map((id) => S.byId.live.get(id)).filter(Boolean);
-  else if (st.cat === 'recent') arr = S.user.recent.map((id) => S.byId.live.get(id)).filter(Boolean);
+  if (st.cat === 'fav') arr = chansOf(S.user.favorites.live);
+  else if (st.cat === 'recent') arr = chansOf(S.user.recent);
   else arr = st.cat === 'all' ? S.lists.live : S.lists.live.filter((c) => c.cat === st.cat);
   if (st.q) { const q = norm(st.q); arr = arr.filter((c) => keyOf(c).includes(q)); }
   return arr;
@@ -519,7 +581,7 @@ function Live() {
     const el = h(`<div class="ch ${st.sel === c.id ? 'sel' : ''} ${playing ? 'playing' : ''}" data-id="${c.id}">
       <div class="ch-num">${c.num || ''}</div>
       <div class="ch-logo">${logoHtml(c.logo, c.name)}</div>
-      <div class="ch-info"><div class="ch-name">${esc(c.name)}</div><div class="ch-epg">&nbsp;</div><div class="ch-bar"></div></div>
+      <div class="ch-info"><div class="ch-name"><span>${esc(c.name)}</span>${chips(variantOf(c))}</div><div class="ch-epg">&nbsp;</div><div class="ch-bar"></div></div>
       <div class="ch-actions"><button class="fav ${fav ? 'on' : ''}" title="Favorite">${I.heart}</button><button class="pl" title="Play">${I.play}</button></div>
     </div>`);
     el.onclick = (e) => {
@@ -555,9 +617,16 @@ function Live() {
     const fav = isFav('live', c.id);
     detail.innerHTML = `<div class="detail-top">
       <div class="logo-box">${logoHtml(c.logo, c.name)}</div>
-      <div><h3>${esc(c.name)}</h3><div style="color:var(--muted);font-size:12.5px;margin-top:3px">${c.num ? 'Channel ' + c.num : ''}${c.archive ? ' · Catch-up ' + c.archiveDays + ' days' : ''}</div></div>
+      <div><h3>${esc(c.name)}</h3><div style="color:var(--muted);font-size:12.5px;margin-top:3px">${c.num ? 'Channel ' + c.num : ''}${c.archive ? ' · Catch-up ' + c.archiveDays + ' days' : ''}</div>
+      ${c.variants ? `<div class="qual-pick"><span>Quality</span><div class="seg small">${c.variants.map((v) => `<button data-q="${v.id}" class="${variantOf(c) === v ? 'active' : ''}">${esc(v.quality || 'Standard')}${v.backup ? ' (backup)' : ''}</button>`).join('')}</div></div>` : ''}</div>
       <div class="row"><button class="btn primary" id="d-play">${I.play}<span>Watch</span></button><button class="btn icon ${fav ? 'on' : ''}" id="d-fav" title="Favorite">${I.heart}</button></div>
     </div><div class="epg-list scroll"><div class="empty">Loading guide…</div></div>`;
+    $$('[data-q]', detail).forEach((b) => { b.onclick = async () => {
+      S.user.prefs = await orbyt.setPref('q:' + c.id, +b.dataset.q === c.variants[0].id ? null : +b.dataset.q);
+      $$('[data-q]', detail).forEach((x) => x.classList.toggle('active', x === b));
+      const r = $(`.ch[data-id="${c.id}"] .ch-name`, listEl); if (r) r.innerHTML = `<span>${esc(c.name)}</span>${chips(variantOf(c))}`;
+      const i = items.findIndex((x) => x.id === c.id); playChannel(i >= 0 ? items : [c], Math.max(0, i));
+    }; });
     $('#d-play', detail).onclick = () => { const i = items.findIndex((x) => x.id === c.id); playChannel(i >= 0 ? items : [c], Math.max(0, i)); };
     $('#d-fav', detail).onclick = async (e) => { const on = await toggleFav('live', c.id); e.currentTarget.classList.toggle('on', on); const r = $(`.ch[data-id="${c.id}"] .fav`, listEl); if (r) r.classList.toggle('on', on); };
     let list = await getEpg(c.id, 10);
@@ -578,11 +647,15 @@ function Live() {
       const dayHead = c.archive && day !== lastDay ? `<div class="epg-day">${esc(day)}</div>` : '';
       lastDay = day;
       return `${dayHead}<div class="epg-item ${isNow ? 'now' : ''} ${past ? 'past' : ''}" data-s="${p.start}"><div class="epg-time">${clock(p.start)}</div><div>
-        <div class="epg-title">${esc(p.title)}${isNow ? '<span class="tag-live">NOW</span>' : ''}${past && c.archive ? `<button class="cu" data-cu="${p.start}">${I.rewind}Watch</button>` : ''}</div>
+        <div class="epg-title">${esc(p.title)}${isNow ? '<span class="tag-live">NOW</span>' : ''}${past && c.archive ? `<button class="cu" data-cu="${p.start}">${I.rewind}Watch</button>` : ''}${p.start > now ? `<button class="bell ${hasReminder(c.id, p.start) ? 'on' : ''}" data-rem="${p.start}" title="Remind me">${I.bell}</button>` : ''}</div>
         ${isNow ? `<div class="ch-bar"><i style="width:${pct(p)}%"></i></div>` : ''}
         ${p.desc ? `<div class="epg-desc">${esc(p.desc)}</div>` : ''}</div></div>`;
     }).join('');
-    box.onclick = (e) => { const b = e.target.closest('[data-cu]'); if (b) playCatchup(c, list.find((p) => p.start === +b.dataset.cu)); };
+    box.onclick = async (e) => {
+      const b = e.target.closest('[data-cu]'); if (b) return playCatchup(c, list.find((p) => p.start === +b.dataset.cu));
+      const r = e.target.closest('[data-rem]');
+      if (r) { await toggleReminder(c, list.find((p) => p.start === +r.dataset.rem)); r.classList.toggle('on', hasReminder(c.id, +r.dataset.rem)); }
+    };
     const cur = $('.epg-item.now', box); if (cur) cur.scrollIntoView({ block: 'center' });
   }
 
@@ -615,6 +688,8 @@ function Guide() {
       <div class="search-field">${I.search}<input class="g-q" placeholder="Find a channel…" spellcheck="false"></div>
       <div class="grow"></div>
       <span class="g-legend">${hasArchive ? `<i class="cu-dot"></i>Catch-up available` : ''}</span>
+      <button class="btn small" data-g="find">${I.search}<span>Search TV</span></button>
+      <button class="btn small" data-g="rem">${I.bell}<span>Reminders${S.reminders.length ? ' · ' + S.reminders.length : ''}</span></button>
       <button class="btn small" data-g="now">Now</button>
     </div>
     <div class="g-scroll scroll">
@@ -657,7 +732,8 @@ function Guide() {
       const l = Math.max(0, x(p.start)), w = Math.max(8, x(Math.min(p.end, to)) - l - 3);
       const isNow = p.start <= n && p.end > n, past = p.end <= n;
       const cu = past && c && c.archive;
-      return `<button class="g-prog ${isNow ? 'now' : ''} ${past ? 'past' : ''} ${cu ? 'cu' : ''}" style="left:${l}px;width:${w}px" data-i="${i}" title="${esc(p.title)} · ${clock(p.start)}–${clock(p.end)}">
+      const rem = !past && !isNow && hasReminder(id, p.start);
+      return `<button class="g-prog ${isNow ? 'now' : ''} ${past ? 'past' : ''} ${cu ? 'cu' : ''} ${rem ? 'rem' : ''}" data-s="${p.start}" style="left:${l}px;width:${w}px" data-i="${i}" title="${esc(p.title)} · ${clock(p.start)}–${clock(p.end)}">
         <b>${esc(p.title)}</b><span>${clock(p.start)} – ${clock(p.end)}</span>${isNow ? `<i style="width:${pct(p)}%"></i>` : ''}</button>`;
     }).join('');
     lane._progs = progs.filter((p) => p.end > from && p.start < to);
@@ -665,7 +741,7 @@ function Guide() {
 
   function render() {
     const q = norm($('.g-q', root).value.trim());
-    chans = G.cat === 'fav' ? S.user.favorites.live.map((id) => S.byId.live.get(id)).filter(Boolean) : G.cat === 'all' ? S.lists.live : S.lists.live.filter((c) => c.cat === G.cat);
+    chans = G.cat === 'fav' ? chansOf(S.user.favorites.live) : G.cat === 'all' ? S.lists.live : S.lists.live.filter((c) => c.cat === G.cat);
     if (q) chans = chans.filter((c) => keyOf(c).includes(q));
     io.disconnect();
     if (!chans.length) { rowsEl.innerHTML = '<div class="empty big"><b>No channels</b>Pick another category.</div>'; return; }
@@ -677,6 +753,8 @@ function Guide() {
   sel.onchange = () => { G.cat = sel.value; render(); };
   $('.g-q', root).oninput = debounce(render, 140);
   $('[data-g="now"]', root).onclick = () => toNow(true);
+  $('[data-g="find"]', root).onclick = () => openSearch('', true);
+  $('[data-g="rem"]', root).onclick = () => openReminders();
   rowsEl.addEventListener('click', (e) => {
     const row = e.target.closest('.g-row'); if (!row) return;
     const id = +row.dataset.id, c = S.byId.live.get(id), i = chans.indexOf(c);
@@ -685,21 +763,176 @@ function Guide() {
     const p = $('.g-lane', row)._progs[+pb.dataset.i], n = Date.now();
     if (p.start <= n && p.end > n) return playChannel(chans, i);
     if (p.end <= n) { if (c.archive) return playCatchup(c, p); return toast('This channel does not offer catch-up.'); }
-    progInfo(c, p);
+    progModal(c, p, chans);
   });
-  function progInfo(c, p) {
-    const card = openModal(`<button class="m-close">${I.x}</button><div class="prog-modal"><div class="ch-logo">${logoHtml(c.logo, c.name)}</div><div>
-      <span class="sub">${esc(c.name)} · ${new Date(p.start).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })} · ${clock(p.start)} – ${clock(p.end)}</span>
-      <h2>${esc(p.title)}</h2>${p.desc ? `<p>${esc(p.desc)}</p>` : ''}<p class="sub">Starts in ${dur(Math.round((p.start - Date.now()) / 1000)) || 'a moment'}.</p>
-      <button class="btn primary" data-a="w">${I.play}<span>Watch channel now</span></button></div></div>`);
-    card.classList.add('small');
-    const done = () => { card.classList.remove('small'); closeModal(); };
-    $('.m-close', card).onclick = done;
-    $('[data-a="w"]', card).onclick = () => { done(); playChannel(chans, chans.indexOf(c)); };
-  }
   render();
   requestAnimationFrame(() => toNow(false));
   return root;
+}
+
+// A programme that hasn't started yet: details, remind me, or watch the channel now.
+function progModal(c, p, chans) {
+  const card = openModal(`<button class="m-close">${I.x}</button><div class="prog-modal"><div class="ch-logo">${logoHtml(c.logo, c.name)}</div><div>
+    <span class="sub">${esc(c.name)} · ${new Date(p.start).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })} · ${clock(p.start)} – ${clock(p.end)}</span>
+    <h2>${esc(p.title)}</h2>${p.desc ? `<p>${esc(p.desc)}</p>` : ''}<p class="sub">Starts in ${dur(Math.round((p.start - Date.now()) / 1000)) || 'a moment'}.</p>
+    <div class="row"><button class="btn" data-a="rem"></button><button class="btn" data-a="w">${I.play}<span>Watch channel now</span></button></div></div></div>`);
+  card.classList.add('small');
+  const done = () => { card.classList.remove('small'); closeModal(); };
+  const drawBtn = () => {
+    const on = hasReminder(c.id, p.start), b = $('[data-a="rem"]', card);
+    b.innerHTML = `${on ? I.check : I.bell}<span>${on ? 'Reminder set' : 'Remind me'}</span>`;
+    b.classList.toggle('primary', !on);
+  };
+  drawBtn();
+  $('.m-close', card).onclick = done;
+  $('[data-a="rem"]', card).onclick = async () => { await toggleReminder(c, p); drawBtn(); };
+  $('[data-a="w"]', card).onclick = () => { done(); const list = chans || S.lists.live.filter((x) => x.cat === c.cat); playChannel(list, Math.max(0, list.indexOf(c))); };
+}
+
+// ---------- reminders ----------
+const hasReminder = (chId, start) => S.reminders.some((r) => r.channelId === chId && r.start === start);
+async function toggleReminder(c, p) {
+  if (!p) return;
+  const was = hasReminder(c.id, p.start);
+  S.reminders = await orbyt.toggleReminder({ channelId: c.id, channelName: c.name, title: p.title, start: p.start, end: p.end });
+  toast(was ? 'Reminder removed.' : `Orbyt will remind you a minute before ${p.title} starts.`);
+  if (S.view === 'guide') {
+    const b = $('[data-g="rem"] span'); if (b) b.textContent = `Reminders${S.reminders.length ? ' · ' + S.reminders.length : ''}`;
+    const el = $(`.g-row[data-id="${c.id}"] .g-prog[data-s="${p.start}"]`); if (el) el.classList.toggle('rem', !was);
+  }
+}
+function openReminders() {
+  const card = openModal('');
+  const draw = () => {
+    const day = (t) => new Date(t).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
+    card.innerHTML = `<button class="m-close">${I.x}</button><div class="acc-modal"><h2>Reminders</h2>
+      <p class="sub">Orbyt lets you know a minute before these start, also when it's in the background.</p>
+      <div class="acc-list">${S.reminders.length ? S.reminders.map((r, i) => `<div class="acc-item"><span class="src-badge">${esc(day(r.start))} ${clock(r.start)}</span><b>${esc(r.title)}</b><span class="cur">${esc(r.channelName)}</span><div class="grow"></div><button class="btn small ghost" data-i="${i}">Remove</button></div>`).join('')
+        : '<div class="empty">No reminders yet. Click a programme that hasn\'t started in the TV guide and choose <b>Remind me</b>.</div>'}</div></div>`;
+    $('.m-close', card).onclick = closeModal;
+  };
+  card.onclick = async (e) => {
+    const b = e.target.closest('[data-i]'); if (!b) return;
+    S.reminders = await orbyt.toggleReminder(S.reminders[+b.dataset.i]);
+    draw();
+    if (S.view === 'guide') go('guide');
+  };
+  draw();
+}
+function reminderPlay(r) {
+  const c = S.byId.live.get(r.channelId);
+  if (!c) return toast(`${r.channelName} is not in your current list.`, true);
+  const list = S.lists.live.filter((x) => x.cat === c.cat);
+  playChannel(list, Math.max(0, list.indexOf(c)));
+}
+orbyt.on('reminder', (r) => {
+  S.reminders = S.reminders.filter((x) => x.end > Date.now());
+  $$('.rem-banner').forEach((el) => el.remove());
+  const el = h(`<div class="rem-banner"><span class="bell-ic">${I.bell}</span><span><b>${esc(r.title)}</b> ${r.start > Date.now() ? 'starts in a minute' : 'has started'} on ${esc(r.channelName)}</span><button class="btn small primary">Watch</button><button class="x" title="Close">✕</button></div>`);
+  $('button.primary', el).onclick = () => { el.remove(); reminderPlay(r); };
+  $('.x', el).onclick = () => el.remove();
+  document.body.appendChild(el);
+  setTimeout(() => el.remove(), 5 * 60000);
+});
+orbyt.on('reminder:open', (r) => { $$('.rem-banner').forEach((el) => el.remove()); reminderPlay(r); });
+
+// ---------- category manager ----------
+async function openCatManager(kind, intro) {
+  if (S.par.hasPin && !S.unlocked && !intro && !(await pinPrompt('Categories', 'Enter your PIN to change which categories are shown.'))) return;
+  const kinds = [['live', 'Live TV'], ['vod', 'Movies'], ['series', 'Series']].filter(([k]) => S.cats[k] && S.cats[k].length);
+  if (!kinds.some(([k]) => k === kind)) kind = kinds[0][0];
+  const state = {}, allCount = {};
+  for (const [k] of kinds) {
+    state[k] = { hidden: new Set(S.user.hidden[k].map(String)), order: (S.user.catOrder[k] || []).map(String) };
+    const c = {}; for (const x of S.raw[k]) c[x.cat] = (c[x.cat] || 0) + 1; allCount[k] = c;
+  }
+  let q = '';
+  const card = openModal(`<div class="cm">
+    <div class="cm-head"><div><h2>${intro ? 'Pick what you want to see' : 'Your categories'}</h2>
+      <p class="sub">${intro ? 'Your provider sends a lot of categories, often from many countries. Turn off what you never watch. You can change this any time with <b>Edit</b> above the category list.' : 'Turn categories on or off, and pin the ones you use most to the top.'}</p></div>
+      ${kinds.length > 1 ? `<div class="seg cm-kinds">${kinds.map(([k, t]) => `<button data-k="${k}" class="${k === kind ? 'active' : ''}">${t}</button>`).join('')}</div>` : ''}</div>
+    <div class="cm-tools"><div class="cm-search">${I.search}<input placeholder="Search categories…" spellcheck="false"></div><div class="grow"></div><span class="cm-count"></span><button class="btn small" data-all="off">All off</button><button class="btn small" data-all="on">All on</button></div>
+    <div class="cm-countries"></div>
+    <div class="cm-body scroll"></div>
+    <div class="cm-foot"><button class="btn" data-x>${intro ? 'Skip' : 'Cancel'}</button><button class="btn primary" data-ok>Done</button></div></div>`);
+  card.classList.add('cm-card');
+  const body = $('.cm-body', card), ctry = $('.cm-countries', card);
+  const cats = () => S.cats[kind];
+  const on = (c) => !state[kind].hidden.has(String(c.id));
+  const set = (c, v) => { const id = String(c.id); if (v) state[kind].hidden.delete(id); else state[kind].hidden.add(id); };
+  const groups = () => { const g = new Map(); for (const c of cats()) { const k = c.cc || ''; if (!g.has(k)) g.set(k, []); g.get(k).push(c); } return [...g.entries()].sort((a, b) => (a[0] === '') - (b[0] === '')); };
+  const ckCls = (list) => { const k = list.filter(on).length; return k === list.length ? 'on' : k ? 'some' : ''; };
+  function rowHtml(c, pinRow) {
+    const pinned = state[kind].order.includes(String(c.id));
+    return `<div class="cm-row ${on(c) ? '' : 'off'}" data-id="${esc(c.id)}" ${pinRow ? 'draggable="true"' : ''}>${pinRow ? `<span class="grip">${I.grip}</span>` : ''}<span class="ck ${on(c) ? 'on' : ''}"></span><span class="t">${esc(c.name)}</span><span class="n">${allCount[kind][c.id] || 0}</span><button class="pinb ${pinned ? 'on' : ''}" title="${pinned ? 'Unpin' : 'Pin to the top'}">${I.pin}</button></div>`;
+  }
+  function draw() {
+    const st = state[kind], gs = groups(), n = norm(q);
+    $('.cm-count', card).textContent = `${cats().filter(on).length} of ${cats().length} on`;
+    ctry.innerHTML = gs.length > 1 ? `<span class="lbl">Countries</span>` + gs.map(([cc, list]) =>
+      `<button class="cty ${ckCls(list)}" data-cc="${esc(cc)}" title="${esc(cc ? countryName(cc) : 'Categories without a country')}">${esc(cc || 'Other')}<i>${list.length}</i></button>`).join('') : '';
+    let html = '';
+    const pinned = st.order.map((id) => cats().find((c) => String(c.id) === id)).filter(Boolean);
+    if (pinned.length && !n) html += `<div class="cm-group"><div class="cm-gh"><b>${I.pin} Pinned to the top</b><span class="sub">Drag to change the order</span></div>${pinned.map((c) => rowHtml(c, true)).join('')}</div>`;
+    for (const [cc, list] of gs) {
+      const vis = list.filter((c) => !n || norm(c.name).includes(n) || norm(c._raw || '').includes(n));
+      if (!vis.length) continue;
+      const title = cc ? countryName(cc) : gs.length > 1 ? 'Other' : 'All categories';
+      html += `<div class="cm-group"><div class="cm-gh"><span class="ck ${ckCls(list)}" data-gcc="${esc(cc)}"></span><b>${esc(title)}</b>${cc ? `<span class="cc">${esc(cc)}</span>` : ''}<span class="sub">${list.filter(on).length} of ${list.length} on</span></div>${vis.map((c) => rowHtml(c)).join('')}</div>`;
+    }
+    body.innerHTML = html || '<div class="empty">No categories match.</div>';
+  }
+  card.onclick = (e) => {
+    const t = e.target;
+    const kb = t.closest('.cm-kinds [data-k]');
+    if (kb) { kind = kb.dataset.k; $$('.cm-kinds button', card).forEach((b) => b.classList.toggle('active', b === kb)); draw(); return; }
+    const all = t.closest('[data-all]'); if (all) { for (const c of cats()) set(c, all.dataset.all === 'on'); draw(); return; }
+    const grp = t.closest('[data-cc],[data-gcc]');
+    if (grp) {
+      const cc = grp.dataset.cc ?? grp.dataset.gcc;
+      const list = cats().filter((c) => (c.cc || '') === cc); const v = !list.every(on);
+      list.forEach((c) => set(c, v)); draw(); return;
+    }
+    const row = t.closest('.cm-row'); if (!row || t.closest('.grip')) return;
+    const c = cats().find((x) => String(x.id) === row.dataset.id); if (!c) return;
+    if (t.closest('.pinb')) {
+      const o = state[kind].order, i = o.indexOf(String(c.id));
+      if (i >= 0) o.splice(i, 1); else { o.push(String(c.id)); set(c, true); }
+      draw(); return;
+    }
+    set(c, !on(c)); draw();
+  };
+  // drag to reorder the pinned categories
+  let dragId = null;
+  body.addEventListener('dragstart', (e) => { const r = e.target.closest('.cm-row[draggable]'); if (r) { dragId = r.dataset.id; r.classList.add('drag'); } });
+  body.addEventListener('dragend', () => { dragId = null; draw(); });
+  body.addEventListener('dragover', (e) => {
+    const r = e.target.closest('.cm-row[draggable]'); if (!r || !dragId) return;
+    e.preventDefault();
+    if (r.dataset.id === dragId) return;
+    const o = state[kind].order, from = o.indexOf(dragId), to = o.indexOf(r.dataset.id);
+    if (from < 0 || to < 0) return;
+    o.splice(from, 1); o.splice(to, 0, dragId);
+    const dragged = $(`.cm-row[draggable][data-id="${CSS.escape(dragId)}"]`, body);
+    if (dragged) r.parentNode.insertBefore(dragged, from < to ? r.nextSibling : r);
+  });
+  $('.cm-search input', card).oninput = debounce((e) => { q = e.target.value.trim(); draw(); }, 120);
+  const finish = () => { card.classList.remove('cm-card'); closeModal(); };
+  $('[data-x]', card).onclick = async () => {
+    finish();
+    if (intro) { const r = await orbyt.setCats('live', { setup: true }); S.user.catSetup = r.catSetup; }
+  };
+  $('[data-ok]', card).onclick = async () => {
+    for (const [k] of kinds) {
+      const r = await orbyt.setCats(k, { hidden: [...state[k].hidden], order: state[k].order, setup: true });
+      S.user.hidden = r.hidden; S.user.catOrder = r.catOrder; S.user.catSetup = r.catSetup;
+    }
+    for (const k of ['live', 'vod', 'series']) if (S.user.hidden[k].includes(String(S[k].cat))) S[k].cat = 'all';
+    if (S.user.hidden.live.includes(String(G.cat))) G.cat = 'all';
+    applyFilters(); finish(); go(S.view);
+    toast('Categories updated.');
+  };
+  draw();
 }
 
 // ---------- MOVIES / SERIES ----------
@@ -935,9 +1168,9 @@ function Home() {
     el.onclick = () => playChannel(list, list.indexOf(c));
     return el;
   };
-  const favCh = S.user.favorites.live.map((id) => S.byId.live.get(id)).filter(Boolean);
+  const favCh = chansOf(S.user.favorites.live);
   section('Favorite channels', favCh.slice(0, 30).map((c) => tile(c, favCh)), () => { S.live.cat = 'fav'; go('live'); });
-  const recent = S.user.recent.map((id) => S.byId.live.get(id)).filter(Boolean);
+  const recent = chansOf(S.user.recent);
   section('Recently watched channels', recent.slice(0, 20).map((c) => tile(c, recent)), () => { S.live.cat = 'recent'; go('live'); });
 
   const newest = (kind) => S.lists[kind].slice().sort((a, b) => b.added - a.added).slice(0, 24);
@@ -953,7 +1186,7 @@ function Home() {
 // ---------- FAVORITES ----------
 function Favorites() {
   const root = h('<div class="view scroll"><div class="page-head"><h2>Favorites</h2></div></div>');
-  const favCh = S.user.favorites.live.map((id) => S.byId.live.get(id)).filter(Boolean);
+  const favCh = chansOf(S.user.favorites.live);
   const favV = S.user.favorites.vod.map((id) => S.byId.vod.get(id)).filter(Boolean);
   const favS = S.user.favorites.series.map((id) => S.byId.series.get(id)).filter(Boolean);
   if (!favCh.length && !favV.length && !favS.length) {
@@ -995,6 +1228,12 @@ function Settings() {
           <div><span>User</span><b>${esc(a.username || '')}</b></div>
         </div>
         <div class="set-row"><div class="lbl"><b>${esc(a.name || 'Server')}</b><span>${esc(a.server || '')}</span></div><button class="btn small" id="s-accounts">Accounts</button><button class="btn small" id="s-refresh">Refresh lists</button><button class="btn small" id="s-logout">Remove</button></div>
+      </div>
+      <div class="set-card"><h3>Lists</h3>
+        <div class="set-row"><div class="lbl"><b>Categories</b><span>Choose which countries and categories you see, and pin favourites to the top.</span></div><button class="btn small primary" id="s-cats">Choose categories</button></div>
+        <div class="set-row"><div class="lbl"><b>Tidy channel names</b><span>Shows “NPO 1” instead of “NL▌ NPO 1 HD 8K ◉ rec”, with the quality as a small label.</span></div><button class="toggle ${S.settings.cleanNames !== false ? 'on' : ''}" data-ui="cleanNames"></button></div>
+        <div class="set-row"><div class="lbl"><b>Combine duplicate channels</b><span>One entry for the same channel in SD, HD, FHD and 4K. Pick the quality on the channel page; if a stream stops, Orbyt switches to another one.</span></div><button class="toggle ${S.settings.mergeDupes !== false ? 'on' : ''}" data-ui="mergeDupes"></button></div>
+        <div class="set-row"><div class="lbl"><b>Reminders</b><span>${S.reminders.length ? S.reminders.length + ' programme' + (S.reminders.length > 1 ? 's' : '') + ' coming up.' : 'Set them from the TV guide or a channel page.'}</span></div><button class="btn small" id="s-rem">Show reminders</button></div>
       </div>
       <div class="set-card"><h3>Parental controls</h3>
         <div class="set-row"><div class="lbl"><b>PIN</b><span>${S.par.hasPin ? 'A PIN protects locked categories.' : 'Set a 4 to 8 digit PIN to lock categories.'}</span></div>
@@ -1041,7 +1280,7 @@ function Settings() {
         </div>
       </div>`;
     const save = async (patch) => { await orbyt.setSettings(patch); toast('Saved. Applies from the next playback.'); };
-    $$('.toggle', wrap).forEach((t) => { t.onclick = async () => {
+    $$('.toggle[data-k]', wrap).forEach((t) => { t.onclick = async () => {
       if (t.dataset.k === 'lockAdult' && S.par.hasPin && t.classList.contains('on') && !(await pinPrompt('Parental controls', 'Enter your PIN to change this.'))) return;
       t.classList.toggle('on'); await save({ [t.dataset.k]: t.classList.contains('on') });
       if (t.dataset.k === 'lockAdult') { S.par.lockAdult = t.classList.contains('on'); applyFilters(); }
@@ -1054,6 +1293,13 @@ function Settings() {
     $$('input[data-k]', wrap).forEach((i) => { i.onchange = () => save({ [i.dataset.k]: i.value.trim() }); });
     $('#s-refresh', wrap).onclick = () => loadAll(true);
     $('#s-accounts', wrap).onclick = openAccounts;
+    $('#s-cats', wrap).onclick = () => openCatManager('live');
+    $('#s-rem', wrap).onclick = openReminders;
+    $$('.toggle[data-ui]', wrap).forEach((t) => { t.onclick = async () => {
+      t.classList.toggle('on');
+      S.settings = await orbyt.setUiSettings({ [t.dataset.ui]: t.classList.contains('on') });
+      prepare(); applyFilters(); toast('Saved.');
+    }; });
     $('#s-pin', wrap).onclick = () => pinSetup();
     if ($('#s-pin-off', wrap)) $('#s-pin-off', wrap).onclick = () => pinSetup(true);
     if ($('#s-relock', wrap)) $('#s-relock', wrap).onclick = () => relock();
@@ -1081,11 +1327,15 @@ function Settings() {
 function renderHidden(box) {
   const items = [];
   for (const [k, label] of [['live', 'Live TV'], ['vod', 'Movies'], ['series', 'Series']]) {
-    for (const id of S.user.hidden[k]) { const c = (S.cats[k] || []).find((x) => String(x.id) === String(id)); items.push({ k, id, name: c ? c.name : 'Category ' + id, label }); }
+    // A long list of hidden categories is managed in the category picker; only a few are listed here.
+    if (S.user.hidden[k].length <= 5) for (const id of S.user.hidden[k]) { const c = (S.cats[k] || []).find((x) => String(x.id) === String(id)); items.push({ k, id, name: c ? c.name : 'Category ' + id, label }); }
     for (const id of S.user.locked[k]) { const c = (S.cats[k] || []).find((x) => String(x.id) === String(id)); items.push({ k, id, name: c ? c.name : 'Category ' + id, label, locked: true }); }
   }
-  box.innerHTML = items.length ? `<div class="hid-list">${items.map((it, i) => `<div class="hid"><span class="src-badge">${it.label}</span>${it.locked ? I.lock : I.eyeOff}<b>${esc(it.name)}</b><div class="grow"></div><button class="btn small ghost" data-i="${i}">${it.locked ? 'Unlock' : 'Show again'}</button></div>`).join('')}</div>` : '';
+  const many = [['live', 'Live TV'], ['vod', 'Movies'], ['series', 'Series']].filter(([k]) => S.user.hidden[k].length > 5);
+  const manyHtml = many.map(([k, label]) => `<div class="hid"><span class="src-badge">${label}</span>${I.eyeOff}<b>${S.user.hidden[k].length} categories turned off</b><div class="grow"></div><button class="btn small ghost" data-cm="${k}">Choose categories</button></div>`).join('');
+  box.innerHTML = items.length || many.length ? `<div class="hid-list">${manyHtml}${items.map((it, i) => `<div class="hid"><span class="src-badge">${it.label}</span>${it.locked ? I.lock : I.eyeOff}<b>${esc(it.name)}</b><div class="grow"></div><button class="btn small ghost" data-i="${i}">${it.locked ? 'Unlock' : 'Show again'}</button></div>`).join('')}</div>` : '';
   box.onclick = async (e) => {
+    const cm = e.target.closest('[data-cm]'); if (cm) return openCatManager(cm.dataset.cm);
     const b = e.target.closest('[data-i]'); if (!b) return;
     const it = items[+b.dataset.i];
     if (S.par.hasPin && !(await pinPrompt('Parental controls', `Enter your PIN to ${it.locked ? 'unlock' : 'show'} “${it.name}”.`))) return;
@@ -1123,11 +1373,14 @@ const txt = (k, l, d, v) => row(l, d, `<input class="input" data-k="${k}" value=
 
 // ---------- SEARCH ----------
 let srItems = [], srFocus = -1;
-function openSearch() {
+let srTvOnly = false;
+function openSearch(_q, tvOnly) {
   if (!S.user) return;
+  srTvOnly = tvOnly === true;
   $('#search').classList.remove('hidden');
   const i = $('#search-input'); i.value = ''; i.focus();
-  $('#search-results').innerHTML = '<div class="empty">Type to search all channels, movies and series.</div>';
+  i.placeholder = srTvOnly ? 'Search the TV guide: a show, a team, a film…' : 'Search channels, movies, series and what\'s on TV…';
+  $('#search-results').innerHTML = `<div class="empty">${srTvOnly ? 'Find out when and where something is on.' : 'Type to search all channels, movies, series and what\'s on TV.'}</div>`;
 }
 function closeSearch() { $('#search').classList.add('hidden'); }
 $('#search').addEventListener('mousedown', (e) => { if (e.target.id === 'search') closeSearch(); });
@@ -1142,7 +1395,7 @@ function doSearch(q) {
     for (const x of S.lists[kind]) { const k = keyOf(x); const i = k.indexOf(n); if (i === 0) starts.push(x); else if (i > 0) has.push(x); if (starts.length >= max) break; }
     return starts.concat(has).slice(0, max);
   };
-  const groups = [['live', 'Channels', find('live', 8)], ['vod', 'Movies', find('vod', 10)], ['series', 'Series', find('series', 10)]];
+  const groups = srTvOnly ? [] : [['live', 'Channels', find('live', 8)], ['vod', 'Movies', find('vod', 10)], ['series', 'Series', find('series', 10)]];
   box.innerHTML = '';
   for (const [kind, title, arr] of groups) {
     if (!arr.length) continue;
@@ -1156,11 +1409,49 @@ function doSearch(q) {
     }
     box.appendChild(g);
   }
-  if (!srItems.length) box.innerHTML = `<div class="empty">Nothing found for “${esc(q)}”.</div>`;
-  else setFocus(0);
+  if (srItems.length) setFocus(0);
+  else if (!srTvOnly) box.insertAdjacentHTML('beforeend', `<div class="empty sr-none">No channels, movies or series for “${esc(q)}”.</div>`);
+  searchTv(q, box);
+}
+// "On TV": programmes from the whole guide that match. On now first, then coming up, then catch-up.
+let tvSeq = 0;
+function searchTv(q, box) {
+  if (!S.lists.live.length) return;
+  const seq = ++tvSeq;
+  const g = h(`<div class="sr-group tv"><h4>On TV</h4><div class="empty small">Searching the TV guide…</div></div>`);
+  box.appendChild(g);
+  clearTimeout(searchTv.t);
+  searchTv.t = setTimeout(async () => {
+    const res = await orbyt.epgSearch(q).catch(() => null);
+    if (seq !== tvSeq || !g.isConnected) return;
+    const msg = $('.empty', g);
+    if (!res) { msg.textContent = 'The TV guide could not be searched right now.'; return; }
+    const now = Date.now();
+    const rows = res.map((p) => ({ p, c: S.byId.live.get(p.id) })).filter((x) => x.c && (x.p.end > now || x.c.archive));
+    const seen = new Set(), uniq = [];
+    for (const r of rows) { const live = r.p.start <= now && r.p.end > now; const k = dupKey(r.c.name) + ':' + r.p.title + ':' + (live ? 'now' : r.p.start); if (!seen.has(k)) { seen.add(k); uniq.push(r); } }
+    const list = uniq.slice(0, srTvOnly ? 60 : 12);
+    if (!list.length) { msg.textContent = `Nothing in the TV guide for “${q}”.`; return; }
+    msg.remove(); $$('.sr-none', box).forEach((el) => el.remove());
+    const day = (t) => { const d = new Date(t), diff = Math.round((new Date(d.toDateString()) - new Date(new Date().toDateString())) / 864e5); return diff === 0 ? 'Today' : diff === 1 ? 'Tomorrow' : diff === -1 ? 'Yesterday' : d.toLocaleDateString('en-GB', { weekday: 'long' }); };
+    for (const { p, c } of list) {
+      const isNow = p.start <= now && p.end > now, past = p.end <= now;
+      const when = isNow ? '<span class="tag-live">NOW</span>' : `${day(p.start)} ${clock(p.start)}`;
+      const el = h(`<div class="sr"><div class="thumb logo-t">${logoHtml(c.logo, c.name)}</div><div><b>${esc(p.title)}</b><span>${when} · ${esc(c.name)}${past ? ' · catch-up' : ''}${!past && !isNow && hasReminder(c.id, p.start) ? ' · reminder set' : ''}</span></div></div>`);
+      el.onclick = () => {
+        closeSearch();
+        if (isNow) { const l = S.lists.live.filter((x) => x.cat === c.cat); playChannel(l, Math.max(0, l.indexOf(c))); }
+        else if (past) playCatchupOrAsk(c, p);
+        else progModal(c, p);
+      };
+      g.appendChild(el); srItems.push({ el, kind: 'tv', x: el });
+    }
+    if (srFocus < 0) setFocus(0);
+  }, 300);
 }
 function setFocus(i) { srItems.forEach((s, j) => s.el.classList.toggle('focus', j === i)); srFocus = i; if (srItems[i]) srItems[i].el.scrollIntoView({ block: 'nearest' }); }
 function pick(kind, x) {
+  if (kind === 'tv') return x.click();
   closeSearch();
   if (kind === 'live') { const list = S.lists.live.filter((c) => c.cat === x.cat); S.live.sel = x.id; playChannel(list, list.indexOf(x)); }
   else if (kind === 'vod') openMovie(x);

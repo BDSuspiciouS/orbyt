@@ -41,11 +41,29 @@ const SER_A = ['Blue', 'Night', 'Cold', 'Glass', 'Velvet', 'Black', 'Paper', 'Lo
 const SER_B = ['District', 'Harbour', 'Files', 'Valley', 'Crown', 'Signal', 'House', 'Line', 'Kingdom', 'Witness'];
 const SER_CATS = ['Drama', 'Crime', 'Comedy', 'Sci-Fi', 'Documentary'];
 
+// Extra categories the way many real providers name them: a country prefix and noisy channel names.
+const XCATS = [['NL', 'ALGEMEEN'], ['NL', 'SPORT'], ['DE', 'UNTERHALTUNG'], ['DE', 'SPORT'], ['UK', 'GENERAL'], ['UK', 'KIDS'], ['FR', 'GÉNÉRAL']];
+const XNAMES = ['Kanaal Een', 'Kanaal Twee', 'Sportzone', 'Studio Max', 'Rivier TV'];
 const live = [];
 for (let r = 0; r < 4; r++) CHANNELS.forEach(([name, cat], i) => {
   const n = r * CHANNELS.length + i + 1;
   live.push({ num: n, name: r ? `${name} ${['HD', 'FHD', 'UHD'][r - 1]}` : name, stream_id: n, stream_icon: `${HOST}/img/logo/${encodeURIComponent(name)}.svg?v=2`, category_id: String(LIVE_CATS.indexOf(cat) + 1), epg_channel_id: 'ch' + n, tv_archive: n % 4 === 0 ? 1 : 0, tv_archive_duration: 7 });
 });
+XCATS.forEach(([cc, cat], ci) => XNAMES.forEach((nm, j) => ['HD 8K ◉ rec', 'FHD', 'SD (backup)'].forEach((q, k) => {
+  if (k && j > 2) return;
+  const n = 500 + ci * 20 + j * 3 + k;
+  live.push({ num: n, name: `${cc}▌ ${nm} ${cc === 'NL' ? '' : cc + ' '}${q}`, stream_id: n, stream_icon: `${HOST}/img/logo/${encodeURIComponent(nm)}.svg?v=2`, category_id: String(100 + ci), epg_channel_id: 'x' + (500 + ci * 20 + j * 3), tv_archive: j === 0 ? 1 : 0, tv_archive_duration: 3 });
+})));
+function sched(id) {
+  const ch = live.find((x) => x.stream_id === id) || live[0];
+  const shows = SHOWS[LIVE_CATS[+ch.category_id - 1]] || SHOWS.Sports.concat(SHOWS.General);
+  const base = Math.floor(Date.now() / 1000 / 3600) * 3600 - 2 * 86400;
+  const out = []; let t = base, i = 0;
+  while (t < base + 4 * 86400) { const len = [30, 45, 60, 90, 120][(id + i) % 5] * 60; out.push({ title: pick(shows, id + i), start: t, stop: t + len, archive: ch.tv_archive && t + len < Date.now() / 1000 }); t += len; i++; }
+  return out;
+}
+const xmlEsc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+const xmlTime = (t) => new Date(t * 1000).toISOString().replace(/[-:T]/g, '').slice(0, 14) + ' +0000';
 const vod = [];
 for (let i = 1; i <= 240; i++) {
   const title = `${pick(MOVIE_A, i * 7)} ${pick(MOVIE_B, i * 3 + (i >> 3))}${i > 225 ? ' II' : ''}`;
@@ -92,7 +110,7 @@ function api(q) {
   if (q.get('username') !== 'test' || q.get('password') !== 'test') return { user_info: { auth: 0 } };
   switch (q.get('action')) {
     case null: return { user_info: { auth: 1, username: 'demo', status: 'Active', exp_date: String(now + 86400 * 180), is_trial: '0', active_cons: '0', max_connections: '2', allowed_output_formats: ['m3u8', 'ts'] }, server_info: { timezone: 'Europe/Amsterdam' } };
-    case 'get_live_categories': return LIVE_CATS.map((n, i) => ({ category_id: String(i + 1), category_name: n }));
+    case 'get_live_categories': return LIVE_CATS.map((n, i) => ({ category_id: String(i + 1), category_name: n })).concat(XCATS.map(([cc, n], i) => ({ category_id: String(100 + i), category_name: `${cc}▌ ${n}` })));
     case 'get_vod_categories': return VOD_CATS.map((n, i) => ({ category_id: String(i + 1), category_name: n }));
     case 'get_series_categories': return SER_CATS.map((n, i) => ({ category_id: String(i + 1), category_name: n }));
     case 'get_live_streams': return live;
@@ -120,12 +138,7 @@ function api(q) {
     }
     case 'get_simple_data_table': {
       const id = +q.get('stream_id');
-      const ch = live.find((x) => x.stream_id === id) || live[0];
-      const shows = SHOWS[LIVE_CATS[+ch.category_id - 1]] || SHOWS.General;
-      const base = Math.floor(Date.now() / 1000 / 3600) * 3600 - 2 * 86400;
-      const out = []; let t = base, i = 0;
-      while (t < base + 4 * 86400) { const len = [30, 45, 60, 90, 120][(id + i) % 5] * 60; out.push({ title: b64(pick(shows, id + i)), description: b64('Tonight: highlights, guests and the stories everyone is talking about.'), start_timestamp: String(t), stop_timestamp: String(t + len), has_archive: ch.tv_archive && t + len < Date.now() / 1000 ? 1 : 0 }); t += len; i++; }
-      return { epg_listings: out };
+      return { epg_listings: sched(id).map((p) => ({ title: b64(p.title), description: b64('Tonight: highlights, guests and the stories everyone is talking about.'), start_timestamp: String(p.start), stop_timestamp: String(p.stop), has_archive: p.archive ? 1 : 0 })) };
     }
     default: return [];
   }
@@ -137,6 +150,15 @@ http.createServer((req, res) => {
     res.writeHead(200, { 'Content-Type': 'application/json' });
     return res.end(JSON.stringify(api(u.searchParams)));
   }
+  if (u.pathname === '/xmltv.php') {
+    if (u.searchParams.get('username') !== 'test') { res.writeHead(401); return res.end(); }
+    res.writeHead(200, { 'Content-Type': 'application/xml' });
+    const seen = new Set(); let x = '<?xml version="1.0" encoding="UTF-8"?>\n<tv>\n';
+    for (const c of live) if (!seen.has(c.epg_channel_id)) { seen.add(c.epg_channel_id); x += `<channel id="${c.epg_channel_id}"><display-name>${xmlEsc(c.name)}</display-name></channel>\n`; }
+    seen.clear();
+    for (const c of live) if (!seen.has(c.epg_channel_id)) { seen.add(c.epg_channel_id); for (const p of sched(c.stream_id)) x += `<programme start="${xmlTime(p.start)}" stop="${xmlTime(p.stop)}" channel="${c.epg_channel_id}"><title>${xmlEsc(p.title)}</title><desc>Tonight: highlights, guests and the stories everyone is talking about.</desc></programme>\n`; }
+    return res.end(x + '</tv>\n');
+  }
   let m;
   if ((m = /^\/img\/poster\/(.+)\.svg$/.exec(u.pathname))) {
     res.writeHead(200, { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'max-age=3600' });
@@ -146,6 +168,8 @@ http.createServer((req, res) => {
     res.writeHead(200, { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'max-age=3600' });
     return res.end(logoSvg(decodeURIComponent(m[1])));
   }
+  // FAIL=501 makes that stream id refuse to play, to test switching to a backup stream
+  if (process.env.FAIL && new RegExp(`/${process.env.FAIL}\\.\\w+$`).test(u.pathname)) { res.writeHead(404); return res.end(); }
   if (/^\/(live|movie|series|timeshift)\//.test(u.pathname)) {
     const size = fs.statSync(SAMPLE).size;
     const r = /bytes=(\d+)-(\d*)/.exec(req.headers.range || '');

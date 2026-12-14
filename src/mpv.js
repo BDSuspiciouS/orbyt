@@ -30,7 +30,7 @@ const OBSERVE = ['time-pos', 'duration', 'pause', 'paused-for-cache', 'cache-buf
   'volume', 'mute', 'track-list', 'seekable', 'core-idle', 'video-params/h', 'video-codec', 'hwdec-current', 'sub-visibility',
   // for the stats overlay and the picture/sound menu
   'video-params/w', 'video-bitrate', 'audio-bitrate', 'estimated-vf-fps', 'frame-drop-count', 'decoder-frame-drop-count',
-  'speed', 'video-aspect-override', 'panscan', 'audio-delay', 'sub-delay', 'audio-codec-name', 'container-fps'];
+  'speed', 'video-aspect-override', 'panscan', 'audio-delay', 'sub-delay', 'audio-codec-name', 'container-fps', 'demuxer-cache-time'];
 
 class Mpv extends EventEmitter {
   constructor(getSettings, workDir) {
@@ -48,6 +48,9 @@ class Mpv extends EventEmitter {
     this.lastSave = 0;
     this.loading = false;
     fs.mkdirSync(workDir, { recursive: true });
+    // leftovers from a previous session's live buffer
+    try { fs.rmSync(path.join(workDir, 'timeshift'), { recursive: true, force: true }); } catch {}
+    fs.mkdirSync(path.join(workDir, 'timeshift'), { recursive: true });
   }
 
   available() { return !!findMpv(this.getSettings().mpvPath); }
@@ -62,7 +65,9 @@ class Mpv extends EventEmitter {
       '--cursor-autohide=no', '--keep-open=no', '--background-color=#000000',
       '--vo=gpu-next', `--hwdec=${s.hwdec ? 'auto-safe' : 'no'}`,
       // buffering: large forward cache, wait a moment on underrun instead of stuttering
-      '--cache=yes', `--demuxer-max-bytes=${s.bufferMB}MiB`, '--demuxer-max-back-bytes=128MiB',
+      // The back buffer lives on disk, so live TV can be paused and rewound for a long while.
+      '--cache=yes', `--demuxer-max-bytes=${s.bufferMB}MiB`, '--demuxer-max-back-bytes=3GiB',
+      '--cache-on-disk=yes', `--demuxer-cache-dir=${path.join(this.workDir, 'timeshift')}`,
       '--demuxer-readahead-secs=20', '--cache-pause-initial=no', '--cache-pause-wait=2',
       '--network-timeout=25',
       '--stream-lavf-o=reconnect=1,reconnect_streamed=1,reconnect_on_network_error=1,reconnect_delay_max=6',
@@ -181,6 +186,15 @@ class Mpv extends EventEmitter {
   }
 
   retryLive(reason) {
+    const it = this.current();
+    // After two failed tries, move on to the same channel in another quality, if there is one.
+    if (this.retries >= 2 && it && it.fallbacks && it.fallbacks.length) {
+      it.resolve = it.fallbacks.shift();
+      this.retries = 0;
+      this.osd('Stream stopped: switching to a backup stream…', 3500);
+      setTimeout(() => { if (this.current() === it) this.load(true); }, 300);
+      return;
+    }
     if (this.retries >= 6) { this.loading = false; this.osd("Channel isn't responding. Try another channel.", 6000); this.emit('error'); return; }
     this.retries++;
     this.osd(`Reconnecting… (${this.retries})`, 2500);

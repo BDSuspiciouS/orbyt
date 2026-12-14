@@ -162,3 +162,4 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 13px;
 /* channel number entry */
 #numbuf { position: absolute; right: 40px; top: 90px; font-size: 64px; font-weight: 750; letter-spacing: .04em; padding: 4px 22px; border-radius: 18px;
   background: rgba(8,9,13,.7); backdrop-filter: blur(12px); border: 1px solid var(--line); font-variant-numeric: tabular-nums; text-shadow: 0 2px 12px rgba(0,0,0,.6); }
+#time .lag { font-variant-numeric: tabular-nums; font-weight: 700; color: #ffb3c1; }

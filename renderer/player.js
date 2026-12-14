@@ -67,6 +67,11 @@ function renderHeader() {
   $('#seek').classList.toggle('static', live());
 }
 
+// How far behind live we are: the end of what has been downloaded minus where we are watching.
+function behindBy() {
+  const end = st.props['demuxer-cache-time'], pos = st.props['time-pos'];
+  return typeof end === 'number' && typeof pos === 'number' ? Math.max(0, end - pos) : 0;
+}
 function nowProg() { const n = Date.now(); return st.epg.find((p) => p.start <= n && p.end > n); }
 
 function renderSub() {
@@ -94,7 +99,8 @@ function renderTime() {
     const p = nowProg();
     const w = p ? Math.min(100, ((Date.now() - p.start) / (p.end - p.start)) * 100) : 0;
     fill.style.width = w + '%'; buf.style.width = '0'; knob.style.left = w + '%';
-    t.innerHTML = `<span class="live-pill ${st.behind ? 'behind' : ''}" id="livepill" title="${st.behind ? 'Back to live' : ''}">LIVE</span>${p ? `<span>${clock(p.start)} – ${clock(p.end)}</span>` : ''}`;
+    const lag = behindBy();
+    t.innerHTML = `<span class="live-pill ${st.behind ? 'behind' : ''}" id="livepill" title="${st.behind ? 'Back to live' : ''}">LIVE</span>${st.behind && lag >= 5 ? `<span class="lag">−${hms(lag)}</span>` : ''}${p ? `<span>${clock(p.start)} – ${clock(p.end)}</span>` : ''}`;
     return;
   }
   if (st.drag) return;
@@ -168,7 +174,7 @@ pl.on('pl:osd', (o) => osd(o.text, o.ms));
 pl.on('pl:prop', ({ name, value }) => {
   st.props[name] = value;
   switch (name) {
-    case 'time-pos': case 'duration': case 'demuxer-cache-duration': renderTime(); break;
+    case 'time-pos': case 'duration': case 'demuxer-cache-duration': case 'demuxer-cache-time': if (live() && name !== 'time-pos') break; renderTime(); break;
     case 'pause': renderPlay(); if (live() && value) { st.behind = true; renderTime(); } wake(); break;
     case 'volume': case 'mute': renderVol(); break;
     case 'paused-for-cache': case 'cache-buffering-state': renderSpinner(); break;
@@ -185,7 +191,21 @@ function togglePause() {
   call('pause');
   flash(st.props.pause ? I.play : I.pause);
 }
-function seek(sec) { if (!live()) { call('seek', { sec }); osd(`${sec > 0 ? '+' : '−'}${Math.abs(sec)} sec`, 900); } }
+function seek(sec) {
+  if (live()) {
+    // Live TV keeps a buffer on disk, so you can jump back and forward within it.
+    if (sec > 0 && behindBy() - sec < 4) return goLive();
+    st.behind = true; call('seek', { sec }); osd(sec < 0 ? `Rewind ${Math.abs(sec)} sec` : `+${sec} sec`, 900); renderTime(); return;
+  }
+  call('seek', { sec }); osd(`${sec > 0 ? '+' : '−'}${Math.abs(sec)} sec`, 900);
+}
+function goLive() {
+  st.behind = false;
+  const end = st.props['demuxer-cache-time'];
+  if (typeof end === 'number' && behindBy() < 600) { call('seek', { sec: Math.max(0, end - 3), mode: 'absolute' }); call('setPause', false); }
+  else call('reloadLive');
+  osd('Back to live', 1000); renderTime();
+}
 function setVol(v) { v = Math.max(0, Math.min(150, Math.round(v))); st.props.volume = v; st.props.mute = false; renderVol(); call('volume', v); }
 function fullscreen() { st.fullscreen = !st.fullscreen; renderFs(); call('fullscreen', st.fullscreen); }
 function close() { call('close'); }
@@ -202,7 +222,7 @@ $('#tracks').onclick = (e) => { e.stopPropagation(); toggleMenu(); };
 $('#opts').onclick = (e) => { e.stopPropagation(); toggleOpts(); };
 $('#list').onclick = (e) => { e.stopPropagation(); togglePanel(); };
 $('#p-close').onclick = () => togglePanel(false);
-$('#time').addEventListener('click', (e) => { if (e.target.id === 'livepill' && st.behind) { st.behind = false; call('reloadLive'); } });
+$('#time').addEventListener('click', (e) => { if (e.target.id === 'livepill' && st.behind) goLive(); });
 
 // click on the video: pause, double click: fullscreen
 let clickTimer;
