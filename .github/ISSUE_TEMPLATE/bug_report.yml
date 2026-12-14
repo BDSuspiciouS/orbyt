@@ -1,0 +1,18 @@
+name: Bug report
+description: Something doesn't work as expected
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes: { label: What happened?, description: What did you do, and what did you expect instead? }
+    validations: { required: true }
+  - type: input
+    id: version
+    attributes: { label: Orbyt version, description: Settings → About Orbyt, placeholder: "1.1.0" }
+    validations: { required: true }
+  - type: input
+    id: windows
+    attributes: { label: Windows version and graphics card, placeholder: "Windows 11, RTX 4070" }
+  - type: textarea
+    id: stream
+    attributes: { label: Stream details (for playback problems), description: "Resolution and codec shown in the player's top-right corner. Never post your server address, username or password." }
