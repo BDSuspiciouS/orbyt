@@ -12,9 +12,10 @@
 </p>
 
 <p align="center">
-  <b>Your IPTV subscription, finally beautiful.</b> Orbyt turns an Xtream Codes account into an app that feels like<br>
-  a real streaming service: live TV with a guide, movies and series with posters and seasons, and a player<br>
-  that doesn't stutter, because it runs mpv right inside the app. No ads, no account, no tracking. Free and open source.
+  <b>Your IPTV subscription, finally beautiful.</b> Orbyt turns your Xtream Codes login, M3U playlist or MAC portal into<br>
+  an app that feels like a real streaming service: live TV with a full TV guide and catch-up, movies and series<br>
+  with posters and seasons, and a player that<br>
+  doesn't stutter, because it runs mpv right inside the app. No ads, no account, no tracking. Free and open source.
 </p>
 
 <p align="center">
@@ -30,19 +31,33 @@
 
 ## What it does
 
-- **Sign in once, everything's there.** Enter the server, username and password from your provider, or paste the full M3U link and Orbyt pulls the details out of it. Your live channels, movies and series load in seconds and stay cached on your PC, so the next start is instant and a provider that's briefly down doesn't leave you with an empty screen.
+- **Every kind of login.** Xtream Codes (server, username and password, or the full `get.php` link), an **M3U / M3U8 playlist** from a link or a file on your PC, with an **XMLTV guide** if you have one, or a **Stalker / MAC portal**. Add as many accounts as you like and switch in two clicks; favourites and progress are kept per account.
+- **A real TV guide.** Every channel on a timeline with a live *now* line: scroll back a day, ahead half a day, filter by category or favourites, and click a show to watch it.
+- **Catch-up.** If your provider keeps an archive, shows that already aired get a small dot. Click one in the guide, or press **Watch** on the channel page, and it plays from the start.
+- **Parental PIN.** Set a PIN and adult categories lock themselves. Right-click any category to lock it or hide it completely.
+- **Sign in once, everything's there.** Your live channels, movies and series load in seconds and stay cached on your PC, so the next start is instant and a provider that's briefly down doesn't leave you with an empty screen.
 - **Live TV with a real guide.** Categories down the left, every channel with what's on now and a progress bar of the programme, and on the right the next hours of the guide. Favourites and *Recently watched* sit at the top, and channels that offer catch-up show it.
-- **Zap like a TV.** In the player, <kbd>↑</kbd> and <kbd>↓</kbd> go to the previous and next channel, <kbd>L</kbd> opens the channel list on the side (with search) and the top bar shows the programme that's on and what comes next. Behind live after a pause? Click **LIVE** and you're back.
+- **Zap like a TV.** In the player, <kbd>↑</kbd> and <kbd>↓</kbd> go to the previous and next channel, type a number to jump to that channel, <kbd>R</kbd> flips back to the last one, <kbd>L</kbd> opens the channel list on the side (with search) and the top bar shows the programme that's on and what comes next. Behind live after a pause? Click **LIVE** and you're back.
 - **Movies like a streaming service.** Posters with ratings, sorting by *Recently added*, *A–Z*, *Rating* or *Year*, and a details page with the plot, director, cast, genre, length and a trailer button.
 - **Series laid out properly.** Every season on its own tab, every episode with its picture, title, plot and length. Mark episodes as watched or unwatched, and *Resume S2 E4* picks up exactly where you were.
 - **Continue watching.** Orbyt remembers where you stopped in every movie and episode. Home shows what you were watching, and when an episode ends the next one starts by itself.
 - **Search everything.** Press <kbd>Ctrl</kbd>+<kbd>K</kbd> and type a few letters: channels, movies and series from your whole subscription, in milliseconds, even with tens of thousands of titles.
 - **Favourites.** One click on the heart keeps your channels, movies and series together on their own page.
 - **A player inside the app.** No extra window that pops up: video plays right in Orbyt, with its own controls that fade away while you watch. Click to pause, double-click for fullscreen, scroll for the volume (up to 150%).
+- **The little things.** A sleep timer, picture format (16:9, 4:3, 21:9, fill), audio and subtitle sync, playback speed for movies, screenshots and a live stream-info overlay, all under <kbd>P</kbd> in the player.
 - **See what you're watching.** The player shows the resolution, codec, surround sound (5.1 or 7.1) and whether your graphics card is decoding, so you know at a glance whether that "4K" channel really is 4K.
 - **Audio and subtitles your way.** Pick another audio track or subtitles from the menu (languages shown by name), and set your preferred languages once in Settings so Orbyt chooses them for you every time.
 - **Your login stays yours.** It's encrypted with Windows' own protection and never leaves your PC. Orbyt talks only to your provider's server and to GitHub to look for updates.
 - **Updates itself.** New versions download quietly in the background; a small message asks you to restart when it's ready. Or check by hand under *Settings → About Orbyt*.
+
+<p align="center">
+  <img src="docs/assets/screens/guide.jpg" alt="The TV guide: every channel on a timeline with a live now line and catch-up" width="92%">
+</p>
+
+<p align="center">
+  <img src="docs/assets/screens/sources.jpg" alt="Adding an account: Xtream Codes, M3U playlist or a MAC portal" width="49%">
+  <img src="docs/assets/screens/catchup.jpg" alt="Catch-up: earlier shows with a Watch button on the channel page" width="49%">
+</p>
 
 <p align="center">
   <img src="docs/assets/screens/live.jpg" alt="Live TV: categories, every channel with what's on now, and the programme guide" width="49%">
@@ -88,6 +103,12 @@ Windows 10 or 11, 64-bit. Everything Orbyt needs, mpv included, comes in the ins
 | <kbd>A</kbd> | Audio and subtitles |
 | <kbd>L</kbd> | Channel or episode list |
 | <kbd>M</kbd> | Mute |
+| <kbd>0</kbd>–<kbd>9</kbd> | Type a channel number (live) |
+| <kbd>R</kbd> | Back to the previous channel |
+| <kbd>P</kbd> | Picture format, speed, audio/subtitle sync and sleep timer |
+| <kbd>I</kbd> | Stream info: resolution, codec, bitrate, dropped frames |
+| <kbd>S</kbd> | Screenshot (saved in *Pictures\Orbyt*) |
+| <kbd>[</kbd> <kbd>]</kbd> | Slower / faster (movies and series) |
 | <kbd>Esc</kbd> | Close a menu, leave fullscreen, then back to the app |
 | <kbd>Ctrl</kbd>+<kbd>K</kbd> | Search the whole app (outside the player) |
 
@@ -104,6 +125,8 @@ Windows 10 or 11, 64-bit. Everything Orbyt needs, mpv included, comes in the ins
 | Buffer | 256 MB, 512 MB or 1 GB: more copes better with a shaky connection |
 | Audio and subtitle language | Your preferred languages, in order |
 | User agent | Only if your provider asks for a specific one |
+| Parental controls | A 4 to 8 digit PIN, automatic lock for adult categories, and a list of the categories you locked or hid |
+| Accounts | Add, rename, switch or remove Xtream, M3U and portal accounts |
 
 ## Support Orbyt
 
@@ -120,7 +143,19 @@ Free ways to help: give the project a ⭐, tell a friend, or [report a bug or an
 <details>
 <summary><b>Does Orbyt come with channels?</b></summary>
 
-No. Orbyt is only a player, like a TV without a subscription. You need your own subscription from a provider that gives you Xtream Codes details (a server address, username and password) or an M3U link.
+No. Orbyt is only a player, like a TV without a subscription. You need your own subscription from a provider that gives you Xtream Codes details (a server address, username and password), an M3U playlist or a portal address with a MAC address.
+</details>
+
+<details>
+<summary><b>Which formats does Orbyt support?</b></summary>
+
+Xtream Codes, M3U and M3U8 playlists (a link or a local file, with `tvg-id`, `tvg-logo`, `group-title` and catch-up tags), XMLTV guides (plain or `.gz`, or the `url-tvg` in your playlist), and Stalker / Ministra portals with a MAC address. Big lists are fine: a 100,000-entry playlist loads in well under a second.
+</details>
+
+<details>
+<summary><b>Can I watch shows that already aired?</b></summary>
+
+Yes, when your provider keeps an archive (catch-up, timeshift or TV archive). Those channels get a dot in the TV guide; click an earlier show and it plays from the start.
 </details>
 
 <details>

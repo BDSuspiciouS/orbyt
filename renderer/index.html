@@ -15,14 +15,32 @@
       <div class="login-head">
         <span class="logo big"></span>
         <h1>Welcome to Orbyt</h1>
-        <p>Sign in with the Xtream Codes details from your provider.</p>
+        <p>Add the details your IPTV provider gave you.</p>
       </div>
-      <label>Server<input name="server" placeholder="http://server.tld:8080 or your full M3U link" required spellcheck="false"></label>
-      <label>Username<input name="username" spellcheck="false"></label>
-      <label>Password<input name="password" type="password"></label>
+      <div class="src-tabs" role="tablist">
+        <button type="button" data-src="xtream" class="active">Xtream Codes</button>
+        <button type="button" data-src="m3u">M3U playlist</button>
+        <button type="button" data-src="stalker">Portal (MAC)</button>
+      </div>
+      <div class="src-pane" data-pane="xtream">
+        <label>Server<input name="server" placeholder="http://server.tld:8080 or your full M3U link" spellcheck="false"></label>
+        <label>Username<input name="username" spellcheck="false"></label>
+        <label>Password<input name="password" type="password"></label>
+      </div>
+      <div class="src-pane hidden" data-pane="m3u">
+        <label>Playlist link<div class="with-btn"><input name="url" placeholder="https://… .m3u or .m3u8" spellcheck="false"><button type="button" class="btn small" id="pick-file">Choose file…</button></div></label>
+        <div id="file-chip" class="file-chip hidden"></div>
+        <label><span>TV guide (XMLTV) <em>optional</em></span><input name="epgUrl" placeholder="https://… .xml or .xml.gz (read from the playlist if left empty)" spellcheck="false"></label>
+      </div>
+      <div class="src-pane hidden" data-pane="stalker">
+        <label>Portal address<input name="portal" placeholder="http://portal.tld:8080/c/" spellcheck="false"></label>
+        <label>MAC address<input name="mac" placeholder="00:1A:79:00:00:00" spellcheck="false"></label>
+      </div>
+      <label><span>Name <em>optional</em></span><input name="acctName" placeholder="e.g. Living room, Sports package" spellcheck="false"></label>
       <div id="login-error" class="form-error hidden"></div>
       <button class="btn primary wide" type="submit"><span>Sign in</span></button>
-      <p class="hint">Your details are stored encrypted on this PC.</p>
+      <button class="btn ghost wide hidden" type="button" id="login-cancel">Cancel</button>
+      <p class="hint">Your details are stored encrypted on this PC and never leave it.</p>
     </form>
   </section>
 
@@ -34,10 +52,12 @@
     <nav id="sidebar">
       <button data-view="home" title="Home"><svg viewBox="0 0 24 24"><path d="M3 11.5 12 4l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg><span>Home</span></button>
       <button data-view="live" title="Live TV"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="m8 2 4 4 4-4"/></svg><span>Live TV</span></button>
+      <button data-view="guide" title="TV guide"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M8 9v11M14 13h4M14 16h2"/></svg><span>Guide</span></button>
       <button data-view="vod" title="Movies"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M7 3v18M17 3v18M3 8h4M3 12h4M3 16h4M17 8h4M17 12h4M17 16h4"/></svg><span>Movies</span></button>
       <button data-view="series" title="Series"><svg viewBox="0 0 24 24"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M6 3h12M8 11l5 3-5 3z"/></svg><span>Series</span></button>
       <button data-view="favorites" title="Favorites"><svg viewBox="0 0 24 24"><path d="M12 20s-7-4.4-9-8.6C1.6 8.2 3.6 5 6.8 5c2 0 3.4 1.1 5.2 3 1.8-1.9 3.2-3 5.2-3 3.2 0 5.2 3.2 3.8 6.4C19 15.6 12 20 12 20z"/></svg><span>Favorites</span></button>
       <div class="spacer"></div>
+      <button id="acct-btn" title="Switch account"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg><span>Accounts</span></button>
       <button id="search-btn" title="Search (Ctrl+K)"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><span>Search</span></button>
       <button data-view="settings" title="Settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><span>Settings</span></button>
     </nav>

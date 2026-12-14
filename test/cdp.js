@@ -15,7 +15,8 @@ const fs = require('fs');
     const r = await send('Runtime.evaluate', { expression: arg, awaitPromise: true, returnByValue: true });
     console.log(JSON.stringify(r.result.result.value ?? r.result.exceptionDetails ?? r.result, null, 1));
   } else {
-    const r = await send('Page.captureScreenshot', { format: 'png' });
+    const jpg = /\.jpe?g$/i.test(arg);
+    const r = await send('Page.captureScreenshot', jpg ? { format: 'jpeg', quality: 88 } : { format: 'png' });
     fs.writeFileSync(arg, Buffer.from(r.result.data, 'base64'));
     console.log('saved', arg);
   }

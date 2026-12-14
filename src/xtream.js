@@ -43,6 +43,8 @@ class Xtream {
     this.cacheDir = cacheDir;
     this.getUserAgent = getUserAgent || (() => '');
     this.mem = {};
+    this.type = 'xtream';
+    this.caps = { vod: true, series: true, catchup: true };
     fs.mkdirSync(cacheDir, { recursive: true });
   }
 
@@ -91,6 +93,7 @@ class Xtream {
       formats: u.allowed_output_formats || [],
       server: this.server,
       timezone: s.timezone || '',
+      type: 'xtream',
     };
   }
 
@@ -207,6 +210,37 @@ class Xtream {
       start: int(p.start_timestamp) * 1000 || Date.parse(p.start), end: int(p.stop_timestamp) * 1000 || Date.parse(p.end),
     })).filter((p) => p.end > Date.now() - 60000).sort((a, b) => a.start - b.start);
   }
+
+  // Full guide for a set of channels between two moments (for the TV guide grid).
+  async epgRange(ids, from, to) {
+    const out = {};
+    const one = async (id) => {
+      try {
+        const r = await this.call({ action: 'get_simple_data_table', stream_id: id }, 20000);
+        out[id] = ((r && r.epg_listings) || []).map((p) => ({
+          title: b64(p.title), desc: b64(p.description),
+          start: int(p.start_timestamp) * 1000 || Date.parse(p.start), end: int(p.stop_timestamp) * 1000 || Date.parse(p.end),
+          archive: String(p.has_archive) === '1',
+        })).filter((p) => p.end > from && p.start < to).sort((a, b) => a.start - b.start);
+      } catch { out[id] = []; }
+    };
+    const queue = [...ids];
+    await Promise.all(Array.from({ length: Math.min(6, queue.length) }, async () => { while (queue.length) await one(queue.shift()); }));
+    return out;
+  }
+
+  // Catch-up ("timeshift") link for a programme that already aired. Xtream wants the start in the server's time zone.
+  catchupUrl(id, startMs, durationMin) {
+    const tz = (this.info && this.info.server_info && this.info.server_info.timezone) || undefined;
+    let parts;
+    try { parts = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(startMs)).map((x) => [x.type, x.value])); }
+    catch { parts = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(startMs)).map((x) => [x.type, x.value])); }
+    const stamp = `${parts.year}-${parts.month}-${parts.day}:${parts.hour}-${parts.minute}`;
+    const u = encodeURIComponent(this.username), p = encodeURIComponent(this.password);
+    return `${this.server}/timeshift/${u}/${p}/${Math.max(1, Math.ceil(durationMin))}/${stamp}/${id}.ts`;
+  }
+
+  getHeaders() { return {}; }
 
   streamUrl(type, id, ext, liveFormat = 'ts') {
     const u = encodeURIComponent(this.username), p = encodeURIComponent(this.password);

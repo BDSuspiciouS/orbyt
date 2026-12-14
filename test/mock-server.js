@@ -118,6 +118,15 @@ function api(q) {
       const limit = +q.get('limit') || 4;
       return { epg_listings: Array.from({ length: limit }, (_, i) => ({ title: b64(pick(shows, id + i)), description: b64('Tonight: highlights, guests and the stories everyone is talking about.'), start_timestamp: String(start + i * 2700), stop_timestamp: String(start + (i + 1) * 2700) })) };
     }
+    case 'get_simple_data_table': {
+      const id = +q.get('stream_id');
+      const ch = live.find((x) => x.stream_id === id) || live[0];
+      const shows = SHOWS[LIVE_CATS[+ch.category_id - 1]] || SHOWS.General;
+      const base = Math.floor(Date.now() / 1000 / 3600) * 3600 - 2 * 86400;
+      const out = []; let t = base, i = 0;
+      while (t < base + 4 * 86400) { const len = [30, 45, 60, 90, 120][(id + i) % 5] * 60; out.push({ title: b64(pick(shows, id + i)), description: b64('Tonight: highlights, guests and the stories everyone is talking about.'), start_timestamp: String(t), stop_timestamp: String(t + len), has_archive: ch.tv_archive && t + len < Date.now() / 1000 ? 1 : 0 }); t += len; i++; }
+      return { epg_listings: out };
+    }
     default: return [];
   }
 }
@@ -137,7 +146,7 @@ http.createServer((req, res) => {
     res.writeHead(200, { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'max-age=3600' });
     return res.end(logoSvg(decodeURIComponent(m[1])));
   }
-  if (/^\/(live|movie|series)\//.test(u.pathname)) {
+  if (/^\/(live|movie|series|timeshift)\//.test(u.pathname)) {
     const size = fs.statSync(SAMPLE).size;
     const r = /bytes=(\d+)-(\d*)/.exec(req.headers.range || '');
     if (r) {

@@ -27,6 +27,9 @@ const I = {
   clock: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
   search: '<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>',
   stop: '<svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>',
+  lock: '<svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>',
+  eyeOff: '<svg viewBox="0 0 24 24"><path d="M3 3l18 18M10.6 6.1A9.8 9.8 0 0 1 12 6c5 0 8.5 4.2 9.5 6-.4.8-1.4 2.2-2.8 3.5M6.6 6.6C4.6 7.9 3.2 9.8 2.5 12c1 1.8 4.5 6 9.5 6 1.6 0 3-.4 4.3-1"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>',
+  rewind: '<svg viewBox="0 0 24 24"><path d="M11 18V6l-8 6zM21 18V6l-8 6z"/></svg>',
 };
 
 function toast(msg, err) {
@@ -67,7 +70,8 @@ function chunked(container, items, render, { root, size = 90, after } = {}) {
 
 // ---------- state ----------
 const S = {
-  account: null, cats: {}, lists: {}, byId: {}, catCount: {}, user: null, playing: null, view: 'home',
+  account: null, caps: { vod: true, series: true, catchup: true }, par: { hasPin: false, lockAdult: true }, unlocked: false,
+  raw: {}, cats: {}, lists: {}, byId: {}, catCount: {}, lockedCount: {}, user: null, playing: null, view: 'home', adding: false,
   live: { cat: 'all', q: '', sel: null },
   vod: { cat: 'all', q: '', sort: 'added' },
   series: { cat: 'all', q: '', sort: 'added' },
@@ -82,32 +86,183 @@ async function boot() {
   try {
     const r = await orbyt.restore();
     if (!r) return showLogin();
-    S.account = r.account;
+    useAccount(r);
     if (r.offline) toast('Server unreachable right now: using saved lists.', true);
     await loadAll();
   } catch (e) { showLogin(e.message); }
 }
+function useAccount(r) {
+  S.account = r.account; S.caps = r.caps || { vod: true, series: true, catchup: true };
+  S.unlocked = false;
+  for (const k of ['live', 'vod', 'series']) Object.assign(S[k], { cat: 'all', q: '', sel: null });
+  epgCache.clear(); guideCache.clear();
+}
 
-function showLogin(err) {
+let loginSrc = 'xtream', loginFile = '';
+function setSrc(t) {
+  loginSrc = t;
+  $$('.src-tabs button').forEach((b) => b.classList.toggle('active', b.dataset.src === t));
+  $$('.src-pane').forEach((p) => p.classList.toggle('hidden', p.dataset.pane !== t));
+  const first = $(`.src-pane[data-pane="${t}"] input`); if (first) setTimeout(() => first.focus(), 30);
+}
+$$('.src-tabs button').forEach((b) => { b.onclick = () => setSrc(b.dataset.src); });
+$('#pick-file').onclick = async () => {
+  const f = await orbyt.pickPlaylist().catch(() => null);
+  if (!f) return;
+  loginFile = f;
+  const chip = $('#file-chip');
+  chip.innerHTML = `<span>${esc(f.split(/[\\/]/).pop())}</span><button type="button" title="Remove">${I.x}</button>`;
+  chip.classList.remove('hidden');
+  $('button', chip).onclick = () => { loginFile = ''; chip.classList.add('hidden'); };
+  $('#login-form [name=url]').value = '';
+};
+$('#login-cancel').onclick = () => { S.adding = false; show('shell'); };
+
+function showLogin(err, adding) {
+  S.adding = !!adding;
   show('login');
+  $('#login-cancel').classList.toggle('hidden', !S.adding);
+  $('.login-head h1').textContent = S.adding ? 'Add an account' : 'Welcome to Orbyt';
   const box = $('#login-error');
   box.textContent = err || ''; box.classList.toggle('hidden', !err);
-  setTimeout(() => $('#login-form [name=server]').focus(), 50);
+  setSrc(loginSrc);
 }
 
 $('#login-form').addEventListener('submit', async (e) => {
   e.preventDefault();
-  const f = e.target, btn = $('button', f);
-  btn.disabled = true; btn.firstElementChild.textContent = 'Connecting…';
+  const f = e.target, btn = $('button[type=submit]', f);
+  btn.disabled = true; btn.firstElementChild.textContent = loginSrc === 'm3u' ? 'Loading playlist…' : 'Connecting…';
+  const input = loginSrc === 'xtream' ? { type: 'xtream', server: f.server.value, username: f.username.value, password: f.password.value }
+    : loginSrc === 'm3u' ? { type: 'm3u', url: f.url.value, file: loginFile || undefined, epgUrl: f.epgUrl.value }
+      : { type: 'stalker', portal: f.portal.value, mac: f.mac.value };
+  input.name = f.acctName.value;
   try {
-    const r = await orbyt.login({ server: f.server.value, username: f.username.value, password: f.password.value });
-    S.account = r.account;
-    f.reset();
+    const r = await orbyt.login(input);
+    useAccount(r);
+    f.reset(); loginFile = ''; $('#file-chip').classList.add('hidden');
+    S.adding = false; S.view = 'home';
     await loadAll();
   } catch (err) {
-    showLogin(err.message);
+    showLogin(err.message, S.adding);
   } finally { btn.disabled = false; btn.firstElementChild.textContent = 'Sign in'; }
 });
+
+// ---------- parental lock ----------
+const ADULT = /\b(adult|adults|xxx|18\+|\+18|porn|erotic|for adults)\b/i;
+function catLocked(kind, catId, name) {
+  if (S.user.locked[kind].includes(String(catId))) return true;
+  return S.par.hasPin && S.par.lockAdult && ADULT.test(name || '');
+}
+const catHidden = (kind, catId) => S.user.hidden[kind].includes(String(catId));
+function applyFilters() {
+  for (const k of ['live', 'vod', 'series']) {
+    const names = new Map((S.cats[k] || []).map((c) => [c.id, c.name]));
+    const locked = {};
+    S.lists[k] = (S.raw[k] || []).filter((x) => {
+      if (catHidden(k, x.cat)) return false;
+      if (!S.unlocked && catLocked(k, x.cat, names.get(x.cat))) { locked[x.cat] = (locked[x.cat] || 0) + 1; return false; }
+      return true;
+    });
+    S.lockedCount[k] = locked;
+    S.byId[k] = new Map(S.lists[k].map((x) => [x.id, x]));
+    const c = {}; for (const x of S.lists[k]) c[x.cat] = (c[x.cat] || 0) + 1;
+    S.catCount[k] = c;
+  }
+}
+function pinPrompt(title, sub) {
+  return new Promise((resolve) => {
+    const card = openModal(`<div class="pin-card"><div class="pin-ic">${I.lock}</div><h2>${esc(title)}</h2><p>${esc(sub || 'Enter your PIN to continue.')}</p>
+      <input class="input pin-in" type="password" inputmode="numeric" maxlength="8" autocomplete="off"><div class="form-error hidden"></div>
+      <div class="row"><button class="btn" data-x>Cancel</button><button class="btn primary" data-ok>Unlock</button></div></div>`);
+    card.classList.add('small');
+    const inp = $('.pin-in', card), err = $('.form-error', card);
+    const done = (v) => { card.classList.remove('small'); closeModal(); resolve(v); };
+    const ok = async () => {
+      if (await orbyt.checkPin(inp.value).catch(() => false)) return done(true);
+      err.textContent = 'That PIN is not correct.'; err.classList.remove('hidden'); inp.value = ''; inp.focus();
+    };
+    $('[data-ok]', card).onclick = ok; $('[data-x]', card).onclick = () => done(false);
+    inp.onkeydown = (e) => { if (e.key === 'Enter') ok(); if (e.key === 'Escape') done(false); };
+    setTimeout(() => inp.focus(), 30);
+  });
+}
+async function unlock() {
+  if (S.unlocked) return true;
+  if (!S.par.hasPin) return true;
+  if (!(await pinPrompt('Locked content', 'Enter your PIN to show locked categories until you close Orbyt.'))) return false;
+  S.unlocked = true; applyFilters(); toast('Locked categories are visible until you close Orbyt or lock again.');
+  return true;
+}
+function relock() { S.unlocked = false; applyFilters(); go(S.view); toast('Locked again.'); }
+
+let ctxMenu = null;
+function closeCtx() { if (ctxMenu) { ctxMenu.remove(); ctxMenu = null; } }
+document.addEventListener('mousedown', (e) => { if (ctxMenu && !e.target.closest('.ctx')) closeCtx(); });
+function catMenu(e, kind, cat) {
+  e.preventDefault(); closeCtx();
+  const locked = S.user.locked[kind].includes(String(cat.id));
+  ctxMenu = h(`<div class="ctx" style="left:${e.clientX}px;top:${e.clientY}px">
+    <button data-c="lock">${I.lock}<span>${locked ? 'Remove lock' : 'Lock with PIN'}</span></button>
+    <button data-c="hide">${I.eyeOff}<span>Hide category</span></button></div>`);
+  document.body.appendChild(ctxMenu);
+  ctxMenu.onclick = async (ev) => {
+    const b = ev.target.closest('[data-c]'); if (!b) return;
+    closeCtx();
+    if (b.dataset.c === 'lock') {
+      if (!S.par.hasPin) { toast('Set a PIN first in Settings → Parental controls.', true); go('settings'); return; }
+      if (locked && !(await pinPrompt('Remove lock', `Enter your PIN to unlock “${cat.name}”.`))) return;
+      S.user.locked = await orbyt.catFlag(kind, cat.id, 'locked', !locked);
+      toast(locked ? `“${cat.name}” is no longer locked.` : `“${cat.name}” is locked.`);
+    } else {
+      if (S.par.hasPin && !(await pinPrompt('Hide category', `Enter your PIN to hide “${cat.name}”.`))) return;
+      S.user.hidden = await orbyt.catFlag(kind, cat.id, 'hidden', true);
+      toast(`“${cat.name}” is hidden. Bring it back in Settings.`);
+    }
+    if (String(S[kind] && S[kind].cat) === String(cat.id)) S[kind].cat = 'all';
+    applyFilters(); go(S.view);
+  };
+}
+
+// ---------- accounts ----------
+const SRC_LABEL = { xtream: 'Xtream', m3u: 'M3U', stalker: 'Portal' };
+async function openAccounts() {
+  const list = await orbyt.accounts().catch(() => []);
+  const card = openModal(`<button class="m-close">${I.x}</button><div class="acc-modal"><h2>Accounts</h2><p class="sub">Switch between providers and playlists. Favourites and progress are kept per account.</p>
+    <div class="acc-list">${list.map((a) => `<div class="acc-item ${a.active ? 'on' : ''}" data-id="${esc(a.id)}">
+      <span class="src-badge ${a.type}">${SRC_LABEL[a.type] || a.type}</span><b>${esc(a.name)}</b>${a.active ? '<span class="cur">In use</span>' : ''}
+      <div class="grow"></div>
+      ${a.active ? '' : '<button class="btn small primary" data-a="use">Switch</button>'}
+      <button class="btn small ghost" data-a="ren">Rename</button><button class="btn small ghost danger" data-a="del">Remove</button></div>`).join('')}</div>
+    <button class="btn primary" data-a="add">+ Add account</button></div>`);
+  $('.m-close', card).onclick = closeModal;
+  card.onclick = async (e) => {
+    const b = e.target.closest('[data-a]'); if (!b) return;
+    const it = b.closest('.acc-item'), id = it && it.dataset.id;
+    if (b.dataset.a === 'add') { closeModal(); showLogin('', true); return; }
+    if (b.dataset.a === 'use') { closeModal(); await switchTo(id); return; }
+    if (b.dataset.a === 'ren') {
+      const nameEl = $('b', it); const cur = nameEl.textContent;
+      nameEl.outerHTML = `<input class="input small ren" value="${esc(cur)}">`;
+      const inp = $('.ren', it); inp.focus(); inp.select();
+      const save = async () => { await orbyt.renameAccount(id, inp.value); openAccounts(); if (it.classList.contains('on')) S.account.name = inp.value; };
+      inp.onkeydown = (ev) => { if (ev.key === 'Enter') save(); if (ev.key === 'Escape') openAccounts(); };
+      inp.onblur = save;
+      return;
+    }
+    if (b.dataset.a === 'del') {
+      if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Click again to remove'; return; }
+      const wasActive = it.classList.contains('on');
+      const left = await orbyt.removeAccount(id);
+      if (wasActive) { closeModal(); if (left.length) await switchTo(left[0].id); else { S.user = null; showLogin(); } }
+      else openAccounts();
+    }
+  };
+}
+async function switchTo(id) {
+  show('loading'); $('#loading-text').textContent = 'Switching account…';
+  try { const r = await orbyt.switchAccount(id); useAccount(r); S.view = 'home'; if (r.offline) toast('Server unreachable right now: using saved lists.', true); await loadAll(); }
+  catch (e) { toast(e.message, true); show('shell'); }
+}
 
 async function loadAll(force) {
   show('loading');
@@ -119,21 +274,23 @@ async function loadAll(force) {
   update();
   await Promise.all(kinds.map(async (k) => {
     try {
+      if (k !== 'live' && S.caps[k] === false) { S.cats[k] = []; S.raw[k] = []; done.add(k); update(); return; }
       const [cats, list] = await Promise.all([orbyt.categories(k, force), orbyt.list(k, force)]);
-      S.cats[k] = cats; S.lists[k] = list;
+      S.cats[k] = cats; S.raw[k] = list;
     } catch (e) {
-      S.cats[k] = S.cats[k] || []; S.lists[k] = S.lists[k] || [];
+      S.cats[k] = []; S.raw[k] = [];
       toast(`Failed to load ${names[k]}: ${e.message}`, true);
     }
     done.add(k); update();
   }));
-  for (const k of kinds) {
-    S.byId[k] = new Map(S.lists[k].map((x) => [x.id, x]));
-    const c = {}; for (const x of S.lists[k]) c[x.cat] = (c[x.cat] || 0) + 1;
-    S.catCount[k] = c;
-  }
-  S.lists.live.sort((a, b) => (a.num || 1e9) - (b.num || 1e9));
-  S.user = await orbyt.user();
+  S.raw.live.sort((a, b) => (a.num || 1e9) - (b.num || 1e9));
+  const [user, par, caps] = await Promise.all([orbyt.user(), orbyt.parental().catch(() => S.par), orbyt.caps().catch(() => null)]);
+  S.user = user; S.par = par; if (caps) S.caps = caps;
+  applyFilters();
+  // Playlists without movies or series simply don't show those sections.
+  for (const k of ['vod', 'series']) $(`#sidebar [data-view="${k}"]`).classList.toggle('hidden', !S.raw[k].length);
+  $('#sidebar [data-view="guide"]').classList.toggle('hidden', !S.raw.live.length);
+  if ((S.view === 'vod' || S.view === 'series') && !S.raw[S.view].length) S.view = 'home';
   show('shell');
   go(S.view || 'home');
 }
@@ -142,6 +299,7 @@ async function loadAll(force) {
 $('#sidebar').addEventListener('click', (e) => {
   const b = e.target.closest('button'); if (!b) return;
   if (b.id === 'search-btn') return openSearch();
+  if (b.id === 'acct-btn') return openAccounts();
   go(b.dataset.view);
 });
 
@@ -150,7 +308,9 @@ function go(view) {
   $$('#sidebar [data-view]').forEach((b) => b.classList.toggle('active', b.dataset.view === view));
   const v = $('#view');
   v.innerHTML = '';
-  const page = ({ home: Home, live: Live, vod: () => Library('vod'), series: () => Library('series'), favorites: Favorites, settings: Settings })[view]();
+  closeCtx();
+  if (guideTimer) { clearInterval(guideTimer); guideTimer = null; }
+  const page = ({ home: Home, live: Live, guide: Guide, vod: () => Library('vod'), series: () => Library('series'), favorites: Favorites, settings: Settings })[view]();
   v.appendChild(page);
 }
 
@@ -204,6 +364,10 @@ function playChannel(list, index) {
   S.user.recent = [ch.id, ...S.user.recent.filter((x) => x !== ch.id)].slice(0, 30);
   run(orbyt.playLive({ channels: list.map((c) => ({ id: c.id, name: c.name, num: c.num, logo: c.logo })), index }));
 }
+function playCatchup(c, p) {
+  if (!p) return;
+  run(orbyt.playCatchup({ channel: { id: c.id, name: c.name, logo: c.logo }, prog: { title: p.title, start: p.start, end: p.end } }));
+}
 function playMovie(m, fromStart) {
   run(orbyt.playVod({ id: m.id, name: m.name, ext: m.ext, poster: m.poster, year: m.year, fromStart }));
 }
@@ -236,6 +400,17 @@ function pumpEpg() {
       epgActive--; job.resolve(list); pumpEpg();
     });
   }
+}
+// Guide data for a time range, cached per channel for 10 minutes.
+const guideCache = new Map();
+async function guideFor(ids, from, to) {
+  const out = {}, need = [];
+  for (const id of ids) { const c = guideCache.get(id); if (c && c.until > Date.now() && c.from <= from && c.to >= to) out[id] = c.list; else need.push(id); }
+  if (need.length) {
+    const r = await orbyt.epgRange(need, from, to).catch(() => ({}));
+    for (const id of need) { const list = r[id] || []; guideCache.set(id, { list, from, to, until: Date.now() + 10 * 60000 }); out[id] = list; }
+  }
+  return out;
 }
 const pct = (p) => Math.max(0, Math.min(100, ((Date.now() - p.start) / (p.end - p.start)) * 100));
 
@@ -276,13 +451,18 @@ function catPane(kind, title, state, onPick, extra = []) {
       { id: 'all', name: 'All', n: S.lists[kind].length, icon: I.grid },
       ...extra,
       { sep: true },
-      ...cats.filter((c) => counts[c.id] && (!q || norm(c.name).includes(q))).map((c) => ({ id: c.id, name: c.name, n: counts[c.id] })),
+      ...cats.filter((c) => (counts[c.id] || S.lockedCount[kind][c.id]) && (!q || norm(c.name).includes(q)))
+        .map((c) => ({ id: c.id, name: c.name, n: counts[c.id] || S.lockedCount[kind][c.id], real: true, locked: !counts[c.id] })),
     ];
     for (const c of items) {
       if (c.sep) { if (!q) list.appendChild(h('<div class="cat-sep"></div>')); continue; }
       if (q && !c.n && c.id !== state.cat) continue;
-      const b = h(`<button class="cat ${state.cat === c.id ? 'active' : ''}">${c.icon || ''}<span class="t">${esc(c.name)}</span><span class="n">${c.n ?? ''}</span></button>`);
-      b.onclick = () => { state.cat = c.id; $$('.cat', list).forEach((x) => x.classList.remove('active')); b.classList.add('active'); onPick(); };
+      const b = h(`<button class="cat ${state.cat === c.id ? 'active' : ''} ${c.locked ? 'locked' : ''}">${c.locked ? I.lock : c.icon || ''}<span class="t">${esc(c.name)}</span><span class="n">${c.n ?? ''}</span></button>`);
+      b.onclick = async () => {
+        if (c.locked) { if (!(await unlock())) return; state.cat = c.id; go(S.view); return; }
+        state.cat = c.id; $$('.cat', list).forEach((x) => x.classList.remove('active')); b.classList.add('active'); onPick();
+      };
+      if (c.real) b.oncontextmenu = (e) => catMenu(e, kind, c);
       list.appendChild(b);
     }
   };
@@ -380,17 +560,30 @@ function Live() {
     </div><div class="epg-list scroll"><div class="empty">Loading guide…</div></div>`;
     $('#d-play', detail).onclick = () => { const i = items.findIndex((x) => x.id === c.id); playChannel(i >= 0 ? items : [c], Math.max(0, i)); };
     $('#d-fav', detail).onclick = async (e) => { const on = await toggleFav('live', c.id); e.currentTarget.classList.toggle('on', on); const r = $(`.ch[data-id="${c.id}"] .fav`, listEl); if (r) r.classList.toggle('on', on); };
-    const list = await getEpg(c.id, 10);
+    let list = await getEpg(c.id, 10);
+    if (c.archive) {
+      // Channels with catch-up also show what aired earlier, ready to watch back.
+      const from = Date.now() - Math.min(c.archiveDays || 1, 2) * 864e5;
+      const past = await guideFor([c.id], from, Date.now() + 864e5).then((m) => m[c.id] || []).catch(() => []);
+      if (past.length) list = past.filter((p) => p.end > from).slice(-60);
+    }
     if (st.sel !== c.id) return;
     const box = $('.epg-list', detail);
     if (!list.length) { box.innerHTML = '<div class="empty">No program guide for this channel.</div>'; return; }
-    box.innerHTML = list.map((p) => {
-      const now = p.start <= Date.now() && p.end > Date.now();
-      return `<div class="epg-item ${now ? 'now' : ''}"><div class="epg-time">${clock(p.start)}</div><div>
-        <div class="epg-title">${esc(p.title)}${now ? '<span class="tag-live">NOW</span>' : ''}</div>
-        ${now ? `<div class="ch-bar"><i style="width:${pct(p)}%"></i></div>` : ''}
+    const now = Date.now();
+    let lastDay = '';
+    box.innerHTML = list.filter((p) => c.archive || p.end > now).map((p) => {
+      const isNow = p.start <= now && p.end > now, past = p.end <= now;
+      const day = new Date(p.start).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'short' });
+      const dayHead = c.archive && day !== lastDay ? `<div class="epg-day">${esc(day)}</div>` : '';
+      lastDay = day;
+      return `${dayHead}<div class="epg-item ${isNow ? 'now' : ''} ${past ? 'past' : ''}" data-s="${p.start}"><div class="epg-time">${clock(p.start)}</div><div>
+        <div class="epg-title">${esc(p.title)}${isNow ? '<span class="tag-live">NOW</span>' : ''}${past && c.archive ? `<button class="cu" data-cu="${p.start}">${I.rewind}Watch</button>` : ''}</div>
+        ${isNow ? `<div class="ch-bar"><i style="width:${pct(p)}%"></i></div>` : ''}
         ${p.desc ? `<div class="epg-desc">${esc(p.desc)}</div>` : ''}</div></div>`;
     }).join('');
+    box.onclick = (e) => { const b = e.target.closest('[data-cu]'); if (b) playCatchup(c, list.find((p) => p.start === +b.dataset.cu)); };
+    const cur = $('.epg-item.now', box); if (cur) cur.scrollIntoView({ block: 'center' });
   }
 
   listEl.addEventListener('keydown', (e) => {
@@ -402,6 +595,110 @@ function Live() {
 
   renderList();
   setTimeout(() => listEl.focus({ preventScroll: true }), 30);
+  return root;
+}
+
+// ---------- TV GUIDE ----------
+let guideTimer = null;
+const G = { cat: 'all', ppm: 5.4 }; // pixels per minute
+function Guide() {
+  const now = Date.now();
+  const hasArchive = S.lists.live.some((c) => c.archive);
+  const from = Math.floor((now - (hasArchive ? 24 : 2) * 3600e3) / 1800e3) * 1800e3;
+  const to = from + (hasArchive ? 24 + 12 : 14) * 3600e3;
+  const width = ((to - from) / 60000) * G.ppm;
+  const x = (t) => ((t - from) / 60000) * G.ppm;
+  const cats = S.cats.live.filter((c) => S.catCount.live[c.id]);
+  const root = h(`<div class="view guide">
+    <div class="g-head"><h2>TV guide</h2>
+      <select class="input g-cat"><option value="all">All channels</option><option value="fav">Favorites</option>${cats.map((c) => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('')}</select>
+      <div class="search-field">${I.search}<input class="g-q" placeholder="Find a channel…" spellcheck="false"></div>
+      <div class="grow"></div>
+      <span class="g-legend">${hasArchive ? `<i class="cu-dot"></i>Catch-up available` : ''}</span>
+      <button class="btn small" data-g="now">Now</button>
+    </div>
+    <div class="g-scroll scroll">
+      <div class="g-inner" style="width:${width + 230}px">
+        <div class="g-times"><div class="g-corner"></div><div class="g-axis" style="width:${width}px"></div></div>
+        <div class="g-rows"></div>
+        <div class="g-nowline"></div>
+      </div>
+    </div></div>`);
+  const sc = $('.g-scroll', root), rowsEl = $('.g-rows', root), axis = $('.g-axis', root), nowLine = $('.g-nowline', root);
+  const sel = $('.g-cat', root); sel.value = G.cat;
+  let ticks = '';
+  for (let t = from; t < to; t += 1800e3) {
+    const d = new Date(t), day = d.getHours() === 0 && d.getMinutes() === 0;
+    ticks += `<span style="left:${x(t)}px" class="${day ? 'day' : ''}">${day ? d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric' }) + ' ' : ''}${clock(t)}</span>`;
+  }
+  axis.innerHTML = ticks;
+  const placeNow = () => { nowLine.style.left = `${230 + x(Date.now())}px`; };
+  placeNow();
+  guideTimer = setInterval(placeNow, 30000);
+
+  let chans = [];
+  const pending = new Set(); let flushT = null;
+  const flush = async () => {
+    flushT = null;
+    const ids = [...pending]; pending.clear();
+    const data = await guideFor(ids, from, to);
+    for (const id of ids) fillRow(id, data[id] || []);
+  };
+  const io = new IntersectionObserver((en) => {
+    for (const e of en) if (e.isIntersecting) { io.unobserve(e.target); pending.add(+e.target.dataset.id); }
+    if (pending.size && !flushT) flushT = setTimeout(flush, 60);
+  }, { root: sc, rootMargin: '400px 0px' });
+
+  function fillRow(id, progs) {
+    const lane = $(`.g-row[data-id="${id}"] .g-lane`, rowsEl); if (!lane) return;
+    const c = S.byId.live.get(id); const n = Date.now();
+    if (!progs.length) { lane.innerHTML = `<div class="g-none" style="left:${Math.max(0, x(n) - 200)}px">No guide information</div>`; return; }
+    lane.innerHTML = progs.filter((p) => p.end > from && p.start < to).map((p, i) => {
+      const l = Math.max(0, x(p.start)), w = Math.max(8, x(Math.min(p.end, to)) - l - 3);
+      const isNow = p.start <= n && p.end > n, past = p.end <= n;
+      const cu = past && c && c.archive;
+      return `<button class="g-prog ${isNow ? 'now' : ''} ${past ? 'past' : ''} ${cu ? 'cu' : ''}" style="left:${l}px;width:${w}px" data-i="${i}" title="${esc(p.title)} · ${clock(p.start)}–${clock(p.end)}">
+        <b>${esc(p.title)}</b><span>${clock(p.start)} – ${clock(p.end)}</span>${isNow ? `<i style="width:${pct(p)}%"></i>` : ''}</button>`;
+    }).join('');
+    lane._progs = progs.filter((p) => p.end > from && p.start < to);
+  }
+
+  function render() {
+    const q = norm($('.g-q', root).value.trim());
+    chans = G.cat === 'fav' ? S.user.favorites.live.map((id) => S.byId.live.get(id)).filter(Boolean) : G.cat === 'all' ? S.lists.live : S.lists.live.filter((c) => c.cat === G.cat);
+    if (q) chans = chans.filter((c) => keyOf(c).includes(q));
+    io.disconnect();
+    if (!chans.length) { rowsEl.innerHTML = '<div class="empty big"><b>No channels</b>Pick another category.</div>'; return; }
+    chunked(rowsEl, chans, (c) => h(`<div class="g-row" data-id="${c.id}">
+      <div class="g-ch"><span class="n">${c.num || ''}</span><div class="ch-logo">${logoHtml(c.logo, c.name)}</div><b>${esc(c.name)}</b>${c.archive ? `<i class="cu-dot" title="Catch-up ${c.archiveDays} days"></i>` : ''}</div>
+      <div class="g-lane" style="width:${width}px"></div></div>`), { root: sc, size: 40, after: (els) => els.forEach((el) => io.observe(el)) });
+  }
+  const toNow = (smooth) => sc.scrollTo({ left: Math.max(0, x(Date.now()) - 160), behavior: smooth ? 'smooth' : 'auto' });
+  sel.onchange = () => { G.cat = sel.value; render(); };
+  $('.g-q', root).oninput = debounce(render, 140);
+  $('[data-g="now"]', root).onclick = () => toNow(true);
+  rowsEl.addEventListener('click', (e) => {
+    const row = e.target.closest('.g-row'); if (!row) return;
+    const id = +row.dataset.id, c = S.byId.live.get(id), i = chans.indexOf(c);
+    const pb = e.target.closest('.g-prog');
+    if (!pb) { if (e.target.closest('.g-ch')) playChannel(chans, i); return; }
+    const p = $('.g-lane', row)._progs[+pb.dataset.i], n = Date.now();
+    if (p.start <= n && p.end > n) return playChannel(chans, i);
+    if (p.end <= n) { if (c.archive) return playCatchup(c, p); return toast('This channel does not offer catch-up.'); }
+    progInfo(c, p);
+  });
+  function progInfo(c, p) {
+    const card = openModal(`<button class="m-close">${I.x}</button><div class="prog-modal"><div class="ch-logo">${logoHtml(c.logo, c.name)}</div><div>
+      <span class="sub">${esc(c.name)} · ${new Date(p.start).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })} · ${clock(p.start)} – ${clock(p.end)}</span>
+      <h2>${esc(p.title)}</h2>${p.desc ? `<p>${esc(p.desc)}</p>` : ''}<p class="sub">Starts in ${dur(Math.round((p.start - Date.now()) / 1000)) || 'a moment'}.</p>
+      <button class="btn primary" data-a="w">${I.play}<span>Watch channel now</span></button></div></div>`);
+    card.classList.add('small');
+    const done = () => { card.classList.remove('small'); closeModal(); };
+    $('.m-close', card).onclick = done;
+    $('[data-a="w"]', card).onclick = () => { done(); playChannel(chans, chans.indexOf(c)); };
+  }
+  render();
+  requestAnimationFrame(() => toNow(false));
   return root;
 }
 
@@ -697,7 +994,14 @@ function Settings() {
           <div><span>Connections</span><b>${a.activeConnections ?? 0} / ${a.maxConnections || '∞'}</b></div>
           <div><span>User</span><b>${esc(a.username || '')}</b></div>
         </div>
-        <div class="set-row"><div class="lbl"><b>Server</b><span>${esc(a.server || '')}</span></div><button class="btn small" id="s-refresh">Refresh lists</button><button class="btn small" id="s-logout">Sign out</button></div>
+        <div class="set-row"><div class="lbl"><b>${esc(a.name || 'Server')}</b><span>${esc(a.server || '')}</span></div><button class="btn small" id="s-accounts">Accounts</button><button class="btn small" id="s-refresh">Refresh lists</button><button class="btn small" id="s-logout">Remove</button></div>
+      </div>
+      <div class="set-card"><h3>Parental controls</h3>
+        <div class="set-row"><div class="lbl"><b>PIN</b><span>${S.par.hasPin ? 'A PIN protects locked categories.' : 'Set a 4 to 8 digit PIN to lock categories.'}</span></div>
+          <button class="btn small ${S.par.hasPin ? '' : 'primary'}" id="s-pin">${S.par.hasPin ? 'Change PIN' : 'Set PIN'}</button>${S.par.hasPin ? '<button class="btn small ghost" id="s-pin-off">Remove PIN</button>' : ''}</div>
+        ${tg('lockAdult', 'Lock adult categories', 'Categories named Adult, XXX or 18+ need the PIN. Works once a PIN is set.', S.par.lockAdult)}
+        <div class="set-row"><div class="lbl"><b>Lock or hide a category</b><span>Right-click any category in Live TV, Movies or Series.</span></div>${S.unlocked ? '<button class="btn small" id="s-relock">Lock again now</button>' : ''}</div>
+        <div id="s-hidden"></div>
       </div>
       <div class="set-card"><h3>Playback</h3>
         ${mpvFound ? '' : '<div class="set-row"><div class="lbl"><b class="bad-text">mpv not found</b><span>Install mpv or enter the path to mpv.exe below.</span></div></div>'}
@@ -721,6 +1025,9 @@ function Settings() {
           <kbd>PgUp / PgDn</kbd><span>Previous / next channel or episode</span>
           <kbd>L</kbd><span>Channel or episode list</span><kbd>A</kbd><span>Audio &amp; subtitles</span>
           <kbd>M</kbd><span>Mute</span><kbd>Esc</kbd><span>Back / exit player</span>
+          <kbd>0–9</kbd><span>Type a channel number</span><kbd>R</kbd><span>Back to the previous channel</span>
+          <kbd>P</kbd><span>Picture, speed, sync and sleep timer</span><kbd>I</kbd><span>Stream info</span>
+          <kbd>S</kbd><span>Screenshot (saved to Pictures\\Orbyt)</span><kbd>[ / ]</kbd><span>Slower / faster (movies)</span>
         </div>
         <div class="keys" style="padding-top:0"><kbd>Ctrl+K</kbd><span>Search the app</span></div>
       </div>
@@ -734,7 +1041,11 @@ function Settings() {
         </div>
       </div>`;
     const save = async (patch) => { await orbyt.setSettings(patch); toast('Saved. Applies from the next playback.'); };
-    $$('.toggle', wrap).forEach((t) => { t.onclick = () => { t.classList.toggle('on'); save({ [t.dataset.k]: t.classList.contains('on') }); }; });
+    $$('.toggle', wrap).forEach((t) => { t.onclick = async () => {
+      if (t.dataset.k === 'lockAdult' && S.par.hasPin && t.classList.contains('on') && !(await pinPrompt('Parental controls', 'Enter your PIN to change this.'))) return;
+      t.classList.toggle('on'); await save({ [t.dataset.k]: t.classList.contains('on') });
+      if (t.dataset.k === 'lockAdult') { S.par.lockAdult = t.classList.contains('on'); applyFilters(); }
+    }; });
     $$('.seg', wrap).forEach((g) => g.addEventListener('click', (e) => {
       const b = e.target.closest('button'); if (!b) return;
       $$('button', g).forEach((x) => x.classList.toggle('active', x === b));
@@ -742,6 +1053,11 @@ function Settings() {
     }));
     $$('input[data-k]', wrap).forEach((i) => { i.onchange = () => save({ [i.dataset.k]: i.value.trim() }); });
     $('#s-refresh', wrap).onclick = () => loadAll(true);
+    $('#s-accounts', wrap).onclick = openAccounts;
+    $('#s-pin', wrap).onclick = () => pinSetup();
+    if ($('#s-pin-off', wrap)) $('#s-pin-off', wrap).onclick = () => pinSetup(true);
+    if ($('#s-relock', wrap)) $('#s-relock', wrap).onclick = () => relock();
+    renderHidden($('#s-hidden', wrap));
     const info = await orbyt.appInfo();
     $('#s-ver', wrap).textContent = 'v' + info.version;
     $('#s-sponsor', wrap).onclick = () => orbyt.openExternal(info.sponsor);
@@ -753,9 +1069,52 @@ function Settings() {
       renderUpdateRow({ status: 'checking' });
       renderUpdateRow(await orbyt.checkUpdate());
     };
-    $('#s-logout', wrap).onclick = async () => { await orbyt.logout(); S.view = 'home'; S.user = null; showLogin(); };
+    $('#s-logout', wrap).onclick = async (e) => {
+      const b = e.currentTarget;
+      if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Click again to remove this account'; return; }
+      const left = await orbyt.logout(); S.view = 'home';
+      if (left && left.length) await switchTo(left[0].id); else { S.user = null; showLogin(); }
+    };
   })();
   return root;
+}
+function renderHidden(box) {
+  const items = [];
+  for (const [k, label] of [['live', 'Live TV'], ['vod', 'Movies'], ['series', 'Series']]) {
+    for (const id of S.user.hidden[k]) { const c = (S.cats[k] || []).find((x) => String(x.id) === String(id)); items.push({ k, id, name: c ? c.name : 'Category ' + id, label }); }
+    for (const id of S.user.locked[k]) { const c = (S.cats[k] || []).find((x) => String(x.id) === String(id)); items.push({ k, id, name: c ? c.name : 'Category ' + id, label, locked: true }); }
+  }
+  box.innerHTML = items.length ? `<div class="hid-list">${items.map((it, i) => `<div class="hid"><span class="src-badge">${it.label}</span>${it.locked ? I.lock : I.eyeOff}<b>${esc(it.name)}</b><div class="grow"></div><button class="btn small ghost" data-i="${i}">${it.locked ? 'Unlock' : 'Show again'}</button></div>`).join('')}</div>` : '';
+  box.onclick = async (e) => {
+    const b = e.target.closest('[data-i]'); if (!b) return;
+    const it = items[+b.dataset.i];
+    if (S.par.hasPin && !(await pinPrompt('Parental controls', `Enter your PIN to ${it.locked ? 'unlock' : 'show'} “${it.name}”.`))) return;
+    const flag = it.locked ? 'locked' : 'hidden';
+    S.user[flag] = await orbyt.catFlag(it.k, it.id, flag, false);
+    applyFilters(); renderHidden(box);
+  };
+}
+function pinSetup(remove) {
+  const has = S.par.hasPin;
+  const card = openModal(`<div class="pin-card"><div class="pin-ic">${I.lock}</div><h2>${remove ? 'Remove PIN' : has ? 'Change PIN' : 'Set a PIN'}</h2>
+    <p>${remove ? 'Locked categories will be open to everyone.' : 'Use 4 to 8 digits. You need it to open locked categories.'}</p>
+    ${has ? '<input class="input pin-in" data-f="cur" type="password" inputmode="numeric" maxlength="8" placeholder="Current PIN">' : ''}
+    ${remove ? '' : '<input class="input pin-in" data-f="n1" type="password" inputmode="numeric" maxlength="8" placeholder="New PIN"><input class="input pin-in" data-f="n2" type="password" inputmode="numeric" maxlength="8" placeholder="Repeat new PIN">'}
+    <div class="form-error hidden"></div><div class="row"><button class="btn" data-x>Cancel</button><button class="btn primary" data-ok>${remove ? 'Remove' : 'Save'}</button></div></div>`);
+  card.classList.add('small');
+  const v = (f) => { const i = $(`[data-f="${f}"]`, card); return i ? i.value : ''; };
+  const err = $('.form-error', card);
+  const done = () => { card.classList.remove('small'); closeModal(); };
+  $('[data-x]', card).onclick = done;
+  $('[data-ok]', card).onclick = async () => {
+    if (!remove && v('n1') !== v('n2')) { err.textContent = 'The two PINs are not the same.'; err.classList.remove('hidden'); return; }
+    try {
+      const r = await orbyt.setPin({ current: v('cur'), next: remove ? '' : v('n1') });
+      S.par.hasPin = r.hasPin; S.unlocked = false; applyFilters(); done();
+      toast(remove ? 'PIN removed.' : 'PIN saved.'); go('settings');
+    } catch (e) { err.textContent = e.message; err.classList.remove('hidden'); }
+  };
+  setTimeout(() => { const i = $('.pin-in', card); if (i) i.focus(); }, 30);
 }
 const row = (label, desc, ctrl) => `<div class="set-row"><div class="lbl"><b>${label}</b><span>${desc}</span></div>${ctrl}</div>`;
 const tg = (k, l, d, on) => row(l, d, `<button class="toggle ${on ? 'on' : ''}" data-k="${k}"></button>`);

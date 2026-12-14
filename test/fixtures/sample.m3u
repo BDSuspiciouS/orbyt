@@ -1,0 +1,33 @@
+#EXTM3U x-tvg-url="http://127.0.0.1:__PORT__/guide.xml" cache=1
+#EXTINF:-1 tvg-id="bbc1.uk" tvg-name="BBC One" tvg-logo="http://img.example.com/bbc1.png" tvg-chno="101" group-title="UK" catchup="default" catchup-source="http://cu.example.com/bbc1?start={utc}&end={lutc}&dur={duration}&d={Y}{m}{d}T{H}{M}{S}" catchup-days="3",BBC One HD
+http://live.example.com/bbc1/index.m3u8
+#EXTINF:-1 tvg-id="ITV.UK" tvg-logo="http://img.example.com/itv.png" tvg-chno="103" group-title="UK" catchup="append" catchup-source="?utc=${start}&len=${duration}" catchup-days="2",ITV
+http://live.example.com/itv/index.m3u8
+#EXTINF:-1 tvg-id="shifty.tv" group-title="UK" catchup="shift" timeshift="5",Shifty
+http://live.example.com/shifty/mpegts?token=abc
+#EXTINF:-1 tvg-id="xc.tv" group-title="Xtream" catchup="xc" catchup-days="7",XC Channel
+http://xc.example.com:8080/live/user1/pass1/777.ts
+#EXTINF:-1 tvg-name="News 24" group-title="News",News 24
+http://live.example.com/news24.ts
+#EXTINF:-1 tvg-id="plain.tv",Plain TV, with comma
+#EXTVLCOPT:http-user-agent=PlainAgent/2.0
+#EXTVLCOPT:http-referrer=http://referrer.example.com/
+http://live.example.com/plain.ts
+#EXTINF:-1 tvg-logo="http://img.example.com/inception.jpg" group-title="Movies",Inception (2010)
+http://vod.example.com/movie/user1/pass1/5001.mkv
+#EXTINF:-1 group-title="Movies",The Matrix
+http://cdn.example.com/films/matrix.mp4
+#EXTINF:-1 tvg-type="movie" group-title="Movies",Heat 1995
+http://cdn.example.com/play?id=3
+#EXTINF:-1 tvg-logo="http://img.example.com/bb.jpg" group-title="Shows",Breaking Bad S01 E01 - Pilot
+http://vod.example.com/series/user1/pass1/9001.mkv
+#EXTINF:-1 group-title="Shows",Breaking Bad S01E02
+http://vod.example.com/series/user1/pass1/9002.mkv
+#EXTINF:-1 group-title="Shows",Breaking Bad S02E01
+http://vod.example.com/series/user1/pass1/9003.mp4
+#EXTINF:-1 group-title="Shows",The Wire 1x02 Ebb Tide
+http://cdn.example.com/wire/102.mp4
+#EXTINF:-1 group-title="Shows",The Wire 1x01
+http://cdn.example.com/wire/101.mp4
+#EXTINF:-1 group-title="Shows",The.Wire.S02.E01.720p
+http://cdn.example.com/wire/201.mkv

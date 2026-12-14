@@ -27,7 +27,10 @@ function findMpv(custom) {
 }
 
 const OBSERVE = ['time-pos', 'duration', 'pause', 'paused-for-cache', 'cache-buffering-state', 'demuxer-cache-duration',
-  'volume', 'mute', 'track-list', 'seekable', 'core-idle', 'video-params/h', 'video-codec', 'hwdec-current', 'sub-visibility'];
+  'volume', 'mute', 'track-list', 'seekable', 'core-idle', 'video-params/h', 'video-codec', 'hwdec-current', 'sub-visibility',
+  // for the stats overlay and the picture/sound menu
+  'video-params/w', 'video-bitrate', 'audio-bitrate', 'estimated-vf-fps', 'frame-drop-count', 'decoder-frame-drop-count',
+  'speed', 'video-aspect-override', 'panscan', 'audio-delay', 'sub-delay', 'audio-codec-name', 'container-fps'];
 
 class Mpv extends EventEmitter {
   constructor(getSettings, workDir) {
@@ -66,7 +69,7 @@ class Mpv extends EventEmitter {
       '--hr-seek=yes', '--audio-file-auto=no', '--sub-auto=fuzzy', '--volume-max=150',
       `--alang=${s.audioLang}`, `--slang=${s.subLang}`,
       '--sub-font=Segoe UI Semibold', '--sub-font-size=44', '--sub-border-size=2.4', '--sub-shadow-offset=1',
-      '--screenshot-directory=~~desktop/', `--log-file=${path.join(this.workDir, 'mpv.log')}`,
+      '--screenshot-format=png', '--screenshot-template=Orbyt %F %wH-%wM-%wS', `--log-file=${path.join(this.workDir, 'mpv.log')}`,
     ];
     if (s.volume != null) a.push(`--volume=${s.volume}`);
     if (s.quality === 'high') a.push('--profile=high-quality');
@@ -232,10 +235,21 @@ class Mpv extends EventEmitter {
     this.pos = 0; this.dur = 0;
     this.loading = true;
     if (!isRetry) this.emitState();
+    // Some sources (portals) hand out a fresh, short-lived link for every play, so resolve it here.
+    let url = it.url;
+    if (it.resolve) {
+      try { url = await it.resolve(); } catch (e) { url = null; }
+      if (this.current() !== it) return; // zapped on while resolving
+      if (!url) { this.loading = false; this.osd("Can't open this stream.", 5000); this.emit('error'); return; }
+    }
+    const s = this.getSettings(), h = it.headers || {};
+    await this.set('user-agent', h.userAgent || s.userAgent || 'libmpv');
+    await this.set('referrer', h.referrer || '');
+    await this.set('http-header-fields', h.cookie ? `Cookie: ${h.cookie}` : '');
     await this.set('force-media-title', it.title);
     await this.set('start', start && start > 5 ? String(Math.floor(start)) : 'none');
     await this.set('pause', false);
-    await this.cmd(['loadfile', it.url, 'replace']).catch(() => {});
+    await this.cmd(['loadfile', url, 'replace']).catch(() => {});
   }
 
   stop() { if (this.proc) this.cmd(['quit']).catch(() => { try { this.proc.kill(); } catch {} }); }

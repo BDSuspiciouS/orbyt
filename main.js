@@ -1,4 +1,4 @@
-const { app, BaseWindow, BrowserWindow, ipcMain, safeStorage, shell, Menu } = require('electron');
+const { app, BaseWindow, BrowserWindow, ipcMain, safeStorage, shell, Menu, dialog } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
@@ -21,20 +21,23 @@ else {
   } catch {}
 }
 const DATA = app.getPath('userData');
-const ACCOUNT_FILE = path.join(DATA, 'account.bin');
+const ACCOUNT_FILE = path.join(DATA, 'account.bin');   // single account (before 1.2), migrated
+const ACCOUNTS_FILE = path.join(DATA, 'accounts.bin'); // all accounts, encrypted
 const SETTINGS_FILE = path.join(DATA, 'settings.json');
 
 const DEFAULT_SETTINGS = {
   liveFormat: 'ts', hwdec: true, quality: 'high', smooth: true, deinterlace: true, fullscreen: false,
   bufferMB: 512, audioLang: 'eng,en', subLang: '', userAgent: '', mpvPath: '',
+  pinHash: '', lockAdult: true,
 };
 
 function readJson(f, fallback) { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return fallback; } }
 function writeJson(f, data) { const t = f + '.tmp'; fs.writeFileSync(t, JSON.stringify(data)); fs.renameSync(t, f); }
 
 let settings = { ...DEFAULT_SETTINGS, ...readJson(SETTINGS_FILE, {}) };
-let xt = null;           // active Xtream client
-let user = null;         // per-account data: favorites, progress, recent channels
+let xt = null;           // active source (Xtream, M3U playlist or Stalker portal); same interface for all three
+let activeId = null;
+let user = null;         // per-account data: favorites, progress, recent channels, locked/hidden categories
 let userFile = null;
 let saveTimer = null;
 let win = null;
@@ -44,24 +47,65 @@ function saveUser() {
   saveTimer = setTimeout(() => { if (userFile) writeJson(userFile, user); }, 400);
 }
 
-function openAccount(creds) {
-  const key = crypto.createHash('sha1').update(creds.server + '|' + creds.username).digest('hex').slice(0, 12);
-  xt = new Xtream(creds, path.join(DATA, 'cache', key), () => settings.userAgent);
-  userFile = path.join(DATA, `user-${key}.json`);
-  user = { favorites: { live: [], vod: [], series: [] }, progress: {}, recent: [], ...readJson(userFile, {}) };
+// ---------- accounts ----------
+const SOURCES = { xtream: () => require('./src/xtream').Xtream, m3u: () => require('./src/m3u').M3u, stalker: () => require('./src/stalker').Stalker };
+const typeOf = (c) => c.type || 'xtream';
+function accountKey(c) {
+  const t = typeOf(c);
+  const id = t === 'xtream' ? c.server + '|' + c.username : t === 'm3u' ? 'm3u|' + (c.url || c.file) : 'stalker|' + c.portal + '|' + c.mac;
+  return crypto.createHash('sha1').update(id).digest('hex').slice(0, 12);
+}
+function makeSource(creds, cacheKey) {
+  const Cls = (SOURCES[typeOf(creds)] || SOURCES.xtream)();
+  return new Cls(creds, path.join(DATA, 'cache', cacheKey), () => settings.userAgent);
+}
+function accountName(c) {
+  if (c.name) return c.name;
+  const t = typeOf(c);
+  try {
+    if (t === 'xtream') return `${c.username} @ ${new URL(c.server).hostname}`;
+    if (t === 'stalker') return `${new URL(/^https?:/i.test(c.portal) ? c.portal : 'http://' + c.portal).hostname} (${c.mac})`;
+    return c.url ? new URL(c.url).hostname : path.basename(c.file || 'Playlist');
+  } catch { return 'Account'; }
 }
 
-function storeCreds(creds) {
-  const raw = JSON.stringify(creds);
-  if (safeStorage.isEncryptionAvailable()) fs.writeFileSync(ACCOUNT_FILE, safeStorage.encryptString(raw));
-  else fs.writeFileSync(ACCOUNT_FILE, Buffer.from(raw));
+function readEncrypted(f) {
+  const buf = fs.readFileSync(f);
+  const raw = safeStorage.isEncryptionAvailable() ? safeStorage.decryptString(buf) : buf.toString();
+  return JSON.parse(raw);
 }
-function loadCreds() {
-  try {
-    const buf = fs.readFileSync(ACCOUNT_FILE);
-    const raw = safeStorage.isEncryptionAvailable() ? safeStorage.decryptString(buf) : buf.toString();
-    return JSON.parse(raw);
-  } catch { return null; }
+function writeEncrypted(f, data) {
+  const raw = JSON.stringify(data);
+  fs.writeFileSync(f, safeStorage.isEncryptionAvailable() ? safeStorage.encryptString(raw) : Buffer.from(raw));
+}
+let store = null; // { active, list: [{ id, type, name, ...creds }] }
+function loadStore() {
+  if (store) return store;
+  try { store = readEncrypted(ACCOUNTS_FILE); } catch { store = null; }
+  if (!store || !Array.isArray(store.list)) {
+    store = { active: null, list: [] };
+    try { // one-time move from the single-account file
+      const c = readEncrypted(ACCOUNT_FILE);
+      if (c && c.server) { const id = accountKey(c); store.list.push({ id, type: 'xtream', ...c }); store.active = id; saveStore(); }
+      fs.unlinkSync(ACCOUNT_FILE);
+    } catch {}
+  }
+  return store;
+}
+function saveStore() { writeEncrypted(ACCOUNTS_FILE, store); }
+const publicAccounts = () => loadStore().list.map((a) => ({ id: a.id, type: typeOf(a), name: accountName(a), active: a.id === store.active }));
+
+function openAccount(acc) {
+  activeId = acc.id;
+  xt = makeSource(acc, acc.id);
+  userFile = path.join(DATA, `user-${acc.id}.json`);
+  user = { favorites: { live: [], vod: [], series: [] }, progress: {}, recent: [], locked: { live: [], vod: [], series: [] }, hidden: { live: [], vod: [], series: [] }, ...readJson(userFile, {}) };
+  for (const k of ['locked', 'hidden']) user[k] = { live: [], vod: [], series: [], ...(user[k] || {}) };
+}
+async function connect(acc) {
+  openAccount(acc);
+  try { return { account: { ...(await xt.auth()), name: accountName(acc) }, offline: false, caps: xt.caps }; }
+  catch (e) { return { account: { ...xt.accountInfo(), name: accountName(acc) }, offline: true, error: e.message, caps: xt.caps }; }
 }
 
 // ---------- player ----------
@@ -118,7 +162,7 @@ function fixVideoLayer() {
 }
 
 function closePlayer() {
-  if (process.env.ORBYT_DATA) console.log('closePlayer', new Error().stack.split('\n').slice(1, 4).join(' | '));
+  clearTimeout(sleepTimer); sleepAt = 0;
   mpv.stop();
   for (const w of [ctrlWin, videoWin]) if (w && !w.isDestroyed()) w.destroy();
   ctrlWin = videoWin = null; publicQueue = null; props = {};
@@ -133,7 +177,7 @@ function wid() {
 async function startPlayback(queue) {
   publicQueue = {
     mode: queue.mode, index: queue.index,
-    items: queue.items.map(({ title, logo, num, liveId, sub, poster }) => ({ title, logo, num, liveId, sub, poster })),
+    items: queue.items.map(({ title, logo, num, liveId, sub, poster, archive }) => ({ title, logo, num, liveId, sub, poster, archive })),
   };
   await openPlayer();
   sendCtrl('pl:queue', publicQueue);
@@ -186,7 +230,25 @@ const plHandlers = {
   close: () => closePlayer(),
   epg: (id) => xt.shortEpg(id, 4),
   reloadLive: () => { const q = mpv.queue; if (q) mpv.go(q.index); },
+  aspect: (v) => { mpv.set('video-aspect-override', v === 'fill' ? '-1' : v); mpv.set('panscan', v === 'fill' ? 1 : 0); },
+  speed: (v) => mpv.set('speed', Math.max(0.25, Math.min(3, +v || 1))),
+  audioDelay: (v) => mpv.set('audio-delay', Math.max(-10, Math.min(10, +v || 0))),
+  subDelay: (v) => mpv.set('sub-delay', Math.max(-30, Math.min(30, +v || 0))),
+  screenshot: async () => {
+    const dir = path.join(app.getPath('pictures'), 'Orbyt');
+    fs.mkdirSync(dir, { recursive: true });
+    await mpv.set('screenshot-directory', dir);
+    await mpv.cmd(['screenshot', 'video']);
+    mpv.osd('Screenshot saved to Pictures\\Orbyt', 2500);
+  },
+  sleep: (min) => {
+    clearTimeout(sleepTimer); sleepAt = 0;
+    if (min > 0) { sleepAt = Date.now() + min * 60000; sleepTimer = setTimeout(() => { sleepAt = 0; closePlayer(); }, min * 60000); }
+    return sleepAt;
+  },
+  sleepAt: () => sleepAt,
 };
+let sleepTimer = null, sleepAt = 0;
 ipcMain.handle('pl', async (e, type, arg) => {
   if (!ctrlWin || e.sender !== ctrlWin.webContents) return { ok: false, error: 'no player' };
   try { return { ok: true, data: await plHandlers[type](arg) }; } catch (err) { return { ok: false, error: err.message }; }
@@ -203,31 +265,101 @@ const handle = (ch, fn) => ipcMain.handle(ch, async (_e, ...a) => {
 });
 
 handle('auth:restore', async () => {
-  const creds = loadCreds();
-  if (!creds) return null;
-  openAccount(creds);
-  try { return { account: await xt.auth(), offline: false }; }
-  catch (e) { return { account: xt.accountInfo(), offline: true, error: e.message }; }
+  const st = loadStore();
+  const acc = st.list.find((x) => x.id === st.active) || st.list[0];
+  if (!acc) return null;
+  st.active = acc.id;
+  return connect(acc);
 });
 
+// input.type: 'xtream' { server, username, password } (server may also be a full M3U/get.php link with credentials),
+// 'm3u' { url | file, epgUrl, name }, 'stalker' { portal, mac }
 handle('auth:login', async (input) => {
-  let creds = { server: input.server, username: (input.username || '').trim(), password: input.password || '' };
-  const fromLink = parseM3uLink(input.server);
-  if (fromLink) creds = fromLink;
-  if (!creds.username || !creds.password) throw new Error('Enter your username and password.');
-  const probe = new Xtream(creds, path.join(DATA, 'cache', 'probe'), () => settings.userAgent);
+  const type = input.type || 'xtream';
+  let creds;
+  if (type === 'xtream') {
+    creds = { type, server: input.server, username: (input.username || '').trim(), password: input.password || '' };
+    const fromLink = parseM3uLink(input.server);
+    if (fromLink) creds = { type, ...fromLink };
+    if (!creds.username || !creds.password) throw new Error('Enter your username and password.');
+  } else if (type === 'm3u') {
+    const src = String(input.url || '').trim();
+    if (!src && !input.file) throw new Error('Paste a playlist link or choose a file.');
+    creds = { type, ...(input.file ? { file: input.file } : { url: /^https?:\/\//i.test(src) ? src : 'http://' + src }), epgUrl: String(input.epgUrl || '').trim() };
+  } else if (type === 'stalker') {
+    if (!String(input.portal || '').trim() || !String(input.mac || '').trim()) throw new Error('Enter the portal address and MAC address.');
+    const { normalizeMac } = require('./src/stalker');
+    creds = { type, portal: String(input.portal).trim(), mac: normalizeMac(input.mac) };
+  } else throw new Error('Unknown source type.');
+  if (input.name && String(input.name).trim()) creds.name = String(input.name).trim();
+  const probe = makeSource(creds, 'probe');
   await probe.auth();
-  creds.server = probe.server;
-  storeCreds(creds);
-  openAccount(creds);
-  return { account: await xt.auth() };
+  if (type === 'xtream') creds.server = probe.server;
+  const id = accountKey(creds);
+  const st = loadStore();
+  st.list = st.list.filter((x) => x.id !== id);
+  st.list.push({ id, ...creds });
+  st.active = id;
+  saveStore();
+  return connect(st.list[st.list.length - 1]);
 });
 
+handle('accounts:list', () => publicAccounts());
+handle('accounts:switch', async (id) => {
+  const st = loadStore();
+  const acc = st.list.find((x) => x.id === id);
+  if (!acc) throw new Error('That account no longer exists.');
+  closePlayer();
+  st.active = id; saveStore();
+  return connect(acc);
+});
+handle('accounts:rename', (id, name) => {
+  const acc = loadStore().list.find((x) => x.id === id);
+  if (acc) { acc.name = String(name || '').trim() || undefined; saveStore(); }
+  return publicAccounts();
+});
+// Removes an account (and its cached lists). Favourites and progress stay, so adding it again brings them back.
+handle('accounts:remove', (id) => {
+  const st = loadStore();
+  st.list = st.list.filter((x) => x.id !== id);
+  try { fs.rmSync(path.join(DATA, 'cache', id), { recursive: true, force: true }); } catch {}
+  if (st.active === id) { st.active = st.list[0] ? st.list[0].id : null; if (activeId === id) { closePlayer(); xt = null; user = null; userFile = null; activeId = null; } }
+  saveStore();
+  return publicAccounts();
+});
 handle('auth:logout', async () => {
-  mpv.stop();
-  try { fs.unlinkSync(ACCOUNT_FILE); } catch {}
-  xt = null; user = null; userFile = null;
-  return true;
+  closePlayer();
+  const st = loadStore();
+  st.list = st.list.filter((x) => x.id !== activeId);
+  st.active = st.list[0] ? st.list[0].id : null;
+  saveStore();
+  xt = null; user = null; userFile = null; activeId = null;
+  return publicAccounts();
+});
+handle('dialog:playlist', async () => {
+  const r = await dialog.showOpenDialog(win, { title: 'Choose a playlist', properties: ['openFile'], filters: [{ name: 'Playlists', extensions: ['m3u', 'm3u8', 'txt'] }, { name: 'All files', extensions: ['*'] }] });
+  return r.canceled ? null : r.filePaths[0];
+});
+
+// ---------- parental lock ----------
+const pinHash = (pin) => crypto.createHash('sha256').update('orbyt-pin|' + String(pin)).digest('hex');
+handle('parental:status', () => ({ hasPin: !!settings.pinHash, lockAdult: settings.lockAdult !== false }));
+handle('parental:check', (pin) => !!settings.pinHash && pinHash(pin) === settings.pinHash);
+handle('parental:setPin', ({ current, next }) => {
+  if (settings.pinHash && pinHash(current) !== settings.pinHash) throw new Error('The current PIN is not correct.');
+  if (next && !/^\d{4,8}$/.test(String(next))) throw new Error('Use 4 to 8 digits.');
+  settings.pinHash = next ? pinHash(next) : '';
+  writeJson(SETTINGS_FILE, settings);
+  return { hasPin: !!settings.pinHash };
+});
+handle('user:catFlag', (kind, catId, flag, on) => {
+  if (!['locked', 'hidden'].includes(flag)) throw new Error('bad flag');
+  const arr = user[flag][kind] || (user[flag][kind] = []);
+  const i = arr.indexOf(String(catId));
+  if (on && i < 0) arr.push(String(catId));
+  if (!on && i >= 0) arr.splice(i, 1);
+  saveUser();
+  return user[flag];
 });
 
 handle('data:categories', (kind, force) => xt.categories(kind, force));
@@ -235,7 +367,9 @@ handle('data:list', (kind, force) => xt.list(kind, force));
 handle('data:vodInfo', (id) => xt.vodInfo(id));
 handle('data:seriesInfo', (id) => xt.seriesInfo(id));
 handle('data:epg', (id, limit) => xt.shortEpg(id, limit));
-handle('data:account', () => xt.auth());
+handle('data:account', async () => ({ ...(await xt.auth()), name: accountName(loadStore().list.find((x) => x.id === activeId) || {}) }));
+handle('data:epgRange', (ids, from, to) => (xt.epgRange ? xt.epgRange(ids, from, to) : {}));
+handle('data:caps', () => ({ type: xt.type, ...xt.caps }));
 
 handle('user:get', () => user);
 handle('user:toggleFav', (kind, id) => {
@@ -260,11 +394,24 @@ handle('settings:set', (patch) => {
   return settings;
 });
 
+const hdrs = (type, id) => { try { return (xt.getHeaders && xt.getHeaders(type, id)) || {}; } catch { return {}; } };
+
+// Catch-up: play a programme that already aired, from the provider's archive.
+handle('play:catchup', async ({ channel, prog }) => {
+  if (!xt.catchupUrl) throw new Error("This source doesn't offer catch-up.");
+  const url = await xt.catchupUrl(channel.id, prog.start, (prog.end - prog.start) / 60000);
+  if (!url) throw new Error("This channel doesn't offer catch-up.");
+  const when = new Date(prog.start).toLocaleString('en-GB', { weekday: 'short', hour: '2-digit', minute: '2-digit' });
+  const items = [{ title: prog.title || channel.name, sub: `${channel.name} · ${when}`, url, headers: hdrs('live', channel.id), poster: '', logo: channel.logo || '' }];
+  await startPlayback({ mode: 'vod', items, index: 0, start: 0 });
+  return true;
+});
+
 // Live: channels = [{id, name, num}], index = channel to start on
 handle('play:live', async ({ channels, index }) => {
   const items = channels.map((c) => ({
-    key: 'live:' + c.id, liveId: c.id, title: c.name, num: c.num || 0, logo: c.logo || '',
-    url: xt.streamUrl('live', c.id, null, settings.liveFormat),
+    key: 'live:' + c.id, liveId: c.id, title: c.name, num: c.num || 0, logo: c.logo || '', archive: !!c.archive,
+    resolve: () => xt.streamUrl('live', c.id, null, settings.liveFormat), headers: hdrs('live', c.id),
   }));
   pushRecent(channels[index].id);
   await startPlayback({ mode: 'live', items, index });
@@ -276,7 +423,7 @@ handle('play:vod', async (m) => {
   const p = user.progress[key];
   const start = m.fromStart ? 0 : (p && !p.done ? p.pos : 0);
   const items = [{
-    key, title: m.name, url: xt.streamUrl('vod', m.id, m.ext), poster: m.poster || '', sub: m.year || '',
+    key, title: m.name, resolve: () => xt.streamUrl('vod', m.id, m.ext), headers: hdrs('vod', m.id), poster: m.poster || '', sub: m.year || '',
     meta: { kind: 'vod', id: m.id, name: m.name, poster: m.poster || '' },
   }];
   await startPlayback({ mode: 'vod', items, index: 0, start });
@@ -290,7 +437,7 @@ handle('play:series', async ({ series, episodes, index, fromStart }) => {
     const p = user.progress[key];
     const label = `S${e.season} E${e.episode}`;
     return {
-      key, title: series.name, sub: `${label}${e.title ? ' · ' + e.title : ''}`, url: xt.streamUrl('series', e.id, e.ext), poster: series.poster || '',
+      key, title: series.name, sub: `${label}${e.title ? ' · ' + e.title : ''}`, resolve: () => xt.streamUrl('series', e.id, e.ext), headers: hdrs('series', e.id), poster: series.poster || '',
       resume: p && !p.done ? p.pos : 0,
       meta: { kind: 'ep', id: e.id, seriesId: series.id, name: series.name, poster: series.poster || '', label, epTitle: e.title || '' },
     };

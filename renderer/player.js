@@ -22,7 +22,8 @@ const I = {
 
 const st = {
   queue: null, props: {}, fullscreen: false, loading: true, epg: [], epgFor: null,
-  behind: false, drag: false, panelOpen: false, menuOpen: false,
+  behind: false, drag: false, panelOpen: false, menuOpen: false, optsOpen: false, stats: false,
+  lastIndex: null, aspect: 'auto', sleepAt: 0,
 };
 const ui = $('#ui');
 const live = () => st.queue && st.queue.mode === 'live';
@@ -34,7 +35,7 @@ function wake() {
   ui.classList.add('show');
   clearTimeout(hideTimer);
   hideTimer = setTimeout(() => {
-    if (st.props.pause || st.drag || st.panelOpen || st.menuOpen || st.loading) return;
+    if (st.props.pause || st.drag || st.panelOpen || st.menuOpen || st.optsOpen || st.loading) return;
     if ($('#bottom').matches(':hover') || $('#top').matches(':hover')) return wake();
     ui.classList.remove('show');
   }, 2800);
@@ -154,6 +155,7 @@ pl.on('pl:queue', (q) => { st.queue = q; st.loading = true; st.behind = false; r
 pl.on('pl:state', (s) => {
   if (!s.playing || !st.queue) return;
   const changed = st.queue.index !== s.index;
+  if (changed) st.lastIndex = st.queue.index;
   st.queue.index = s.index; st.loading = true; st.behind = false;
   st.props['video-params/h'] = null; st.props['hwdec-current'] = null;
   renderAll();
@@ -171,7 +173,9 @@ pl.on('pl:prop', ({ name, value }) => {
     case 'volume': case 'mute': renderVol(); break;
     case 'paused-for-cache': case 'cache-buffering-state': renderSpinner(); break;
     case 'track-list': case 'video-params/h': case 'video-codec': case 'hwdec-current': renderBadges(); if (st.menuOpen) buildMenu(); break;
+    case 'speed': case 'audio-delay': case 'sub-delay': if (st.optsOpen) buildOpts(); break;
   }
+  if (st.stats) renderStats();
 });
 
 function renderAll() { renderHeader(); renderPlay(); renderVol(); renderFs(); renderTime(); renderBadges(); renderSpinner(); }
@@ -195,6 +199,7 @@ $('#fs').onclick = fullscreen;
 $('#mute').onclick = () => call('mute');
 $('#vol').oninput = (e) => setVol(+e.target.value);
 $('#tracks').onclick = (e) => { e.stopPropagation(); toggleMenu(); };
+$('#opts').onclick = (e) => { e.stopPropagation(); toggleOpts(); };
 $('#list').onclick = (e) => { e.stopPropagation(); togglePanel(); };
 $('#p-close').onclick = () => togglePanel(false);
 $('#time').addEventListener('click', (e) => { if (e.target.id === 'livepill' && st.behind) { st.behind = false; call('reloadLive'); } });
@@ -202,12 +207,12 @@ $('#time').addEventListener('click', (e) => { if (e.target.id === 'livepill' && 
 // click on the video: pause, double click: fullscreen
 let clickTimer;
 $('#hit').addEventListener('click', () => {
-  if (st.menuOpen || st.panelOpen) { toggleMenu(false); togglePanel(false); return; }
+  if (st.menuOpen || st.panelOpen || st.optsOpen) { toggleMenu(false); togglePanel(false); toggleOpts(false); return; }
   clearTimeout(clickTimer); clickTimer = setTimeout(togglePause, 220);
 });
 $('#hit').addEventListener('dblclick', () => { clearTimeout(clickTimer); fullscreen(); });
 document.addEventListener('wheel', (e) => {
-  if (e.target.closest('#panel, #menu')) return;
+  if (e.target.closest('#panel, #menu, #opts-menu')) return;
   setVol((st.props.volume ?? 100) + (e.deltaY < 0 ? 5 : -5)); osd(`Volume ${st.props.volume}%`, 900);
 }, { passive: true });
 
@@ -267,7 +272,7 @@ $('#menu').addEventListener('click', (e) => {
 });
 function toggleMenu(force) {
   st.menuOpen = force ?? !st.menuOpen;
-  if (st.menuOpen) { togglePanel(false); buildMenu(); }
+  if (st.menuOpen) { togglePanel(false); toggleOpts(false); buildMenu(); }
   $('#menu').classList.toggle('hidden', !st.menuOpen);
   $('#tracks').classList.toggle('on', st.menuOpen);
   wake();
@@ -294,11 +299,98 @@ $('#p-list').addEventListener('click', (e) => { const r = e.target.closest('.p-r
 $('#p-q').addEventListener('input', () => buildPanel());
 function togglePanel(force) {
   st.panelOpen = force ?? !st.panelOpen;
-  if (st.panelOpen) { toggleMenu(false); buildPanel(); }
+  if (st.panelOpen) { toggleMenu(false); toggleOpts(false); buildPanel(); }
   $('#panel').classList.toggle('hidden', !st.panelOpen);
   $('#list').classList.toggle('on', st.panelOpen);
   if (st.panelOpen) { const r = document.querySelector('.p-row.cur'); if (r) r.scrollIntoView({ block: 'center' }); if (live()) $('#p-q').focus(); }
   wake();
+}
+
+// ---------- picture, sound & sleep ----------
+const ASPECTS = [['auto', 'Original'], ['16:9', '16:9'], ['4:3', '4:3'], ['21:9', '21:9'], ['fill', 'Fill screen']];
+const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2];
+const SLEEPS = [0, 15, 30, 60, 90, 120];
+const delayTxt = (v) => `${v > 0 ? '+' : ''}${(+v || 0).toFixed(1)} s`;
+function buildOpts() {
+  const p = st.props, sp = +p.speed || 1;
+  const sleepMin = st.sleepAt ? Math.max(1, Math.round((st.sleepAt - Date.now()) / 60000)) : 0;
+  $('#opts-menu').innerHTML = `
+    <div class="o-row"><h4>Picture</h4><div class="o-seg">${ASPECTS.map(([v, t]) => `<button data-o="aspect" data-v="${v}" class="${st.aspect === v ? 'sel' : ''}">${t}</button>`).join('')}</div></div>
+    ${live() ? '' : `<div class="o-row"><h4>Speed</h4><div class="o-seg">${SPEEDS.map((v) => `<button data-o="speed" data-v="${v}" class="${Math.abs(sp - v) < 0.01 ? 'sel' : ''}">${v}×</button>`).join('')}</div></div>`}
+    <div class="o-row"><h4>Audio sync</h4><div class="o-step"><button data-o="ad" data-v="-0.1">−</button><b>${delayTxt(p['audio-delay'])}</b><button data-o="ad" data-v="0.1">+</button><button data-o="ad" data-v="0" class="lnk">Reset</button></div></div>
+    <div class="o-row"><h4>Subtitle sync</h4><div class="o-step"><button data-o="sd" data-v="-0.1">−</button><b>${delayTxt(p['sub-delay'])}</b><button data-o="sd" data-v="0.1">+</button><button data-o="sd" data-v="0" class="lnk">Reset</button></div></div>
+    <div class="o-row"><h4>Sleep timer</h4><div class="o-seg">${SLEEPS.map((v) => `<button data-o="sleep" data-v="${v}" class="${(v === 0 && !st.sleepAt) ? 'sel' : ''}">${v ? v + ' min' : 'Off'}</button>`).join('')}</div>${st.sleepAt ? `<small>Stops in ${sleepMin} min</small>` : ''}</div>
+    <div class="o-row o-actions"><button data-o="shot">Screenshot <kbd>S</kbd></button><button data-o="stats" class="${st.stats ? 'sel' : ''}">Stream info <kbd>I</kbd></button></div>`;
+}
+$('#opts-menu').addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-o]'); if (!b) return;
+  const v = b.dataset.v, o = b.dataset.o;
+  if (o === 'aspect') { st.aspect = v; call('aspect', v === 'auto' ? 'no' : v); osd(`Picture: ${ASPECTS.find((a) => a[0] === v)[1]}`, 1200); }
+  if (o === 'speed') { call('speed', +v); osd(`Speed ${v}×`, 1000); }
+  if (o === 'ad') { const n = +v === 0 ? 0 : Math.round(((+st.props['audio-delay'] || 0) + +v) * 10) / 10; call('audioDelay', n); osd(`Audio sync ${delayTxt(n)}`, 1000); }
+  if (o === 'sd') { const n = +v === 0 ? 0 : Math.round(((+st.props['sub-delay'] || 0) + +v) * 10) / 10; call('subDelay', n); osd(`Subtitle sync ${delayTxt(n)}`, 1000); }
+  if (o === 'sleep') setSleep(+v);
+  if (o === 'shot') screenshot();
+  if (o === 'stats') toggleStats();
+  buildOpts();
+});
+function toggleOpts(force) {
+  st.optsOpen = force ?? !st.optsOpen;
+  if (st.optsOpen) { toggleMenu(false); togglePanel(false); buildOpts(); }
+  $('#opts-menu').classList.toggle('hidden', !st.optsOpen);
+  $('#opts').classList.toggle('on', st.optsOpen);
+  wake();
+}
+async function setSleep(min) {
+  st.sleepAt = (await pl.call('sleep', min).catch(() => 0)) || 0;
+  osd(min ? `Sleep timer: ${min} min` : 'Sleep timer off', 1400);
+  renderSleep();
+}
+function renderSleep() {
+  const el = $('#sleep-pill');
+  if (!st.sleepAt) { el.classList.add('hidden'); return; }
+  el.classList.remove('hidden');
+  el.textContent = `Sleep ${Math.max(1, Math.round((st.sleepAt - Date.now()) / 60000))}m`;
+}
+setInterval(renderSleep, 20000);
+function screenshot() { call('screenshot'); flash('<svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="14" rx="2"/><circle cx="12" cy="13" r="3.5"/><path d="M8 6l1.5-2h5L16 6"/></svg>'); }
+
+// ---------- stream info ----------
+function toggleStats(force) { st.stats = force ?? !st.stats; $('#stats').classList.toggle('hidden', !st.stats); if (st.stats) renderStats(); }
+const kbps = (b) => (b ? (b >= 1e6 ? (b / 1e6).toFixed(1) + ' Mb/s' : Math.round(b / 1e3) + ' kb/s') : '–');
+function renderStats() {
+  const p = st.props;
+  const rows = [
+    ['Resolution', p['video-params/w'] && p['video-params/h'] ? `${p['video-params/w']} × ${p['video-params/h']}` : '–'],
+    ['Video', String(p['video-codec'] || '–').split(' ')[0]],
+    ['Frame rate', p['estimated-vf-fps'] ? (+p['estimated-vf-fps']).toFixed(2) + ' fps' : p['container-fps'] ? (+p['container-fps']).toFixed(2) + ' fps' : '–'],
+    ['Video bitrate', kbps(p['video-bitrate'])],
+    ['Audio', `${p['audio-codec-name'] || '–'} · ${kbps(p['audio-bitrate'])}`],
+    ['Decoder', p['hwdec-current'] && p['hwdec-current'] !== 'no' ? `GPU (${p['hwdec-current']})` : 'CPU'],
+    ['Buffer', p['demuxer-cache-duration'] != null ? (+p['demuxer-cache-duration']).toFixed(1) + ' s' : '–'],
+    ['Dropped frames', `${(p['frame-drop-count'] || 0) + (p['decoder-frame-drop-count'] || 0)}`],
+  ];
+  $('#stats').innerHTML = `<h4>Stream info</h4>${rows.map(([k, v]) => `<div><span>${k}</span><b>${esc(v)}</b></div>`).join('')}`;
+}
+
+// ---------- channel number entry & recall ----------
+let numBuf = '', numTimer;
+function typeNumber(d) {
+  if (!live()) return;
+  numBuf = (numBuf + d).slice(-4);
+  const el = $('#numbuf'); el.textContent = numBuf; el.classList.remove('hidden');
+  clearTimeout(numTimer);
+  numTimer = setTimeout(() => {
+    el.classList.add('hidden');
+    const n = +numBuf; numBuf = '';
+    const i = st.queue.items.findIndex((it) => it.num === n);
+    const j = i >= 0 ? i : (n >= 1 && n <= st.queue.items.length && !st.queue.items.some((it) => it.num) ? n - 1 : -1);
+    if (j >= 0) call('go', j); else osd(`No channel ${n} in this list`, 1600);
+  }, 1300);
+}
+function recall() {
+  if (st.lastIndex == null || !st.queue || st.lastIndex >= st.queue.items.length) return osd('No previous channel yet', 1200);
+  call('go', st.lastIndex);
 }
 
 // ---------- keyboard ----------
@@ -309,6 +401,7 @@ document.addEventListener('keydown', (e) => {
     e.preventDefault();
     if (typing) { e.target.blur(); return; }
     if (st.menuOpen) return toggleMenu(false);
+    if (st.optsOpen) return toggleOpts(false);
     if (st.panelOpen) return togglePanel(false);
     if (st.fullscreen) return fullscreen();
     return close();
@@ -323,6 +416,13 @@ document.addEventListener('keydown', (e) => {
   else if (k === 'm') call('mute');
   else if (k === 'l' || k === 'c') togglePanel();
   else if (k === 'a') toggleMenu();
+  else if (k === 'p') toggleOpts();
+  else if (k === 's') screenshot();
+  else if (k === 'i') toggleStats();
+  else if (k === 'r') recall();
+  else if (/^[0-9]$/.test(e.key)) typeNumber(e.key);
+  else if (k === '[' && !live()) { const v = Math.max(0.25, (+st.props.speed || 1) - 0.25); call('speed', v); osd(`Speed ${v}×`, 900); }
+  else if (k === ']' && !live()) { const v = Math.min(3, (+st.props.speed || 1) + 0.25); call('speed', v); osd(`Speed ${v}×`, 900); }
   else if (k === 'backspace') close();
   else if (k === 'arrowleft') seek(e.shiftKey ? -60 : -10);
   else if (k === 'arrowright') seek(e.shiftKey ? 60 : 10);
@@ -336,6 +436,7 @@ document.addEventListener('keydown', (e) => {
 (async () => {
   const s = await pl.call('snapshot').catch(() => null);
   if (s) { st.props = s.props || {}; st.fullscreen = s.fullscreen; st.loading = s.loading; if (s.queue) { st.queue = s.queue; buildPanel(); loadEpg(); } }
+  st.sleepAt = (await pl.call('sleepAt').catch(() => 0)) || 0; renderSleep();
   renderAll(); wake();
 })();
 window.addEventListener('resize', () => { pl.call('snapshot').then((s) => { if (s) { st.fullscreen = s.fullscreen; renderFs(); } }).catch(() => {}); });

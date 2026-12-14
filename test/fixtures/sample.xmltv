@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<tv generator-info-name="orbyt-test">
+<channel id="bbc1.uk"><display-name>BBC One</display-name></channel>
+<channel id="itv.uk"><display-name lang="en">ITV</display-name></channel>
+<channel id="news24.xml"><display-name>News 24</display-name><icon src="x"/></channel>
+<channel id="other.tv"><display-name>Other</display-name></channel>
+<programme start="@-1440@ +0100" stop="@-1380@ +0100" channel="bbc1.uk"><title>Yesterday (outside window)</title></programme>
+<programme start="@-120@ +0100" stop="@-60@ +0100" channel="bbc1.uk"><title>Earlier Show</title></programme>
+<programme start="@-30@ +0100" stop="@30@ +0100" channel="bbc1.uk"><title lang="en">News &amp; Weather</title><sub-title>sub</sub-title><desc lang="en">Rock &lt;&amp;&gt; &quot;roll&quot; &#65;&#x42; caf&#233;</desc></programme>
+<programme start="@30@ +0100" stop="@90@ +0100" channel="bbc1.uk"><title>Show 2</title><desc><![CDATA[Cdata <b>desc</b>]]></desc></programme>
+<programme start="@90@ +0100" stop="@150@ +0100" channel="bbc1.uk"><title>Show 3</title></programme>
+<programme start="@150@ +0100" stop="@210@ +0100" channel="bbc1.uk"><title>Show 4</title></programme>
+<programme start="@210@ +0100" stop="@270@ +0100" channel="bbc1.uk"><title>Show 5</title></programme>
+<programme start="@7200@ +0100" stop="@7260@ +0100" channel="bbc1.uk"><title>Far future (outside window)</title></programme>
+<programme start="@-10@ +0000" stop="@50@ +0000" channel="itv.uk"><title>ITV Now</title></programme>
+<programme start="@50@ +0000" stop="@110@ +0000" channel="itv.uk"><title>ITV Next</title></programme>
+<programme start="@-5@ +0100" stop="@55@ +0100" channel="news24.xml"><title>News Live</title></programme>
+<programme start="@-5@ +0100" stop="@55@ +0100" channel="other.tv"><title>Not wanted</title></programme>
+</tv>

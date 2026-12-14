@@ -132,3 +132,33 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 13px;
 
 ::-webkit-scrollbar { width: 9px; }
 ::-webkit-scrollbar-thumb { background: rgba(255,255,255,.14); border-radius: 9px; border: 2px solid transparent; background-clip: padding-box; }
+
+/* picture, sound & sleep menu */
+#opts-menu { position: absolute; right: 28px; bottom: 92px; width: 400px; background: var(--glass); backdrop-filter: blur(22px); border: 1px solid var(--line);
+  border-radius: 16px; padding: 14px 16px 12px; box-shadow: 0 24px 60px rgba(0,0,0,.55); animation: rise .22s var(--ease); max-height: calc(100vh - 140px); overflow-y: auto; }
+.o-row { padding: 6px 0 10px; }
+.o-row + .o-row { border-top: 1px solid var(--line); padding-top: 10px; }
+.o-row h4 { margin: 0 0 8px; font-size: 11.5px; text-transform: uppercase; letter-spacing: .09em; color: var(--muted); font-weight: 700; }
+.o-row small { display: block; margin-top: 6px; color: var(--muted); font-size: 12px; }
+.o-seg { display: flex; flex-wrap: wrap; gap: 6px; }
+.o-seg button, .o-actions button, .o-step button { padding: 6px 11px; border-radius: 9px; background: rgba(255,255,255,.07); font-size: 13px; font-weight: 550; transition: background .15s; }
+.o-seg button:hover, .o-actions button:hover, .o-step button:hover { background: rgba(255,255,255,.14); }
+.o-seg button.sel, .o-actions button.sel { background: var(--accent); color: #fff; }
+.o-step { display: flex; align-items: center; gap: 8px; }
+.o-step b { min-width: 64px; text-align: center; font-variant-numeric: tabular-nums; }
+.o-step .lnk { background: none; color: var(--muted); }
+.o-actions { display: flex; gap: 8px; }
+.o-actions kbd { margin-left: 6px; font: 11px/1 inherit; padding: 2px 5px; border-radius: 5px; background: rgba(255,255,255,.12); color: var(--muted); }
+#sleep-pill { font-size: 12px; font-weight: 650; padding: 4px 9px; border-radius: 999px; background: rgba(124,108,255,.22); color: #cfc8ff; margin-right: 6px; }
+
+/* stream info */
+#stats { position: absolute; left: 28px; top: 96px; min-width: 260px; background: rgba(8,9,13,.78); backdrop-filter: blur(16px); border: 1px solid var(--line);
+  border-radius: 14px; padding: 12px 14px; font-size: 12.5px; pointer-events: none; }
+#stats h4 { margin: 0 0 8px; font-size: 11px; text-transform: uppercase; letter-spacing: .09em; color: var(--muted); }
+#stats div { display: flex; justify-content: space-between; gap: 18px; padding: 2px 0; }
+#stats span { color: var(--muted); }
+#stats b { font-weight: 600; font-variant-numeric: tabular-nums; }
+
+/* channel number entry */
+#numbuf { position: absolute; right: 40px; top: 90px; font-size: 64px; font-weight: 750; letter-spacing: .04em; padding: 4px 22px; border-radius: 18px;
+  background: rgba(8,9,13,.7); backdrop-filter: blur(12px); border: 1px solid var(--line); font-variant-numeric: tabular-nums; text-shadow: 0 2px 12px rgba(0,0,0,.6); }

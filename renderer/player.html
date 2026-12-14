@@ -38,13 +38,18 @@
         </div>
         <div id="time"></div>
         <div class="grow"></div>
-        <button id="tracks" class="ctl" title="Audio and subtitles"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M7 13h4M13 13h4M7 16h7"/></svg></button>
+        <span id="sleep-pill" class="hidden"></span>
+        <button id="opts" class="ctl" title="Picture, sound and sleep timer (P)"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg></button>
+        <button id="tracks" class="ctl" title="Audio and subtitles (A)"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M7 13h4M13 13h4M7 16h7"/></svg></button>
         <button id="list" class="ctl" title="Channels (L)"><svg viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01"/></svg></button>
         <button id="fs" class="ctl" title="Fullscreen (F)"></button>
       </div>
     </footer>
 
     <div id="menu" class="hidden"></div>
+    <div id="opts-menu" class="hidden"></div>
+    <div id="stats" class="hidden"></div>
+    <div id="numbuf" class="hidden"></div>
 
     <aside id="panel" class="hidden">
       <div class="p-head"><h3 id="p-title">Channels</h3><button id="p-close" class="circ small"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
