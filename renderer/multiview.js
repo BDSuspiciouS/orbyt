@@ -151,7 +151,22 @@ document.addEventListener('keydown', (e) => {
   const k = e.key.toLowerCase();
   if (/^[1-4]$/.test(k) && state.slots[+k - 1]) call('audio', +k - 1);
   else if (k === 'f') call('fullscreen');
+  // arrows (or a gamepad / the phone) move the sound between pictures, Enter watches it big
+  else if (k.startsWith('arrow')) {
+    const filled = state.slots.map((x, i) => (x ? i : -1)).filter((i) => i >= 0);
+    if (!filled.length) return;
+    const at = Math.max(0, filled.indexOf(state.audio));
+    const cols = 2;
+    let to = state.audio;
+    if (k === 'arrowright') to = filled[(at + 1) % filled.length];
+    if (k === 'arrowleft') to = filled[(at - 1 + filled.length) % filled.length];
+    if (k === 'arrowdown' && state.layout === 4) to = state.slots[(state.audio + cols) % 4] ? (state.audio + cols) % 4 : state.audio;
+    if (k === 'arrowup' && state.layout === 4) to = state.slots[(state.audio + 4 - cols) % 4] ? (state.audio + 4 - cols) % 4 : state.audio;
+    if (to !== state.audio) call('audio', to);
+  } else if (k === 'enter' && state.slots[state.audio]) call('single', state.audio);
+  else if (k === 'backspace') call('close');
 });
+mv.on('mv:key', (key) => document.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })));
 
 mv.on('mv:layout', (s) => { state = s; render(); loadEpg(); });
 mv.on('mv:osd', ({ slot, text }) => { osdText[slot] = text; render(); setTimeout(() => { if (osdText[slot] === text) { delete osdText[slot]; render(); } }, 3000); });

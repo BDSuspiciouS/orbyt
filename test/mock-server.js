@@ -118,6 +118,8 @@ function api(q) {
     case 'get_series': return series;
     case 'get_vod_info': {
       const m = vod.find((x) => x.stream_id === +q.get('vod_id')) || vod[0];
+      // every 7th movie comes without any details, like many real providers (tests the TMDB fallback)
+      if (m.stream_id % 7 === 0) return { info: {}, movie_data: { stream_id: m.stream_id, name: m.name, container_extension: m.container_extension } };
       return { info: { plot: 'When a signal from the edge of the map reaches a small coastal town, an unlikely crew sets out to find where it came from, and what it wants.', cast: 'Mara Ellison, Theo Brandt, Ines Calder, Jonah Reyes', director: 'Lena Voss', genre: 'Adventure, Drama', releasedate: `${m.year}-05-01`, duration_secs: 6840, rating: m.rating, backdrop_path: [m.stream_icon] }, movie_data: { stream_id: m.stream_id, name: m.name, container_extension: m.container_extension } };
     }
     case 'get_series_info': {
@@ -149,6 +151,22 @@ http.createServer((req, res) => {
   if (u.pathname === '/player_api.php') {
     res.writeHead(200, { 'Content-Type': 'application/json' });
     return res.end(JSON.stringify(api(u.searchParams)));
+  }
+  // ---- stand-ins for TMDB and OpenSubtitles (ORBYT_TMDB / ORBYT_OS point here in tests) ----
+  const json = (code, d) => { res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(d)); };
+  if (u.pathname.startsWith('/tmdb/')) {
+    const key = u.searchParams.get('api_key') || (req.headers.authorization || '').replace('Bearer ', '');
+    if (key !== 'goodkey') return json(401, { status_message: 'Invalid API key' });
+    if (/\/search\/(movie|tv)$/.test(u.pathname)) return json(200, { results: [{ id: 42, title: u.searchParams.get('query') }] });
+    if (/\/(movie|tv)\/42$/.test(u.pathname)) return json(200, { overview: 'TMDB plot for ' + u.searchParams.get('append_to_response'), vote_average: 7.83, release_date: '2001-03-04', poster_path: '/p.jpg', backdrop_path: '/b.jpg', genres: [{ name: 'Mystery' }], runtime: 101,
+      credits: { crew: [{ job: 'Director', name: 'Tess Mock' }], cast: [{ name: 'Ann One' }, { name: 'Bo Two' }] }, videos: { results: [{ site: 'YouTube', type: 'Trailer', key: 'abc123' }] } });
+    return json(404, {});
+  }
+  if (u.pathname.startsWith('/os/')) {
+    if (u.pathname === '/os/file/1.srt') { res.writeHead(200, { 'Content-Type': 'text/plain' }); return res.end('1\n00:00:01,000 --> 00:00:05,000\nHello from the online subtitle\n'); }
+    if (req.headers['api-key'] !== 'goodkey') return json(401, { message: 'Invalid key' });
+    if (u.pathname === '/os/api/v1/subtitles') return json(200, { data: [1, 2].map((i) => ({ attributes: { language: u.searchParams.get('languages').split(',')[0], release: `${u.searchParams.get('query')}.release.${i}`, download_count: 1000 * i, files: [{ file_id: i, file_name: 'x.srt' }] } })) });
+    if (u.pathname === '/os/api/v1/download') return json(200, { link: `${HOST}/os/file/1.srt`, remaining: 19 });
   }
   if (u.pathname === '/xmltv.php') {
     if (u.searchParams.get('username') !== 'test') { res.writeHead(401); return res.end(); }

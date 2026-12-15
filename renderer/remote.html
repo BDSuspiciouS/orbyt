@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#07080c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Orbyt remote</title>
+<style>
+  :root { --bg: #07080c; --s1: #10131c; --s2: #171b27; --s3: #20263a; --line: #ffffff14; --text: #eef1f8; --muted: #8d95a8; --a: #7c6cff; --b: #36c4ff; --red: #ff4d6d; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.35 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  body { padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); min-height: 100vh; user-select: none; -webkit-user-select: none; }
+  button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+  svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  header { display: flex; align-items: center; gap: 10px; padding: 14px 18px 6px; }
+  .logo { width: 26px; height: 26px; border-radius: 8px; background: linear-gradient(135deg, var(--a), var(--b)); display: grid; place-items: center; }
+  .logo svg { width: 14px; height: 14px; fill: #fff; stroke: none; }
+  header b { font-size: 17px; letter-spacing: -.01em; }
+  .tabs { margin-left: auto; display: flex; background: var(--s1); border-radius: 12px; padding: 3px; }
+  .tabs button { padding: 7px 13px; border-radius: 9px; font-size: 13.5px; color: var(--muted); font-weight: 600; }
+  .tabs button.on { background: var(--s3); color: var(--text); }
+  main { padding: 8px 18px 28px; max-width: 520px; margin: 0 auto; }
+  .now { display: flex; gap: 14px; align-items: center; padding: 14px; border-radius: 18px; background: linear-gradient(135deg, #7c6cff22, #36c4ff12), var(--s1); border: 1px solid var(--line); min-height: 78px; }
+  .now .img { width: 56px; height: 42px; border-radius: 10px; background: #ffffff12 center/contain no-repeat; flex: none; }
+  .now div { min-width: 0; }
+  .now b { display: block; font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .now span { display: block; color: var(--muted); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .now .rec { color: var(--red); font-weight: 700; }
+  .pad { margin: 22px auto 8px; width: 236px; height: 236px; border-radius: 50%; background: var(--s1); border: 1px solid var(--line); position: relative; }
+  .pad button { position: absolute; width: 76px; height: 76px; display: grid; place-items: center; border-radius: 50%; color: var(--muted); }
+  .pad button:active { color: var(--text); background: #ffffff10; }
+  .pad .u { top: 4px; left: 80px; } .pad .d { bottom: 4px; left: 80px; } .pad .l { left: 4px; top: 80px; } .pad .r { right: 4px; top: 80px; }
+  .pad .ok { top: 64px; left: 64px; width: 108px; height: 108px; background: var(--s3); color: var(--text); font-weight: 700; font-size: 15px; letter-spacing: .04em; }
+  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 16px; }
+  .key { height: 60px; border-radius: 16px; background: var(--s1); border: 1px solid var(--line); display: flex; align-items: center; justify-content: center; gap: 8px; font-weight: 600; font-size: 14px; }
+  .key:active { background: var(--s3); transform: scale(.97); }
+  .key.big { height: 72px; }
+  .key.main { background: linear-gradient(135deg, var(--a), var(--b)); border: 0; color: #fff; }
+  .key.red { color: var(--red); }
+  .key small { display: block; font-size: 11px; color: var(--muted); font-weight: 500; }
+  .stack { display: grid; place-items: center; line-height: 1.1; }
+  .nums { display: none; }
+  .nums.on { display: block; }
+  .numline { margin: 14px 0 0; height: 54px; border-radius: 14px; background: var(--s2); display: flex; align-items: center; justify-content: center; font-size: 28px; font-weight: 700; letter-spacing: .12em; }
+  .search { width: 100%; padding: 13px 15px; border-radius: 14px; border: 1px solid var(--line); background: var(--s1); color: var(--text); font: inherit; outline: none; margin-bottom: 12px; }
+  .group h3 { font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 18px 4px 8px; }
+  .ch { display: flex; align-items: center; gap: 12px; width: 100%; padding: 9px 10px; border-radius: 14px; text-align: left; }
+  .ch:active { background: var(--s2); }
+  .ch .n { width: 34px; color: var(--muted); font-variant-numeric: tabular-nums; font-size: 13px; text-align: right; }
+  .ch .img { width: 46px; height: 34px; border-radius: 8px; background: #ffffff10 center/contain no-repeat; flex: none; }
+  .ch b { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .more { width: 100%; padding: 10px; color: var(--b); font-weight: 600; }
+  .off { text-align: center; color: var(--muted); padding: 40px 10px; }
+  .hidden { display: none !important; }
+  .toast { position: fixed; left: 50%; bottom: calc(22px + env(safe-area-inset-bottom)); transform: translateX(-50%); background: var(--s3); padding: 10px 16px; border-radius: 12px; font-size: 13.5px; opacity: 0; transition: opacity .2s; pointer-events: none; }
+  .toast.on { opacity: 1; }
+</style>
+</head>
+<body>
+<header>
+  <span class="logo"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></span><b>Orbyt</b>
+  <div class="tabs"><button class="on" data-tab="remote">Remote</button><button data-tab="channels">Channels</button></div>
+</header>
+<main>
+  <section id="remote">
+    <div class="now"><div class="img" id="n-img"></div><div><b id="n-title">Orbyt</b><span id="n-sub">Connecting…</span></div></div>
+
+    <div class="pad">
+      <button class="u" data-k="ArrowUp" aria-label="Up"><svg viewBox="0 0 24 24"><path d="m6 15 6-6 6 6"/></svg></button>
+      <button class="l" data-k="ArrowLeft" aria-label="Left"><svg viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></svg></button>
+      <button class="ok" data-k="Enter">OK</button>
+      <button class="r" data-k="ArrowRight" aria-label="Right"><svg viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></button>
+      <button class="d" data-k="ArrowDown" aria-label="Down"><svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
+    </div>
+
+    <div class="grid">
+      <button class="key" data-k="Escape"><svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg>Back</button>
+      <button class="key" data-k="ContextMenu"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg>Menu</button>
+      <button class="key" id="numbtn"><span class="stack">123<small>Number</small></span></button>
+
+      <button class="key big" data-c="down"><span class="stack"><svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg><small>Channel</small></span></button>
+      <button class="key big main" data-c="pp" id="pp"><svg viewBox="0 0 24 24" id="pp-ico"><path d="M8 5v14l11-7z" fill="currentColor" stroke="none"/></svg></button>
+      <button class="key big" data-c="up"><span class="stack"><svg viewBox="0 0 24 24"><path d="m6 15 6-6 6 6"/></svg><small>Channel</small></span></button>
+
+      <button class="key" data-c="vol-"><svg viewBox="0 0 24 24"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M16 12h5"/></svg></button>
+      <button class="key" data-c="mute" id="mute"><span class="stack"><span id="vol">100</span><small>Mute</small></span></button>
+      <button class="key" data-c="vol+"><svg viewBox="0 0 24 24"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M16 12h5M18.5 9.5v5"/></svg></button>
+
+      <button class="key red" data-c="rec"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="3" fill="currentColor" stroke="none"/></svg>Record</button>
+      <button class="key" data-k="v">Multiview</button>
+      <button class="key" data-c="stop"><svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>Stop</button>
+    </div>
+
+    <div class="nums" id="nums">
+      <div class="numline" id="numline">&nbsp;</div>
+      <div class="grid">
+        <button class="key big" data-n="1">1</button><button class="key big" data-n="2">2</button><button class="key big" data-n="3">3</button>
+        <button class="key big" data-n="4">4</button><button class="key big" data-n="5">5</button><button class="key big" data-n="6">6</button>
+        <button class="key big" data-n="7">7</button><button class="key big" data-n="8">8</button><button class="key big" data-n="9">9</button>
+        <button class="key big" data-n="del">⌫</button><button class="key big" data-n="0">0</button><button class="key big main" data-n="go">Go</button>
+      </div>
+    </div>
+  </section>
+
+  <section id="channels" class="hidden">
+    <input class="search" id="q" placeholder="Search channels" autocomplete="off">
+    <div id="groups"><div class="off">Loading channels…</div></div>
+  </section>
+</main>
+<div class="toast" id="toast"></div>
+<script>
+  const KEY = new URLSearchParams(location.search).get('k') || '';
+  const $ = (s) => document.querySelector(s);
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  let state = {}, groups = [], toastT;
+  const toast = (t) => { const el = $('#toast'); el.textContent = t; el.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('on'), 1800); };
+  const buzz = () => { try { navigator.vibrate && navigator.vibrate(12); } catch {} };
+
+  async function api(path, body) {
+    const r = await fetch(path + (path.includes('?') ? '&' : '?') + 'k=' + encodeURIComponent(KEY), body ? { method: 'POST', body: JSON.stringify(body) } : {});
+    if (r.status === 403) throw new Error('This link no longer works. Scan the QR code in Orbyt again.');
+    return r.json();
+  }
+  function render(s) {
+    state = s || {};
+    $('#n-title').textContent = state.title || 'Nothing playing';
+    $('#n-sub').innerHTML = state.recording ? '<span class="rec">● Recording</span>' : esc(state.open ? (state.sub || (state.mode === 'live' ? 'Live TV' : '')) : 'Pick a channel, or use the arrows to move through Orbyt');
+    $('#n-img').style.backgroundImage = state.logo ? `url("${state.logo.replace(/"/g, '')}")` : '';
+    $('#vol').textContent = state.mute ? 'Muted' : (state.volume ?? 100) + '%';
+    $('#pp-ico').innerHTML = state.open && !state.paused ? '<path d="M8 5v14M16 5v14" stroke-width="3"/>' : '<path d="M8 5v14l11-7z" fill="currentColor" stroke="none"/>';
+  }
+  async function cmd(body) { buzz(); try { render(await api('/api/cmd', body)); } catch (e) { toast(e.message); } }
+  async function poll() {
+    if (document.hidden) return;
+    try { render(await api('/api/state')); } catch (e) { $('#n-sub').textContent = e.message.includes('QR') ? e.message : 'Can\'t reach Orbyt. Is it open, and are you on the same Wi-Fi?'; }
+  }
+  setInterval(poll, 2000); poll();
+  document.addEventListener('visibilitychange', poll);
+
+  document.body.addEventListener('click', (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.k) return cmd({ c: 'key', k: b.dataset.k });
+    if (b.dataset.c) return cmd({ c: b.dataset.c });
+  });
+  // number pad
+  let num = '';
+  $('#numbtn').onclick = () => { $('#nums').classList.toggle('on'); $('#nums').scrollIntoView({ behavior: 'smooth' }); };
+  $('#nums').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-n]'); if (!b) return;
+    buzz();
+    const n = b.dataset.n;
+    if (n === 'del') num = num.slice(0, -1);
+    else if (n === 'go') { if (num) { cmd({ c: 'num', n: num }); toast('Channel ' + num); } num = ''; }
+    else if (num.length < 5) num += n;
+    $('#numline').innerHTML = num || '&nbsp;';
+  });
+  // tabs
+  document.querySelector('.tabs').onclick = (e) => {
+    const b = e.target.closest('[data-tab]'); if (!b) return;
+    document.querySelectorAll('.tabs button').forEach((x) => x.classList.toggle('on', x === b));
+    $('#remote').classList.toggle('hidden', b.dataset.tab !== 'remote');
+    $('#channels').classList.toggle('hidden', b.dataset.tab !== 'channels');
+    if (b.dataset.tab === 'channels') loadChannels();
+  };
+  async function loadChannels() {
+    try { groups = await api('/api/channels'); } catch (e) { $('#groups').innerHTML = `<div class="off">${esc(e.message)}</div>`; return; }
+    drawChannels();
+  }
+  const row = (c) => `<button class="ch" data-id="${c.id}"><span class="n">${c.num || ''}</span><span class="img" style="${c.logo ? `background-image:url('${esc(c.logo).replace(/'/g, '')}')` : ''}"></span><b>${esc(c.name)}</b></button>`;
+  function drawChannels() {
+    const q = $('#q').value.trim().toLowerCase();
+    if (!groups.length) { $('#groups').innerHTML = '<div class="off">No channels yet. Open Orbyt and log in first.</div>'; return; }
+    if (q) {
+      const seen = new Set(), hits = [];
+      for (const g of groups) for (const c of g.items) if (!seen.has(c.id) && (c.name.toLowerCase().includes(q) || String(c.num) === q)) { seen.add(c.id); hits.push(c); }
+      $('#groups').innerHTML = hits.length ? `<div class="group">${hits.slice(0, 80).map(row).join('')}</div>` : '<div class="off">No channel found.</div>';
+      return;
+    }
+    $('#groups').innerHTML = groups.map((g, i) => `<div class="group"><h3>${esc(g.name)}</h3>${g.items.slice(0, 12).map(row).join('')}${g.items.length > 12 ? `<button class="more" data-more="${i}">Show all ${g.items.length}</button>` : ''}</div>`).join('');
+  }
+  $('#q').oninput = drawChannels;
+  $('#groups').addEventListener('click', (e) => {
+    const m = e.target.closest('[data-more]');
+    if (m) { const g = groups[+m.dataset.more]; m.parentNode.innerHTML = `<h3>${esc(g.name)}</h3>${g.items.map(row).join('')}`; return; }
+    const c = e.target.closest('[data-id]'); if (!c) return;
+    cmd({ c: 'play', id: +c.dataset.id });
+    toast(c.querySelector('b').textContent);
+  });
+</script>
+</body>
+</html>

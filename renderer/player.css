@@ -186,3 +186,14 @@ body.mini #m-title { position: absolute; left: 12px; right: 12px; bottom: 9px; f
 body.mini #osd { font-size: 12px; padding: 6px 10px; top: auto; bottom: 34px; }
 body.mini #spinner .ring { width: 30px; height: 30px; }
 body.mini #spinner span { display: none; }
+
+/* subtitles online */
+.m-col.wide { width: 420px; }
+.os-head { display: flex; gap: 8px; align-items: center; margin: 0 6px 8px; }
+.os-head select { flex: 1; background: rgba(255,255,255,.08); color: inherit; border: 1px solid var(--line); border-radius: 9px; padding: 7px 9px; font: inherit; font-size: 13px; }
+.os-head select option { background: #151824; }
+.os-head .back { width: auto; padding: 7px 12px; }
+.os-list { max-height: 46vh; overflow-y: auto; }
+.os-list .m-item span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.m-item.online { color: #b3a9ff; }
+.m-item.busy { opacity: .5; pointer-events: none; }

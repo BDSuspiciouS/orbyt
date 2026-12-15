@@ -36,6 +36,14 @@ contextBridge.exposeInMainWorld('orbyt', {
   deleteRecording: (id) => call('rec:delete', id),
   playRecording: (id) => call('rec:play', id),
   openRecordings: () => call('rec:folder'),
+  backupExport: (o) => call('backup:export', o),
+  backupRead: (o) => call('backup:read', o),
+  backupApply: () => call('backup:apply'),
+  setTv: (v) => call('tv:set', v),
+  setRemote: (v) => call('remote:set', v),
+  remoteInfo: () => call('remote:info'),
+  remoteNewKey: () => call('remote:newKey'),
+  tmdb: (q) => call('tmdb:find', q),
   playMulti: (specs) => call('play:multi', specs),
   categories: (k, f) => call('data:categories', k, f),
   list: (k, f) => call('data:list', k, f),
@@ -58,7 +66,7 @@ contextBridge.exposeInMainWorld('orbyt', {
   checkUpdate: () => call('update:check'),
   installUpdate: () => call('update:install'),
   on: (ch, cb) => {
-    const allowed = ['player:state', 'progress', 'update', 'reminder', 'reminder:open', 'rec:change', 'rec:open', 'rec:failed'];
+    const allowed = ['player:state', 'progress', 'update', 'reminder', 'reminder:open', 'rec:change', 'rec:open', 'rec:failed', 'tv:mode', 'remote:key', 'remote:play'];
     if (allowed.includes(ch)) ipcRenderer.on(ch, (_e, d) => cb(d));
   },
 });

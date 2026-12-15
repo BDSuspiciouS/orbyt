@@ -30,6 +30,7 @@ const DEFAULT_SETTINGS = {
   liveFormat: 'ts', hwdec: true, quality: 'high', smooth: true, deinterlace: true, fullscreen: false,
   bufferMB: 512, audioLang: 'eng,en', subLang: '', userAgent: '', mpvPath: '',
   pinHash: '', lockAdult: true, cleanNames: true, mergeDupes: true, startLast: false,
+  tvMode: false, remote: false, remoteKey: '', autoRefresh: 12, tmdbKey: '', osKey: '',
 };
 
 function readJson(f, fallback) { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return fallback; } }
@@ -222,7 +223,7 @@ mpv.on('progress', ({ item, pos, dur }) => {
 
 let volTimer = null;
 const plHandlers = {
-  snapshot: () => ({ queue: publicQueue, props, fullscreen: win.isFullScreen(), loading: mpv.loading, mini, recording: currentRecording() }),
+  snapshot: () => ({ queue: publicQueue, props, fullscreen: win.isFullScreen(), loading: mpv.loading, mini, recording: currentRecording(), onlineSubs: !!String(settings.osKey || '').trim() }),
   mini: (v) => {
     mini = v == null ? !mini : !!v;
     if (mini && win.isFullScreen()) win.setFullScreen(false);
@@ -464,7 +465,8 @@ handle('reminders:toggle', (r) => {
 handle('user:pref', (k, v) => { user.prefs = user.prefs || {}; if (v == null) delete user.prefs[k]; else user.prefs[k] = v; saveUser(); return user.prefs; });
 // Display-only settings: saved without restarting the player.
 handle('settings:ui', (patch) => {
-  const ok = ['cleanNames', 'mergeDupes', 'startLast'];
+  const ok = ['cleanNames', 'mergeDupes', 'startLast', 'autoRefresh', 'tmdbKey', 'osKey'];
+  for (const k of ['tmdbKey', 'osKey']) if (k in patch) patch[k] = String(patch[k] || '').trim().slice(0, 400);
   for (const k of Object.keys(patch)) if (ok.includes(k)) settings[k] = patch[k];
   writeJson(SETTINGS_FILE, settings);
   return settings;
@@ -823,6 +825,292 @@ ipcMain.handle('mv', async (e, type, arg) => {
   try { return { ok: true, data: await mvHandlers[type](arg) }; } catch (err) { return { ok: false, error: err.message }; }
 });
 
+// ---------- backup and restore ----------
+// A backup is one JSON file: settings, favourites, lists, progress and so on for every account,
+// and only when you ask for it the logins themselves (then the file holds your passwords).
+const testFile = (o) => (process.env.ORBYT_DATA && o && o.file) || null; // the test profile skips the file dialogs
+handle('backup:export', async (opts = {}) => {
+  if (userFile && user) { clearTimeout(saveTimer); writeJson(userFile, user); }
+  const st = loadStore();
+  const users = {};
+  for (const a of st.list) { const u = readJson(path.join(DATA, `user-${a.id}.json`), null); if (u) users[a.id] = u; }
+  const { mpvPath, remoteKey, ...keep } = settings;
+  const data = {
+    app: 'Orbyt', kind: 'backup', format: 1, version: app.getVersion(), created: new Date().toISOString(), logins: !!opts.logins,
+    settings: keep, active: st.active,
+    accounts: st.list.map((a) => (opts.logins ? a : { id: a.id, type: typeOf(a), name: accountName(a) })),
+    users,
+  };
+  let file = testFile(opts);
+  if (!file) {
+    const r = await dialog.showSaveDialog(win, {
+      title: 'Save a backup', defaultPath: path.join(app.getPath('documents'), `Orbyt backup ${new Date().toISOString().slice(0, 10)}.orbyt`),
+      filters: [{ name: 'Orbyt backup', extensions: ['orbyt'] }],
+    });
+    if (r.canceled || !r.filePath) return null;
+    file = r.filePath;
+  }
+  fs.writeFileSync(file, JSON.stringify(data, null, 1));
+  return { file, accounts: st.list.length, logins: !!opts.logins };
+});
+let pendingBackup = null;
+handle('backup:read', async (opts = {}) => {
+  let file = testFile(opts);
+  if (!file) {
+    const r = await dialog.showOpenDialog(win, { title: 'Restore a backup', properties: ['openFile'], filters: [{ name: 'Orbyt backup', extensions: ['orbyt', 'json'] }] });
+    if (r.canceled || !r.filePaths[0]) return null;
+    file = r.filePaths[0];
+  }
+  let data = null;
+  try { data = JSON.parse(fs.readFileSync(file, 'utf8')); } catch {}
+  if (!data || data.kind !== 'backup' || !data.users || typeof data.users !== 'object') throw new Error('This file is not an Orbyt backup.');
+  pendingBackup = data;
+  const have = new Set(loadStore().list.map((a) => a.id));
+  const accounts = (data.accounts || []).map((a) => ({ name: a.name || accountName(a), has: have.has(a.id), login: !!(a.server || a.url || a.file || a.portal), profile: !!data.users[a.id] }));
+  return { created: data.created, version: data.version, logins: !!data.logins, accounts };
+});
+handle('backup:apply', () => {
+  const data = pendingBackup; pendingBackup = null;
+  if (!data) throw new Error('Choose the backup again.');
+  closePlayer(); closeMulti();
+  settings = { ...settings, ...(data.settings || {}), mpvPath: settings.mpvPath, remoteKey: settings.remoteKey };
+  writeJson(SETTINGS_FILE, settings);
+  const st = loadStore();
+  let added = 0, profiles = 0;
+  for (const a of data.accounts || []) {
+    if (!(a.server || a.url || a.file || a.portal) || st.list.some((x) => x.id === a.id)) continue;
+    st.list.push(a); added++;
+  }
+  if (!st.active || !st.list.some((x) => x.id === st.active)) st.active = (st.list.find((x) => x.id === data.active) || st.list[0] || {}).id || null;
+  saveStore();
+  for (const [id, u] of Object.entries(data.users)) {
+    if (!/^[a-f0-9]{6,40}$/.test(id) || !u || typeof u !== 'object') continue;
+    writeJson(path.join(DATA, `user-${id}.json`), u); profiles++;
+  }
+  // reload the open account so the restored favourites and lists show at once
+  const acc = activeId && st.list.find((x) => x.id === activeId);
+  if (acc) { clearTimeout(saveTimer); const src = xt; openAccount(acc); xt = src; }
+  applyTv(); applyRemote();
+  return { added, profiles };
+});
+
+// ---------- TV mode ----------
+// Bigger everything, full screen, and the whole app works with arrow keys, a remote or a gamepad.
+function applyTv() {
+  if (!win || win.isDestroyed()) return;
+  win.webContents.setZoomFactor(settings.tvMode ? 1.3 : 1);
+  if (settings.tvMode && !win.isFullScreen()) win.setFullScreen(true);
+  send('tv:mode', !!settings.tvMode);
+}
+handle('tv:set', (v) => {
+  settings.tvMode = !!v;
+  writeJson(SETTINGS_FILE, settings);
+  if (!v && win.isFullScreen() && !playerOpen()) win.setFullScreen(false);
+  applyTv();
+  return settings.tvMode;
+});
+
+// ---------- phone remote ----------
+// A tiny web page on your own network. The link carries a secret key, so only phones that scanned
+// the QR code can use it. It only runs while "Phone remote" is on.
+const http = require('http');
+const os = require('os');
+const REMOTE_PORT = 47100;
+let remoteSrv = null, remotePort = 0;
+function lanIp() {
+  // skip virtual adapters (Hyper-V, WSL, VMware, VirtualBox, VPNs): a phone can't reach those
+  const virt = /vEthernet|Hyper-V|WSL|VMware|VirtualBox|VBox|Docker|Loopback|Bluetooth|Tailscale|ZeroTier|TAP|WireGuard|Npcap/i;
+  const real = [], other = [];
+  for (const [name, list] of Object.entries(os.networkInterfaces())) for (const n of list || []) if (n.family === 'IPv4' && !n.internal) (virt.test(name) ? other : real).push(n.address);
+  const all = real.length ? real : other;
+  return all.find((a) => /^192\.168\./.test(a)) || all.find((a) => /^10\./.test(a)) || all.find((a) => /^172\.(1[6-9]|2\d|3[01])\./.test(a)) || all[0] || '127.0.0.1';
+}
+const remoteUrl = () => `http://${lanIp()}:${remotePort}/?k=${settings.remoteKey}`;
+function remoteState() {
+  const q = publicQueue, it = q && q.items && q.items[q.index];
+  return {
+    open: playerOpen() || mvOpen(), multi: mvOpen(), mode: q ? q.mode : null, tv: !!settings.tvMode,
+    title: mvOpen() ? 'Multiview' : it ? it.title : '', sub: it ? it.sub || '' : '', num: it && it.num, logo: it && (it.logo || it.poster) || '',
+    paused: !!props.pause, volume: Math.round(props.volume ?? 100), mute: !!props.mute, recording: !!currentRecording(),
+  };
+}
+// keys go to whatever has focus: multiview, the player, or the app itself
+function remoteKey(key) {
+  if (mvOpen()) return mvSend('mv:key', key);
+  if (playerOpen()) return sendCtrl('pl:key', key);
+  send('remote:key', key);
+}
+async function remoteCmd(c) {
+  const vol = (d) => plHandlers.volume(Math.max(0, Math.min(130, Math.round((props.volume ?? 100) + d))));
+  switch (c.c) {
+    case 'key': if (typeof c.k === 'string' && c.k.length < 20) remoteKey(c.k); break;
+    case 'pp': if (playerOpen()) await plHandlers.pause(); break;
+    case 'up': case 'down': if (playerOpen() && publicQueue && publicQueue.mode === 'live') mpv.step(c.c === 'up' ? -1 : 1); else remoteKey(c.c === 'up' ? 'ArrowUp' : 'ArrowDown'); break;
+    case 'vol+': vol(5); break;
+    case 'vol-': vol(-5); break;
+    case 'mute': if (playerOpen()) await plHandlers.mute(); break;
+    case 'stop': closePlayer(); closeMulti(); break;
+    case 'play': send('remote:play', +c.id); break;
+    case 'num': if (/^\d{1,5}$/.test(String(c.n))) { if (!playerOpen()) send('remote:play', -(+c.n)); else for (const d of String(c.n)) sendCtrl('pl:key', d); } break;
+    case 'rec': if (playerOpen()) sendCtrl('pl:key', 'Ctrl+R'); break;
+  }
+  return remoteState();
+}
+async function remoteChannels() {
+  if (!win || win.isDestroyed()) return [];
+  try { return await win.webContents.executeJavaScript('typeof remoteChannels === "function" ? remoteChannels() : []'); } catch { return []; }
+}
+function startRemote() {
+  if (remoteSrv) return Promise.resolve();
+  if (!settings.remoteKey) { settings.remoteKey = crypto.randomBytes(12).toString('hex'); writeJson(SETTINGS_FILE, settings); }
+  const page = fs.readFileSync(path.join(__dirname, 'renderer', 'remote.html'));
+  remoteSrv = http.createServer(async (req, res) => {
+    const u = new URL(req.url, 'http://x');
+    const ok = u.searchParams.get('k') === settings.remoteKey || req.headers['x-orbyt-key'] === settings.remoteKey;
+    const json = (code, d) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(d)); };
+    if (!ok) { res.writeHead(403, { 'Content-Type': 'text/plain' }); return res.end('Scan the QR code in Orbyt (Settings > Phone remote) to use this remote.'); }
+    try {
+      if (u.pathname === '/') { res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' }); return res.end(page); }
+      if (u.pathname === '/api/state') return json(200, remoteState());
+      if (u.pathname === '/api/channels') return json(200, await remoteChannels());
+      if (u.pathname === '/api/cmd' && req.method === 'POST') {
+        let body = '';
+        for await (const chunk of req) { body += chunk; if (body.length > 2000) break; }
+        return json(200, await remoteCmd(JSON.parse(body || '{}')));
+      }
+      json(404, { error: 'not found' });
+    } catch (e) { json(400, { error: e.message }); }
+  });
+  return new Promise((resolve) => {
+    let port = REMOTE_PORT;
+    remoteSrv.on('error', (e) => { if (e.code === 'EADDRINUSE' && port < REMOTE_PORT + 20) remoteSrv.listen(++port, '0.0.0.0'); else { remoteSrv = null; resolve(); } });
+    remoteSrv.listen(port, '0.0.0.0', () => { remotePort = port; resolve(); });
+  });
+}
+function stopRemote() { if (remoteSrv) { remoteSrv.close(); remoteSrv.closeAllConnections && remoteSrv.closeAllConnections(); remoteSrv = null; remotePort = 0; } }
+async function applyRemote() { if (settings.remote) await startRemote(); else stopRemote(); }
+async function remoteInfo() {
+  if (!remoteSrv) return { on: false };
+  const url = remoteUrl();
+  return { on: true, url, qr: await require('qrcode').toDataURL(url, { margin: 1, width: 360, color: { dark: '#0b0d14', light: '#ffffff' } }) };
+}
+handle('remote:set', async (on) => {
+  settings.remote = !!on; writeJson(SETTINGS_FILE, settings);
+  await applyRemote();
+  if (on && !remoteSrv) throw new Error('The phone remote could not start. Another program may be using its port.');
+  return remoteInfo();
+});
+handle('remote:info', () => remoteInfo());
+handle('remote:newKey', async () => {
+  settings.remoteKey = crypto.randomBytes(12).toString('hex'); writeJson(SETTINGS_FILE, settings);
+  return remoteInfo();
+});
+
+// ---------- movie details from TMDB (your own free key) ----------
+const TMDB_API = process.env.ORBYT_TMDB || 'https://api.themoviedb.org/3';
+const TMDB_IMG = 'https://image.tmdb.org/t/p/';
+const TMDB_FILE = path.join(DATA, 'tmdb.json');
+let tmdbCache = null;
+// "NL - The Matrix (1999) [4K] MULTI" -> { title: 'The Matrix', year: 1999 }
+function titleParts(name) {
+  let t = String(name || '');
+  t = t.replace(/^\s*(\[[^\]]{1,12}\]|\|[^|]{1,12}\||[A-Z]{2,4}\s*[-:|▎▌]\s*)\s*/u, '');
+  const y = t.match(/[([]\s*((?:19|20)\d\d)\s*[)\]]|\b((?:19|20)\d\d)\s*$/);
+  const year = y ? +(y[1] || y[2]) : 0;
+  if (y) t = t.slice(0, y.index);
+  t = t.replace(/\b(4K|UHD|FHD|HD|SD|HEVC|H\.?265|x265|1080p|720p|2160p|MULTI(SUB)?|SUBBED|DUBBED|NL ?SUBS?|EN ?SUBS?)\b/gi, '')
+    .replace(/[[\](){}|]+/g, ' ').replace(/\s[-–:]\s*$/, '').replace(/\s+/g, ' ').trim();
+  return { title: t, year };
+}
+async function tmdbGet(pathName, params) {
+  const key = String(settings.tmdbKey || '').trim();
+  const u = new URL(TMDB_API + pathName);
+  for (const [k, v] of Object.entries(params || {})) if (v) u.searchParams.set(k, v);
+  const headers = { Accept: 'application/json' };
+  if (key.length > 40) headers.Authorization = 'Bearer ' + key; else u.searchParams.set('api_key', key);
+  const r = await fetch(u, { headers, signal: AbortSignal.timeout(10000) });
+  if (r.status === 401) throw new Error('TMDB did not accept your key. Check it in Settings.');
+  if (!r.ok) throw new Error('TMDB answered ' + r.status);
+  return r.json();
+}
+handle('tmdb:find', async ({ kind, name, year }) => {
+  if (!String(settings.tmdbKey || '').trim()) return null;
+  if (!tmdbCache) tmdbCache = readJson(TMDB_FILE, {});
+  const p = titleParts(name);
+  const y = +year || p.year;
+  const ck = `${kind}|${p.title.toLowerCase()}|${y || ''}`;
+  const hit = tmdbCache[ck];
+  if (hit && Date.now() - hit.t < (hit.d ? 30 : 3) * 864e5) return hit.d;
+  const tv = kind === 'series';
+  const search = (withYear) => tmdbGet(`/search/${tv ? 'tv' : 'movie'}`, { query: p.title, include_adult: 'false', ...(withYear && y ? { [tv ? 'first_air_date_year' : 'year']: y } : {}) });
+  let res = (await search(true)).results || [];
+  if (!res.length && y) res = (await search(false)).results || [];
+  let d = null;
+  if (res[0]) {
+    const m = await tmdbGet(`/${tv ? 'tv' : 'movie'}/${res[0].id}`, { append_to_response: 'credits,videos' });
+    const crew = (m.credits && m.credits.crew) || [];
+    const trailer = ((m.videos && m.videos.results) || []).find((v) => v.site === 'YouTube' && /trailer/i.test(v.type));
+    d = {
+      plot: m.overview || '', rating: m.vote_average ? Math.round(m.vote_average * 10) / 10 : 0,
+      year: String(m.release_date || m.first_air_date || '').slice(0, 4),
+      poster: m.poster_path ? TMDB_IMG + 'w500' + m.poster_path : '', backdrop: m.backdrop_path ? TMDB_IMG + 'w1280' + m.backdrop_path : '',
+      genre: (m.genres || []).map((g) => g.name).join(', '),
+      director: tv ? (m.created_by || []).map((c) => c.name).join(', ') : crew.filter((c) => c.job === 'Director').map((c) => c.name).join(', '),
+      cast: ((m.credits && m.credits.cast) || []).slice(0, 8).map((c) => c.name).join(', '),
+      duration: m.runtime ? m.runtime * 60 : 0, trailer: trailer ? trailer.key : '', tmdb: true,
+    };
+  }
+  tmdbCache[ck] = { t: Date.now(), d };
+  writeJson(TMDB_FILE, tmdbCache);
+  return d;
+});
+
+// ---------- subtitles from OpenSubtitles (your own free key) ----------
+const OS_API = process.env.ORBYT_OS || 'https://api.opensubtitles.com/api/v1';
+async function osFetch(pathName, opts = {}) {
+  const r = await fetch(OS_API + pathName, {
+    ...opts, signal: AbortSignal.timeout(15000),
+    headers: { 'Api-Key': String(settings.osKey || '').trim(), 'User-Agent': `Orbyt v${app.getVersion()}`, Accept: 'application/json', 'Content-Type': 'application/json', ...(opts.headers || {}) },
+  });
+  const body = await r.json().catch(() => ({}));
+  if (r.status === 401 || r.status === 403) throw new Error('OpenSubtitles did not accept your key. Check it in Settings.');
+  if (r.status === 406 || r.status === 429) throw new Error(body.message || 'You have used your free subtitle downloads for today.');
+  if (!r.ok) throw new Error(body.message || 'OpenSubtitles answered ' + r.status);
+  return body;
+}
+const subLangs = () => String(settings.subLang || '').split(',').map((s) => s.trim().slice(0, 2).toLowerCase()).filter(Boolean);
+plHandlers.subSearch = async ({ lang } = {}) => {
+  if (!String(settings.osKey || '').trim()) throw new Error('Add your free OpenSubtitles key in Settings first.');
+  const q = mpv.queue, it = q && q.items[q.index];
+  if (!it) throw new Error('Nothing is playing.');
+  const meta = it.meta || {};
+  const ep = meta.kind === 'ep' && /S(\d+) E(\d+)/.exec(meta.label || '');
+  const p = titleParts(meta.name || it.title);
+  const langs = lang || subLangs().join(',') || 'en';
+  const params = new URLSearchParams({ query: p.title, languages: langs, order_by: 'download_count' });
+  if (ep) { params.set('season_number', ep[1]); params.set('episode_number', ep[2]); params.set('type', 'episode'); }
+  else { params.set('type', 'movie'); if (p.year) params.set('year', p.year); }
+  const r = await osFetch('/subtitles?' + params);
+  return {
+    query: p.title + (ep ? ` S${ep[1]} E${ep[2]}` : p.year ? ` (${p.year})` : ''), langs,
+    items: (r.data || []).slice(0, 40).map((d) => {
+      const a = d.attributes || {}, f = (a.files || [])[0] || {};
+      return { fileId: f.file_id, lang: a.language || '', name: a.release || f.file_name || '', downloads: a.download_count || 0, hi: !!a.hearing_impaired, ai: !!(a.ai_translated || a.machine_translated) };
+    }).filter((x) => x.fileId),
+  };
+};
+plHandlers.subGet = async ({ fileId, lang, name }) => {
+  const r = await osFetch('/download', { method: 'POST', body: JSON.stringify({ file_id: +fileId }) });
+  if (!r.link) throw new Error(r.message || 'No download link.');
+  const txt = await (await fetch(r.link, { signal: AbortSignal.timeout(20000) })).text();
+  const dir = path.join(DATA, 'subs'); fs.mkdirSync(dir, { recursive: true });
+  const ext = /^WEBVTT/.test(txt) ? 'vtt' : /^\s*\[Script Info\]/.test(txt) ? 'ass' : 'srt';
+  const file = path.join(dir, `${+fileId}.${ext}`);
+  fs.writeFileSync(file, txt);
+  await mpv.cmd(['sub-add', file, 'select', String(name || 'OpenSubtitles').slice(0, 60), String(lang || '')]);
+  return { remaining: r.remaining };
+};
+
 function createWindow() {
   win = new BrowserWindow({
     width: 1480, height: 900, minWidth: 1100, minHeight: 680,
@@ -832,6 +1120,7 @@ function createWindow() {
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false },
   });
   win.once('ready-to-show', () => win.show());
+  win.webContents.on('did-finish-load', applyTv);
   for (const ev of ['move', 'resize', 'maximize', 'unmaximize', 'restore', 'enter-full-screen', 'leave-full-screen']) win.on(ev, () => { syncPlayer(); syncMulti(); });
   // Closing Orbyt stops recordings, so ask first.
   win.on('close', (e) => {
@@ -848,5 +1137,5 @@ function createWindow() {
 }
 
 Menu.setApplicationMenu(null);
-app.whenReady().then(() => { createWindow(); initUpdater(); });
-app.on('window-all-closed', () => { mpv.stop(); closeMulti(); recorder.stopAll(); app.quit(); });
+app.whenReady().then(() => { createWindow(); initUpdater(); applyRemote(); });
+app.on('window-all-closed', () => { stopRemote(); mpv.stop(); closeMulti(); recorder.stopAll(); app.quit(); });

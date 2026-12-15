@@ -2,6 +2,8 @@
 /* global pl */
 // Player controls drawn over the video. mpv renders underneath; everything here talks to it via the main process.
 
+// gamepad in the player: A pause, X audio & subtitles, Y channel list, Back closes, Start fullscreen (pad.js)
+window.PAD_KEYS = { 0: ' ', 2: 'a', 3: 'l', 8: 'Backspace', 9: 'f' };
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const norm = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
@@ -321,8 +323,35 @@ function buildMenu() {
     <div class="m-sep"></div>
     <div class="m-col"><h4>Subtitles</h4><div class="m-list">
       <button class="m-item ${subOff ? 'sel' : ''}" data-k="sid" data-id="no">${I.chk}<span>Off</span></button>
-      ${sub.map((t, i) => `<button class="m-item ${t.selected ? 'sel' : ''}" data-k="sid" data-id="${t.id}">${I.chk}<span>${trackLabel(t, i)}</span></button>`).join('')}</div></div>`;
+      ${sub.map((t, i) => `<button class="m-item ${t.selected ? 'sel' : ''}" data-k="sid" data-id="${t.id}">${I.chk}<span>${trackLabel(t, i)}</span></button>`).join('')}
+      ${!live() ? `<button class="m-item online" data-online="1"><span>Search online…<small>${st.onlineSubs ? 'OpenSubtitles' : 'Add a free key in Settings first'}</small></span></button>` : ''}</div></div>`;
 }
+// ---------- subtitles from OpenSubtitles ----------
+const LANGS = [['en', 'English'], ['nl', 'Dutch'], ['de', 'German'], ['fr', 'French'], ['es', 'Spanish'], ['it', 'Italian'], ['pt-PT', 'Portuguese'], ['pl', 'Polish'], ['tr', 'Turkish'], ['ar', 'Arabic'], ['sv', 'Swedish'], ['da', 'Danish'], ['no', 'Norwegian'], ['fi', 'Finnish'], ['ro', 'Romanian'], ['el', 'Greek'], ['ru', 'Russian']];
+async function subsOnline(lang) {
+  if (!st.onlineSubs) return osd('Add your free OpenSubtitles key in Orbyt: Settings, Online extras.', 3500);
+  const box = $('#menu');
+  box.innerHTML = `<div class="m-col wide"><h4>Subtitles online</h4><div class="os-head"><select id="os-lang">${LANGS.map(([v, n]) => `<option value="${v}" ${lang === v ? 'selected' : ''}>${n}</option>`).join('')}</select><button class="m-item back" id="os-back">Back</button></div>
+    <div class="m-list os-list"><div class="m-item">Searching…</div></div></div>`;
+  $('#os-back').onclick = () => buildMenu();
+  $('#os-lang').onchange = (e) => subsOnline(e.target.value);
+  const r = await pl.call('subSearch', lang ? { lang } : {}).catch((e) => ({ error: e.message }));
+  const list = $('.os-list'); if (!list) return;
+  if (!lang && r.langs && $('#os-lang')) $('#os-lang').value = (LANGS.find(([v]) => v === r.langs.split(',')[0]) || ['en'])[0];
+  if (r.error) { list.innerHTML = `<div class="m-item">${esc(r.error)}</div>`; return; }
+  if (!r.items.length) { list.innerHTML = `<div class="m-item">Nothing found for ${esc(r.query)}.</div>`; return; }
+  list.innerHTML = r.items.map((x) => `<button class="m-item" data-file="${x.fileId}" data-lang="${esc(x.lang)}" data-name="${esc(x.name)}"><span>${esc(x.name)}<small>${esc(x.lang.toUpperCase())} · ${x.downloads.toLocaleString('en')} downloads${x.hi ? ' · Hearing impaired' : ''}${x.ai ? ' · Machine translated' : ''}</small></span></button>`).join('');
+}
+$('#menu').addEventListener('click', async (e) => {
+  if (e.target.closest('[data-online]')) { e.stopPropagation(); return subsOnline(); }
+  const f = e.target.closest('[data-file]'); if (!f) return;
+  e.stopPropagation();
+  f.classList.add('busy'); osd('Downloading subtitle…', 1500);
+  const r = await pl.call('subGet', { fileId: f.dataset.file, lang: f.dataset.lang, name: f.dataset.name }).catch((err) => ({ error: err.message }));
+  if (r && r.error) { f.classList.remove('busy'); return osd(r.error, 4000); }
+  osd(r && r.remaining != null ? `Subtitle added. ${r.remaining} downloads left today.` : 'Subtitle added.', 2500);
+  buildMenu();
+});
 $('#menu').addEventListener('click', (e) => {
   const b = e.target.closest('[data-k]'); if (!b) return;
   const id = b.dataset.id === 'no' ? 'no' : +b.dataset.id;
@@ -493,10 +522,16 @@ document.addEventListener('keydown', (e) => {
   else if (k === 'pagedown') step(1);
 });
 
+// keys from the phone remote arrive as names, e.g. 'ArrowUp', '5' or 'Ctrl+R'
+pl.on('pl:key', (k) => {
+  const ctrl = /^Ctrl\+/.test(k), key = ctrl ? k.slice(5).toLowerCase() : k;
+  document.dispatchEvent(new KeyboardEvent('keydown', { key, ctrlKey: ctrl, bubbles: true, cancelable: true }));
+});
+
 // ---------- start ----------
 (async () => {
   const s = await pl.call('snapshot').catch(() => null);
-  if (s) { st.props = s.props || {}; st.fullscreen = s.fullscreen; st.loading = s.loading; st.rec = s.recording || null; setMini(s.mini); if (s.queue) { st.queue = s.queue; buildPanel(); loadEpg(); } }
+  if (s) { st.props = s.props || {}; st.fullscreen = s.fullscreen; st.loading = s.loading; st.rec = s.recording || null; st.onlineSubs = !!s.onlineSubs; setMini(s.mini); if (s.queue) { st.queue = s.queue; buildPanel(); loadEpg(); } }
   st.sleepAt = (await pl.call('sleepAt').catch(() => 0)) || 0; renderSleep();
   renderAll(); wake();
 })();

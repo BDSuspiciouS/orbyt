@@ -42,6 +42,11 @@
 - **Mini player.** Shrink the player to a corner and keep browsing the guide, your lists or movies while the channel plays on.
 - **Record live TV.** One click records what's on now, until the programme ends. Or click a show in the TV guide and choose *Record*: Orbyt starts a minute early and runs two minutes over. Recordings land in *Videos\Orbyt*, can be watched in Orbyt with resume, and cost almost no CPU because Orbyt saves the stream as it comes in.
 - **Your own channel lists.** Make lists like *Sport* or *Kids*, add channels with a right-click, drag them into your own order, and the list gets its own channel numbers, so typing 3 in the player takes you to number 3 in your list.
+- **TV mode.** For a PC under the TV: big text, full screen, and the whole app works with the arrow keys, a remote or a gamepad (Xbox, PlayStation and most others). Press <kbd>F10</kbd> or Start on the gamepad.
+- **Your phone as a remote.** Scan a QR code and your phone becomes a remote for Orbyt: zap, volume, pause, record, type a channel number or tap a channel from your favourites and lists. It runs over your own Wi-Fi only, and the link has a secret key in it.
+- **Backup and restore.** Your favourites, lists, watch progress, reminders and settings for every account in one file, with your logins too if you want. Handy after a reinstall or on a new PC.
+- **Never caught out.** Orbyt warns you a week before your subscription ends, and refreshes your lists in the background so new channels and movies just appear.
+- **Subtitles and movie details online (optional).** Add your own free OpenSubtitles key and search subtitles right from the player. Add a free TMDB key and movies without a poster or plot get them filled in.
 - **Start where you left off.** Turn it on and Orbyt opens straight on the last channel you watched, like a TV.
 - **A real TV guide.** Every channel on a timeline with a live *now* line: scroll back a day, ahead half a day, filter by category or favourites, and click a show to watch it.
 - **Catch-up.** If your provider keeps an archive, shows that already aired get a small dot. Click one in the guide, or press **Watch** on the channel page, and it plays from the start.
@@ -118,6 +123,7 @@ Windows 10 or 11, 64-bit. Everything Orbyt needs, mpv included, comes in the ins
 | <kbd>R</kbd> | Back to the previous channel |
 | <kbd>Ctrl</kbd>+<kbd>R</kbd> | Record this programme, or stop recording |
 | <kbd>N</kbd> | Mini player |
+| <kbd>F10</kbd> | TV mode (in the app) |
 | <kbd>V</kbd> | Multiview (live TV) |
 | <kbd>P</kbd> | Picture format, speed, audio/subtitle sync and sleep timer |
 | <kbd>I</kbd> | Stream info: resolution, codec, bitrate, dropped frames |
@@ -142,6 +148,11 @@ Windows 10 or 11, 64-bit. Everything Orbyt needs, mpv included, comes in the ins
 | Categories | Which countries and categories you see, and which are pinned to the top |
 | Tidy channel names | Short names with quality labels instead of the provider's full names. On by default |
 | Combine duplicate channels | One entry per channel with a quality choice and automatic backup. On by default |
+| TV mode | Big text, full screen, arrow-key and gamepad control |
+| Phone remote | Control Orbyt from your phone over your own Wi-Fi. Windows asks once to allow Orbyt on private networks |
+| Backup | Save or restore favourites, lists, progress and settings (optionally with logins) |
+| Refresh lists automatically | Off, every 6 h, 12 h (default) or daily, only while you're not using the app |
+| Online extras | Your own free TMDB and OpenSubtitles keys. They stay on your PC |
 | Start on the last channel | Open Orbyt straight on the channel you watched last. Off by default |
 | Reminders | The programmes you asked to be reminded of |
 | Parental controls | A 4 to 8 digit PIN, automatic lock for adult categories, and a list of the categories you locked or hid |

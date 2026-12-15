@@ -7,6 +7,6 @@ contextBridge.exposeInMainWorld('mv', {
     return r.data;
   },
   on: (ch, cb) => {
-    if (['mv:layout', 'mv:osd'].includes(ch)) ipcRenderer.on(ch, (_e, d) => cb(d));
+    if (['mv:layout', 'mv:osd', 'mv:key'].includes(ch)) ipcRenderer.on(ch, (_e, d) => cb(d));
   },
 });

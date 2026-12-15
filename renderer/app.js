@@ -344,6 +344,8 @@ async function loadAll(force) {
   if ((S.view === 'vod' || S.view === 'series') && !S.raw[S.view].length) S.view = 'home';
   show('shell');
   go(S.view || 'home');
+  S.loadedAt = Date.now();
+  checkExpiry();
   loadRecs();
   // Optionally pick up where you left off: the last channel starts as soon as Orbyt opens.
   if (!S.startedOnce) {
@@ -1073,6 +1075,227 @@ function drawRecordings() {
   if (active.length) recTick = setInterval(async () => { if (S.view !== 'recordings') return clearInterval(recTick); await loadRecs(); drawRecordings(); }, 5000);
 }
 
+// ---------- TV mode: move through the app with arrow keys, a remote or a gamepad ----------
+const NAV_SEL = 'button:not([disabled]), a[href], input:not([type=hidden]), select, textarea, [tabindex]:not([tabindex="-1"]), .ch, .card, .wide-card, .chan-tile, .g-prog, .toggle';
+let navEl = null;
+function navScope() {
+  if (ctxMenu && ctxMenu.isConnected) return ctxMenu;
+  if (!$('#search').classList.contains('hidden')) return $('#search');
+  if (!$('#modal').classList.contains('hidden')) return $('#modal-card');
+  return document.body;
+}
+function navCands(scope) {
+  return [...scope.querySelectorAll(NAV_SEL)].filter((el) => {
+    if (el.closest('.hidden') || el.closest('[aria-hidden="true"]')) return false;
+    if (el.matches('.ch button, .card button, .g-prog *')) return false; // the row itself is the stop
+    const r = el.getBoundingClientRect();
+    return r.width > 4 && r.height > 4 && getComputedStyle(el).visibility !== 'hidden';
+  });
+}
+function navFocus(el) {
+  if (!el) return;
+  if (navEl) navEl.classList.remove('tv-focus');
+  navEl = el;
+  el.classList.add('tv-focus');
+  if (!el.matches('button, a, input, select, textarea, [tabindex]')) el.tabIndex = -1;
+  el.focus({ preventScroll: true });
+  el.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' });
+  // on the channel list, moving to a channel shows its programme guide, like a TV
+  clearTimeout(navFocus.t);
+  if (el.classList.contains('ch')) navFocus.t = setTimeout(() => { if (navEl === el && !el.classList.contains('sel')) { const id = el.dataset.id; el.click(); const again = $(`.ch[data-id="${id}"]`); if (again && again !== el) navFocus(again); } }, 260);
+}
+function navMove(dir) {
+  const scope = navScope();
+  const all = navCands(scope);
+  if (!navEl || !navEl.isConnected || !scope.contains(navEl)) return navFocus(all.find((el) => el.closest('#view')) || all[0]);
+  const a = navEl.getBoundingClientRect();
+  const ac = { x: a.left + a.width / 2, y: a.top + a.height / 2 };
+  let best = null, bestScore = Infinity;
+  for (const el of all) {
+    if (el === navEl || el.contains(navEl) || navEl.contains(el)) continue;
+    const b = el.getBoundingClientRect();
+    const bc = { x: b.left + b.width / 2, y: b.top + b.height / 2 };
+    let main, side;
+    if (dir === 'down') { main = b.top - a.bottom; side = Math.max(0, b.left - a.right, a.left - b.right); if (bc.y <= ac.y + 2) continue; }
+    if (dir === 'up') { main = a.top - b.bottom; side = Math.max(0, b.left - a.right, a.left - b.right); if (bc.y >= ac.y - 2) continue; }
+    if (dir === 'right') { main = b.left - a.right; side = Math.max(0, b.top - a.bottom, a.top - b.bottom); if (bc.x <= ac.x + 2) continue; }
+    if (dir === 'left') { main = a.left - b.right; side = Math.max(0, b.top - a.bottom, a.top - b.bottom); if (bc.x >= ac.x - 2) continue; }
+    const score = Math.max(-8, main) + side * 4 + Math.abs(dir === 'up' || dir === 'down' ? bc.x - ac.x : bc.y - ac.y) * 0.05;
+    if (score < bestScore) { bestScore = score; best = el; }
+  }
+  if (best) navFocus(best);
+}
+const navOn = () => document.body.classList.contains('tv');
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'F10') { e.preventDefault(); setTvMode(!navOn()); return; }
+  if (!navOn() && !e.pad) return;
+  const t = e.target, typing = t && (t.tagName === 'INPUT' && !['checkbox', 'range', 'button'].includes(t.type) || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT');
+  const dirs = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' };
+  if (dirs[e.key] && !e.defaultPrevented) {
+    if (typing && (e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !e.pad) return;
+    if (!$('#search').classList.contains('hidden') && (e.key === 'ArrowUp' || e.key === 'ArrowDown') && !e.pad) return;
+    e.preventDefault(); navMove(dirs[e.key]); return;
+  }
+  if (e.key === 'Enter' && !typing && navEl && navEl.isConnected && document.activeElement === navEl) {
+    e.preventDefault();
+    if (navEl.classList.contains('ch')) navEl.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    else navEl.click();
+    return;
+  }
+  if (e.key === 'ContextMenu' && navEl && navEl.isConnected) {
+    e.preventDefault();
+    const r = navEl.getBoundingClientRect();
+    navEl.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + Math.min(r.width / 2, 160), clientY: r.top + r.height / 2 }));
+    setTimeout(() => navMove('down'), 30);
+    return;
+  }
+  if ((e.key === 'Escape' || e.key === 'Backspace') && !typing) {
+    if (ctxMenu && ctxMenu.isConnected) { e.preventDefault(); closeCtx(); return; }
+    if (e.key === 'Escape' && (!$('#modal').classList.contains('hidden') || !$('#search').classList.contains('hidden'))) return; // closes as usual
+    if (!$('#modal').classList.contains('hidden')) { e.preventDefault(); closeModal(); return; }
+    // back to the menu on the left
+    e.preventDefault();
+    navFocus($(`#sidebar [data-view="${S.view}"]`) || $('#sidebar button'));
+  }
+}, false);
+document.addEventListener('mousedown', () => { if (navEl) navEl.classList.remove('tv-focus'); });
+async function setTvMode(on) {
+  await orbyt.setTv(on);
+  if (on) toast('TV mode: use the arrow keys, a remote or a gamepad. Enter chooses, Esc goes back, F10 leaves TV mode.');
+}
+orbyt.on('tv:mode', (on) => {
+  document.body.classList.toggle('tv', !!on);
+  S.settings.tvMode = !!on;
+  if (on && !navEl) setTimeout(() => navFocus($(`#sidebar [data-view="${S.view || 'home'}"]`)), 300);
+  const b = $('#s-tv'); if (b) b.textContent = on ? 'Leave TV mode' : 'Start TV mode';
+});
+// a gamepad press switches the app into keyboard-style focus right away
+window.addEventListener('padpress', () => { if (!navEl || !navEl.isConnected) navMove('down'); });
+
+// ---------- phone remote: channel list and commands from the phone ----------
+function remoteChannels() {
+  const pack = (c) => ({ id: c.id, name: c.name, num: c.num || null, logo: imgOk(c.logo) || '' });
+  const groups = [];
+  const fav = chansOf(S.user.favorites.live);
+  if (fav.length) groups.push({ name: 'Favorites', items: fav.slice(0, 200).map(pack) });
+  for (const l of S.user.lists || []) { const ch = listChans(l); if (ch.length) groups.push({ name: l.name, items: ch.slice(0, 300).map(pack) }); }
+  const recent = chansOf(S.user.recent);
+  if (recent.length) groups.push({ name: 'Recently watched', items: recent.slice(0, 30).map(pack) });
+  for (const cat of orderedCats('live').filter((c) => c.real !== false).slice(0, 40)) {
+    const items = S.lists.live.filter((c) => c.cat === cat.id);
+    if (items.length) groups.push({ name: cat.name, items: items.slice(0, 300).map(pack) });
+  }
+  return groups;
+}
+orbyt.on('remote:play', (id) => {
+  let c = null, list = null;
+  if (id < 0) { c = S.lists.live.find((x) => x.num === -id); } else c = S.byId.live.get(id);
+  if (!c) return toast('That channel is not in your list.', true);
+  const base = S.byId.live.get(c.id) || c;
+  list = S.lists.live.filter((x) => x.cat === base.cat);
+  playChannel(list.length ? list : [base], Math.max(0, list.indexOf(base)));
+});
+orbyt.on('remote:key', (key) => {
+  const target = document.activeElement && document.activeElement !== document.body ? document.activeElement : document;
+  const ev = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+  Object.defineProperty(ev, 'pad', { value: true });
+  target.dispatchEvent(ev);
+});
+
+// ---------- expiry warning ----------
+function checkExpiry() {
+  const a = S.account || {};
+  $('#notice') && $('#notice').remove();
+  if (!a.expires) return;
+  const day = (t) => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); };
+  const days = a.expires < Date.now() ? -1 : Math.round((day(a.expires) - day(Date.now())) / 864e5);
+  if (days > 7) return;
+  const key = `orbyt-exp-${a.username}-${new Date().toDateString()}`;
+  if (localStorage.getItem(key)) return;
+  const when = new Date(a.expires).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
+  const msg = days < 0 ? `Your subscription with ${esc(a.name || 'this provider')} has ended. Channels may stop working until you renew it with your provider.`
+    : days === 0 ? `Your subscription ends <b>today</b>. Renew it with your provider to keep watching.`
+    : `Your subscription ends in <b>${days} day${days > 1 ? 's' : ''}</b>, on ${when}. Renew it with your provider to keep watching.`;
+  const n = h(`<div id="notice" class="${days < 0 ? 'bad' : ''}"><span>${msg}</span><button class="btn small ghost">Got it</button></div>`);
+  $('button', n).onclick = () => { localStorage.setItem(key, '1'); n.remove(); };
+  $('#shell').appendChild(n);
+}
+
+// ---------- refresh lists in the background ----------
+let lastInput = Date.now();
+for (const ev of ['keydown', 'mousedown', 'wheel']) document.addEventListener(ev, () => { lastInput = Date.now(); }, true);
+async function quietRefresh() {
+  if (S.refreshing) return;
+  S.refreshing = true;
+  try {
+    const kinds = ['live', 'vod', 'series'].filter((k) => k === 'live' || S.raw[k].length);
+    const got = await Promise.all(kinds.map((k) => Promise.all([orbyt.categories(k, true), orbyt.list(k, true)])));
+    kinds.forEach((k, i) => { S.cats[k] = got[i][0]; S.raw[k] = got[i][1]; });
+    S.raw.live.sort((a, b) => (a.num || 1e9) - (b.num || 1e9));
+    prepare(); applyFilters();
+    S.loadedAt = Date.now();
+    const busy = !$('#modal').classList.contains('hidden') || !$('#search').classList.contains('hidden') || (ctxMenu && ctxMenu.isConnected);
+    if (!busy && S.view !== 'settings') go(S.view);
+  } catch {} finally { S.refreshing = false; }
+}
+setInterval(() => {
+  const hrs = +S.settings.autoRefresh || 0;
+  if (!hrs || !S.user || !S.loadedAt) return;
+  if (Date.now() - S.loadedAt > hrs * 3600e3 && Date.now() - lastInput > 3 * 60e3) quietRefresh();
+}, 5 * 60e3);
+
+// ---------- backup ----------
+async function backupNow() {
+  const card = openModal(`<div class="pin-card ask"><h2>Make a backup</h2>
+    <p>Saves your favourites, lists, watch progress, reminders, hidden categories and settings for every account in one file. Keep it somewhere safe, or use it to move Orbyt to another PC.</p>
+    <label class="chk"><input type="checkbox" id="b-logins"><span><b>Include my logins</b><br>Then the file also holds your account passwords, so you don't need to log in again. Don't share it.</span></label>
+    <div class="row"><button class="btn" data-x>Cancel</button><button class="btn primary" data-ok>Save backup…</button></div></div>`);
+  card.classList.add('small');
+  const done = () => { card.classList.remove('small'); closeModal(); };
+  $('[data-x]', card).onclick = done;
+  $('[data-ok]', card).onclick = async () => {
+    try {
+      const r = await orbyt.backupExport({ logins: $('#b-logins', card).checked });
+      done();
+      if (r) toast(`Backup saved: ${r.file.split(/[\\/]/).pop()}`);
+    } catch (e) { toast(e.message, true); }
+  };
+}
+async function restoreBackup() {
+  let info;
+  try { info = await orbyt.backupRead(); } catch (e) { return toast(e.message, true); }
+  if (!info) return;
+  const created = info.created ? new Date(info.created).toLocaleString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : 'an unknown date';
+  const card = openModal(`<div class="pin-card ask"><h2>Restore this backup?</h2>
+    <p>Made on ${esc(created)} with Orbyt ${esc(info.version || '')}. Favourites, lists, progress and settings in it replace the ones here${info.logins ? ', and accounts that are missing here are added' : ''}.</p>
+    <div class="b-accs">${info.accounts.map((a) => `<div><b>${esc(a.name)}</b><span>${a.has ? 'Already here, data is restored' : a.login ? 'Will be added' : 'Not here, log in to this account first'}</span></div>`).join('')}</div>
+    <div class="row"><button class="btn" data-x>Cancel</button><button class="btn primary" data-ok>Restore</button></div></div>`);
+  card.classList.add('small');
+  const done = () => { card.classList.remove('small'); closeModal(); };
+  $('[data-x]', card).onclick = done;
+  $('[data-ok]', card).onclick = async () => {
+    try {
+      const r = await orbyt.backupApply();
+      done();
+      toast(`Restored.${r.added ? ` ${r.added} account${r.added > 1 ? 's' : ''} added.` : ''}`);
+      S.view = 'home'; S.startedOnce = true;
+      setTimeout(boot, 600);
+    } catch (e) { toast(e.message, true); }
+  };
+}
+
+// ---------- phone remote settings ----------
+async function drawRemote(box) {
+  const info = await orbyt.remoteInfo().catch(() => ({ on: false }));
+  box.innerHTML = info.on ? `<div class="remote-qr"><img src="${info.qr}" alt="QR code">
+      <div><b>Scan this with your phone's camera</b>
+      <p>Your phone opens a remote for Orbyt: zap, volume, pause, type a channel number or pick from your favourites and lists. Phone and PC need to be on the same Wi-Fi.</p>
+      <p class="dim">The first time, Windows may ask whether Orbyt may use your network. Choose <b>Allow</b> for private networks.</p>
+      <code>${esc(info.url)}</code>
+      <div class="row"><button class="btn small ghost" id="r-new">New link</button><span class="dim">Makes the old link stop working.</span></div></div></div>` : '';
+  if (info.on) $('#r-new', box).onclick = async () => { await orbyt.remoteNewKey(); drawRemote(box); toast('New link made. Scan the code again on your phone.'); };
+}
+
 // ---------- category manager ----------
 async function openCatManager(kind, intro) {
   if (S.par.hasPin && !S.unlocked && !intro && !(await pinPrompt('Categories', 'Enter your PIN to change which categories are shown.'))) return;
@@ -1252,6 +1475,7 @@ async function openMovie(base) {
   try { info = await orbyt.vodInfo(base.id); } catch { info = {}; }
   const m = { ...base, ...Object.fromEntries(Object.entries(info).filter(([, v]) => v)), id: base.id, name: base.name, ext: info.ext || base.ext, poster: base.poster || info.poster };
   const draw = () => {
+    if (!card.isConnected || $('#modal').classList.contains('hidden')) return;
     const p = S.user.progress['vod:' + m.id];
     const resume = p && !p.done && p.pos > 30;
     const fav = isFav('vod', m.id);
@@ -1274,6 +1498,17 @@ async function openMovie(base) {
     };
   };
   draw();
+  fillFromTmdb('movie', m, draw);
+}
+// Missing poster, plot or cast? Ask TMDB, when you've added a key. What your provider has always wins.
+async function fillFromTmdb(kind, m, redraw) {
+  if (!S.settings.tmdbKey || (m.plot && imgOk(m.backdrop) && m.cast)) return;
+  try {
+    const t = await orbyt.tmdb({ kind, name: m.name, year: m.year });
+    if (!t) return;
+    for (const k of ['plot', 'backdrop', 'poster', 'cast', 'director', 'genre', 'year', 'rating', 'duration', 'trailer']) if (t[k] && (!m[k] || ((k === 'backdrop' || k === 'poster') && !imgOk(m[k])))) m[k] = t[k];
+    redraw();
+  } catch (e) { if (/key/i.test(e.message)) toast(e.message, true); }
 }
 
 function nextEpisode(info) {
@@ -1298,6 +1533,7 @@ async function openSeries(base, autoplay) {
   const n0 = nextEpisode(info);
   let season = n0.ep.season;
   const draw = () => {
+    if (!card.isConnected || $('#modal').classList.contains('hidden')) return;
     const n = nextEpisode(info);
     const fav = isFav('series', info.id);
     const total = flatEpisodes(info).length;
@@ -1353,6 +1589,7 @@ async function openSeries(base, autoplay) {
     }
   };
   draw();
+  fillFromTmdb('series', info, draw);
 }
 
 // ---------- HOME ----------
@@ -1470,6 +1707,8 @@ function Settings() {
         <div class="set-row"><div class="lbl"><b>Categories</b><span>Choose which countries and categories you see, and pin favourites to the top.</span></div><button class="btn small primary" id="s-cats">Choose categories</button></div>
         <div class="set-row"><div class="lbl"><b>Tidy channel names</b><span>Shows “NPO 1” instead of “NL▌ NPO 1 HD 8K ◉ rec”, with the quality as a small label.</span></div><button class="toggle ${S.settings.cleanNames !== false ? 'on' : ''}" data-ui="cleanNames"></button></div>
         <div class="set-row"><div class="lbl"><b>Combine duplicate channels</b><span>One entry for the same channel in SD, HD, FHD and 4K. Pick the quality on the channel page; if a stream stops, Orbyt switches to another one.</span></div><button class="toggle ${S.settings.mergeDupes !== false ? 'on' : ''}" data-ui="mergeDupes"></button></div>
+        <div class="set-row"><div class="lbl"><b>Refresh lists automatically</b><span>New channels, movies and series show up by themselves while Orbyt stays open. It waits until you're not using the app.</span></div>
+          <div class="seg" id="s-auto">${[[0, 'Off'], [6, '6 h'], [12, '12 h'], [24, 'Daily']].map(([v, t]) => `<button data-v="${v}" class="${(+S.settings.autoRefresh || 0) === v ? 'active' : ''}">${t}</button>`).join('')}</div></div>
         <div class="set-row"><div class="lbl"><b>Start on the last channel</b><span>Orbyt opens straight on the channel you watched last, like a TV.</span></div><button class="toggle ${S.settings.startLast ? 'on' : ''}" data-ui="startLast"></button></div>
         <div class="set-row"><div class="lbl"><b>Reminders</b><span>${S.reminders.length ? S.reminders.length + ' programme' + (S.reminders.length > 1 ? 's' : '') + ' coming up.' : 'Set them from the TV guide or a channel page.'}</span></div><button class="btn small" id="s-rem">Show reminders</button></div>
       </div>
@@ -1479,6 +1718,17 @@ function Settings() {
         ${tg('lockAdult', 'Lock adult categories', 'Categories named Adult, XXX or 18+ need the PIN. Works once a PIN is set.', S.par.lockAdult)}
         <div class="set-row"><div class="lbl"><b>Lock or hide a category</b><span>Right-click any category in Live TV, Movies or Series.</span></div>${S.unlocked ? '<button class="btn small" id="s-relock">Lock again now</button>' : ''}</div>
         <div id="s-hidden"></div>
+      </div>
+      <div class="set-card"><h3>TV, phone and backup</h3>
+        <div class="set-row"><div class="lbl"><b>TV mode</b><span>Big text, full screen, and you move through everything with the arrow keys, a remote or a gamepad. Handy for a PC under the TV. <kbd>F10</kbd> switches it on and off.</span></div><button class="btn small primary" id="s-tv">${S.settings.tvMode ? 'Leave TV mode' : 'Start TV mode'}</button></div>
+        <div class="set-row"><div class="lbl"><b>Phone remote</b><span>Use your phone as a remote control, over your own Wi-Fi. Nothing goes through the internet.</span></div><button class="toggle ${s.remote ? 'on' : ''}" id="s-remote"></button></div>
+        <div id="s-remote-box"></div>
+        <div class="set-row"><div class="lbl"><b>Backup</b><span>Your favourites, lists, progress and settings in one file. Restore it after a reinstall or on another PC.</span></div><button class="btn small" id="s-backup">Make a backup</button><button class="btn small ghost" id="s-restore">Restore</button></div>
+      </div>
+      <div class="set-card"><h3>Online extras</h3>
+        <p class="set-note">Optional. With a free key of your own, Orbyt can fill in missing movie details and find subtitles. The keys stay on this PC and are only sent to these services.</p>
+        <div class="set-row"><div class="lbl"><b>Movie and series details</b><span>Posters, plot, cast and rating from TMDB when your provider has none. Get a free key at themoviedb.org → Settings → API.</span></div><input class="input key" id="s-tmdb" value="${esc(s.tmdbKey || '')}" placeholder="TMDB API key" spellcheck="false" type="password"></div>
+        <div class="set-row"><div class="lbl"><b>Subtitles</b><span>Search OpenSubtitles from the player (<kbd>A</kbd> → Search online). Get a free key at opensubtitles.com → API consumers.</span></div><input class="input key" id="s-os" value="${esc(s.osKey || '')}" placeholder="OpenSubtitles API key" spellcheck="false" type="password"></div>
       </div>
       <div class="set-card"><h3>Playback</h3>
         ${mpvFound ? '' : '<div class="set-row"><div class="lbl"><b class="bad-text">mpv not found</b><span>Install mpv or enter the path to mpv.exe below.</span></div></div>'}
@@ -1506,7 +1756,8 @@ function Settings() {
           <kbd>P</kbd><span>Picture, speed, sync and sleep timer</span><kbd>I</kbd><span>Stream info</span>
           <kbd>S</kbd><span>Screenshot (saved to Pictures\\Orbyt)</span><kbd>[ / ]</kbd><span>Slower / faster (movies)</span>
         </div>
-        <div class="keys" style="padding-top:0"><kbd>Ctrl+K</kbd><span>Search the app</span></div>
+        <div class="keys" style="padding-top:0"><kbd>Ctrl+K</kbd><span>Search the app</span><kbd>Ctrl+R</kbd><span>Record</span><kbd>N</kbd><span>Mini player</span><kbd>V</kbd><span>Multiview</span><kbd>F10</kbd><span>TV mode</span></div>
+        <div class="keys" style="padding-top:0"><kbd>Gamepad</kbd><span>D-pad or stick to move, A to choose, B to go back, X pause, Y menu, LB / RB channel, Start for TV mode</span></div>
       </div>
       <div class="set-card about-card"><h3>About Orbyt</h3>
         <div class="about-head"><span class="about-logo"></span><div><b>Orbyt <span id="s-ver"></span></b><span>Free and open source. Made with care, kept alive by people like you.</span></div></div>
@@ -1533,6 +1784,21 @@ function Settings() {
     $('#s-accounts', wrap).onclick = openAccounts;
     $('#s-cats', wrap).onclick = () => openCatManager('live');
     $('#s-rem', wrap).onclick = openReminders;
+    $('#s-auto', wrap).onclick = async (e) => {
+      const b = e.target.closest('button'); if (!b) return;
+      $$('button', e.currentTarget).forEach((x) => x.classList.toggle('active', x === b));
+      S.settings = await orbyt.setUiSettings({ autoRefresh: +b.dataset.v }); toast('Saved.');
+    };
+    $('#s-tv', wrap).onclick = () => setTvMode(!S.settings.tvMode);
+    $('#s-remote', wrap).onclick = async (e) => {
+      const t = e.currentTarget, on = !t.classList.contains('on');
+      try { await orbyt.setRemote(on); t.classList.toggle('on', on); } catch (err) { toast(err.message, true); }
+      drawRemote($('#s-remote-box', wrap));
+    };
+    drawRemote($('#s-remote-box', wrap));
+    $('#s-backup', wrap).onclick = backupNow;
+    $('#s-restore', wrap).onclick = restoreBackup;
+    for (const [id, k] of [['#s-tmdb', 'tmdbKey'], ['#s-os', 'osKey']]) $(id, wrap).onchange = async (e) => { S.settings = await orbyt.setUiSettings({ [k]: e.target.value.trim() }); toast(e.target.value.trim() ? 'Key saved.' : 'Key removed.'); };
     $$('.toggle[data-ui]', wrap).forEach((t) => { t.onclick = async () => {
       t.classList.toggle('on');
       S.settings = await orbyt.setUiSettings({ [t.dataset.ui]: t.classList.contains('on') });

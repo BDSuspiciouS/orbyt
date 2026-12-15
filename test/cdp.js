@@ -3,7 +3,7 @@
 const fs = require('fs');
 (async () => {
   const [, , mode, arg] = process.argv;
-  const targets = await (await fetch('http://127.0.0.1:9333/json')).json();
+  const targets = await (await fetch('http://127.0.0.1:' + (process.env.CDP_PORT || 9333) + '/json')).json();
   const want = process.env.TARGET || 'index.html';
   const t = targets.find((x) => x.type === 'page' && x.url.includes(want));
   const ws = new WebSocket(t.webSocketDebuggerUrl);
