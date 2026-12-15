@@ -122,7 +122,7 @@ function drawPicker() {
   $('#pk-list').innerHTML = list.length ? list.map((c) => `<button class="pk-ch" data-id="${c.id}"><div class="logo">${logoHtml(c.logo, c.name)}</div><b>${esc(c.name)}</b>${c.quality ? `<span class="q">${c.quality}</span>` : ''}<span class="n">${c.num || ''}</span></button>`).join('')
     : '<div class="empty">No channels found.</div>';
 }
-function closePicker() { $('#picker').classList.add('hidden'); }
+function closePicker() { autoPick = false; $('#picker').classList.add('hidden'); }
 $('#pk-q').addEventListener('input', drawPicker);
 $('#pk-cat').addEventListener('change', drawPicker);
 $('#pk-close').onclick = closePicker;
@@ -168,6 +168,12 @@ document.addEventListener('keydown', (e) => {
 });
 mv.on('mv:key', (key) => document.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })));
 
-mv.on('mv:layout', (s) => { state = s; render(); loadEpg(); });
+// The picker opens by itself when multiview starts empty. Channels passed in arrive a moment
+// later, so close that picker again unless you've started using it.
+let autoPick = false;
+mv.on('mv:layout', (s) => {
+  state = s; render(); loadEpg();
+  if (autoPick && s.slots.some(Boolean)) { autoPick = false; if (!$('#pk-q').value) closePicker(); }
+});
 mv.on('mv:osd', ({ slot, text }) => { osdText[slot] = text; render(); setTimeout(() => { if (osdText[slot] === text) { delete osdText[slot]; render(); } }, 3000); });
-(async () => { const s = await call('snapshot'); if (s) { state = s; render(); loadEpg(); if (!s.slots.some(Boolean)) openPicker(0); } wake(); })();
+(async () => { const s = await call('snapshot'); if (s) { state = s; render(); loadEpg(); if (!s.slots.some(Boolean)) { autoPick = true; openPicker(0); } } wake(); })();
