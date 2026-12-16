@@ -124,11 +124,12 @@ function signature(source, want) {
   return h.digest('hex');
 }
 
-async function loadXmltv(source, { cacheFile, getUserAgent, channelIds, now } = {}) {
+// normalize (optional): also match channels by a simplified display name or id, e.g. 'NPO 1 HD' ~ 'npo1'
+async function loadXmltv(source, { cacheFile, getUserAgent, channelIds, now, normalize } = {}) {
   const nowMs = now || Date.now();
   const want = new Set();
   for (const x of channelIds || []) { if (x) want.add(String(x).trim().toLowerCase()); }
-  const sig = signature(source, want);
+  const sig = signature(source, want) + (normalize ? ':n' : '');
 
   if (cacheFile) {
     try {
@@ -155,8 +156,10 @@ async function loadXmltv(source, { cacheFile, getUserAgent, channelIds, now } = 
       if (r.next < 0) break;
       const dn = r.text.toLowerCase();
       if (dn && want.has(dn) && !keys.includes(dn)) keys.push(dn);
+      if (normalize) { const nk = normalize(r.text); if (nk && want.has(nk) && !keys.includes(nk)) keys.push(nk); }
       from = r.next + 1;
     }
+    if (normalize) { const nk = normalize(id); if (nk && want.has(nk) && !keys.includes(nk)) keys.push(nk); }
     if (keys.length) chanKeys.set(id, keys);
   }
 

@@ -10,7 +10,7 @@ const norm = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-
 const keyOf = (it) => it._k || (it._k = norm(it.name));
 const debounce = (fn, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
 const initials = (name) => esc(String(name || '?').replace(/[^\p{L}\p{N} ]/gu, ' ').trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase() || '?');
-const clock = (ms) => new Date(ms).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+const clock = (ms) => new Date(ms).toLocaleTimeString(ORBYT_LOCALE, { hour: '2-digit', minute: '2-digit' });
 const hms = (s) => { s = Math.max(0, Math.floor(s)); const hh = Math.floor(s / 3600), mm = Math.floor((s % 3600) / 60), ss = s % 60; return hh ? `${hh}:${String(mm).padStart(2, '0')}:${String(ss).padStart(2, '0')}` : `${mm}:${String(ss).padStart(2, '0')}`; };
 const dur = (s) => { if (!s) return ''; const hh = Math.floor(s / 3600), mm = Math.round((s % 3600) / 60); return hh ? `${hh}h ${mm}m` : `${mm} min`; };
 const imgOk = (src) => (src && /^https?:\/\//i.test(src) ? src : '');
@@ -35,6 +35,7 @@ const I = {
   folder: '<svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>',
   trash: '<svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>',
   stop: '<svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" stroke="none"/></svg>',
+  bolt: '<svg viewBox="0 0 24 24"><path d="M13 3 5 14h6l-1 7 8-11h-6z"/></svg>',
   bell: '<svg viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg>',
   sliders: '<svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>',
   pin: '<svg viewBox="0 0 24 24"><path d="M9 4h6l-1 5 3 3v2H7v-2l3-3z"/><path d="M12 14v6"/></svg>',
@@ -335,6 +336,7 @@ async function loadAll(force) {
   const [user, par, caps, st, rem] = await Promise.all([orbyt.user(), orbyt.parental().catch(() => S.par), orbyt.caps().catch(() => null),
     orbyt.getSettings().catch(() => null), orbyt.reminders().catch(() => [])]);
   S.user = user; S.par = par; if (caps) S.caps = caps; if (st) S.settings = st.settings || st; S.reminders = rem || [];
+  if ((S.settings.lang || 'en') !== (window.ORBYT_LANG || 'en')) { localStorage.setItem('orbyt-lang', S.settings.lang || 'en'); location.reload(); return; }
   for (const k of ['hidden', 'locked', 'catOrder']) S.user[k] = { live: [], vod: [], series: [], ...(S.user[k] || {}) };
   prepare();
   applyFilters();
@@ -673,6 +675,7 @@ function Live() {
       <div class="row"><button class="btn primary" id="d-play">${I.play}<span>Watch</span></button><button class="btn icon ${fav ? 'on' : ''}" id="d-fav" title="Favorite">${I.heart}</button>
         <button class="btn icon ${recOn(c.id) ? 'rec-on' : ''}" id="d-rec" title="${recOn(c.id) ? 'Stop recording' : 'Record what\'s on now'}">${I.rec}</button>
         <button class="btn icon" id="d-list" title="Add to a list">${I.listAdd}</button>
+        <button class="btn icon" id="d-speed" title="Test stream speed">${I.bolt}</button>
         <button class="btn icon" id="d-multi" title="Watch in multiview, with up to three more channels">${I.multi}</button></div>
     </div><div class="epg-list scroll"><div class="empty">Loading guide…</div></div>`;
     $$('[data-q]', detail).forEach((b) => { b.onclick = async () => {
@@ -685,6 +688,7 @@ function Live() {
     $('#d-rec', detail).onclick = () => recordNow(c);
     $('#d-list', detail).onclick = (e) => { const r = e.currentTarget.getBoundingClientRect(); channelMenu({ preventDefault() {}, clientX: r.left, clientY: r.bottom + 6 }, c, null, () => renderList(), true); };
     $('#d-multi', detail).onclick = () => openMulti([c]);
+    $('#d-speed', detail).onclick = () => speedTest(c);
     $('#d-fav', detail).onclick = async (e) => { const on = await toggleFav('live', c.id); e.currentTarget.classList.toggle('on', on); const r = $(`.ch[data-id="${c.id}"] .fav`, listEl); if (r) r.classList.toggle('on', on); };
     let list = await getEpg(c.id, 10);
     if (c.archive) {
@@ -700,16 +704,17 @@ function Live() {
     let lastDay = '';
     box.innerHTML = list.filter((p) => c.archive || p.end > now).map((p) => {
       const isNow = p.start <= now && p.end > now, past = p.end <= now;
-      const day = new Date(p.start).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'short' });
+      const day = new Date(p.start).toLocaleDateString(ORBYT_LOCALE, { weekday: 'long', day: 'numeric', month: 'short' });
       const dayHead = c.archive && day !== lastDay ? `<div class="epg-day">${esc(day)}</div>` : '';
       lastDay = day;
       return `${dayHead}<div class="epg-item ${isNow ? 'now' : ''} ${past ? 'past' : ''}" data-s="${p.start}"><div class="epg-time">${clock(p.start)}</div><div>
-        <div class="epg-title">${esc(p.title)}${isNow ? '<span class="tag-live">NOW</span>' : ''}${past && c.archive ? `<button class="cu" data-cu="${p.start}">${I.rewind}Watch</button>` : ''}${p.start > now ? `<button class="bell ${hasReminder(c.id, p.start) ? 'on' : ''}" data-rem="${p.start}" title="Remind me">${I.bell}</button><button class="bell recb ${recScheduled(c.id, p.start) ? 'on' : ''}" data-recs="${p.start}" title="Record">${I.rec}</button>` : ''}</div>
+        <div class="epg-title">${esc(p.title)}${isNow ? '<span class="tag-live">NOW</span>' : ''}${past && c.archive ? `<button class="cu" data-cu="${p.start}">${I.rewind}Watch</button><button class="bell recb" data-arch="${p.start}" title="Record from the archive">${I.rec}</button>` : ''}${p.start > now ? `<button class="bell ${hasReminder(c.id, p.start) ? 'on' : ''}" data-rem="${p.start}" title="Remind me">${I.bell}</button><button class="bell recb ${recScheduled(c.id, p.start) ? 'on' : ''}" data-recs="${p.start}" title="Record">${I.rec}</button>` : ''}</div>
         ${isNow ? `<div class="ch-bar"><i style="width:${pct(p)}%"></i></div>` : ''}
         ${p.desc ? `<div class="epg-desc">${esc(p.desc)}</div>` : ''}</div></div>`;
     }).join('');
     box.onclick = async (e) => {
       const b = e.target.closest('[data-cu]'); if (b) return playCatchup(c, list.find((p) => p.start === +b.dataset.cu));
+      const ar = e.target.closest('[data-arch]'); if (ar) return recordArchive(c, list.find((p) => p.start === +ar.dataset.arch));
       const r = e.target.closest('[data-rem]');
       if (r) { await toggleReminder(c, list.find((p) => p.start === +r.dataset.rem)); r.classList.toggle('on', hasReminder(c.id, +r.dataset.rem)); }
       const rs = e.target.closest('[data-recs]');
@@ -763,7 +768,7 @@ function Guide() {
   let ticks = '';
   for (let t = from; t < to; t += 1800e3) {
     const d = new Date(t), day = d.getHours() === 0 && d.getMinutes() === 0;
-    ticks += `<span style="left:${x(t)}px" class="${day ? 'day' : ''}">${day ? d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric' }) + ' ' : ''}${clock(t)}</span>`;
+    ticks += `<span style="left:${x(t)}px" class="${day ? 'day' : ''}">${day ? d.toLocaleDateString(ORBYT_LOCALE, { weekday: 'short', day: 'numeric' }) + ' ' : ''}${clock(t)}</span>`;
   }
   axis.innerHTML = ticks;
   const placeNow = () => { nowLine.style.left = `${230 + x(Date.now())}px`; };
@@ -826,6 +831,28 @@ function Guide() {
     if (p.end <= n) { if (c.archive) return playCatchup(c, p); return toast('This channel does not offer catch-up.'); }
     progModal(c, p, chans);
   });
+  rowsEl.addEventListener('contextmenu', (e) => {
+    const pb = e.target.closest('.g-prog'), row = e.target.closest('.g-row'); if (!pb || !row) return;
+    e.preventDefault(); closeCtx();
+    const c = S.byId.live.get(+row.dataset.id), i = chans.indexOf(c);
+    const p = $('.g-lane', row)._progs[+pb.dataset.i], n = Date.now();
+    const past = p.end <= n, live = p.start <= n && !past;
+    ctxMenu = h(`<div class="ctx" style="left:${e.clientX}px;top:${e.clientY}px">
+      ${past ? (c.archive ? `<button data-c="cu">${I.rewind}<span>Watch from the archive</span></button><button data-c="arch">${I.rec}<span>Record from the archive</span></button>` : `<div class="ctx-lbl">No catch-up on this channel</div>`)
+        : live ? `<button data-c="play">${I.play}<span>Watch</span></button><button data-c="rec">${I.rec}<span>${recOn(c.id) ? 'Stop recording' : 'Record now'}</span></button>`
+        : `<button data-c="plan">${I.rec}<span>${recScheduled(c.id, p.start) ? 'Cancel recording' : 'Record'}</span></button><button data-c="rem">${I.bell}<span>${hasReminder(c.id, p.start) ? 'Remove reminder' : 'Remind me'}</span></button>`}</div>`);
+    document.body.appendChild(ctxMenu);
+    ctxMenu.onclick = async (ev) => {
+      const b = ev.target.closest('[data-c]'); if (!b) return; closeCtx();
+      const a = b.dataset.c;
+      if (a === 'cu') playCatchup(c, p);
+      if (a === 'arch') recordArchive(c, p);
+      if (a === 'play') playChannel(chans, i);
+      if (a === 'rec') recordNow(c);
+      if (a === 'plan') toggleSchedule(c, p);
+      if (a === 'rem') { await toggleReminder(c, p); pb.classList.toggle('rem', hasReminder(c.id, p.start)); }
+    };
+  });
   render();
   requestAnimationFrame(() => toNow(false));
   return root;
@@ -834,7 +861,7 @@ function Guide() {
 // A programme that hasn't started yet: details, remind me, or watch the channel now.
 function progModal(c, p, chans) {
   const card = openModal(`<button class="m-close">${I.x}</button><div class="prog-modal"><div class="ch-logo">${logoHtml(c.logo, c.name)}</div><div>
-    <span class="sub">${esc(c.name)} · ${new Date(p.start).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })} · ${clock(p.start)} – ${clock(p.end)}</span>
+    <span class="sub">${esc(c.name)} · ${new Date(p.start).toLocaleDateString(ORBYT_LOCALE, { weekday: 'long', day: 'numeric', month: 'long' })} · ${clock(p.start)} – ${clock(p.end)}</span>
     <h2>${esc(p.title)}</h2>${p.desc ? `<p>${esc(p.desc)}</p>` : ''}<p class="sub">Starts in ${dur(Math.round((p.start - Date.now()) / 1000)) || 'a moment'}.</p>
     <div class="row"><button class="btn" data-a="rem"></button><button class="btn" data-a="rec"></button><button class="btn" data-a="w">${I.play}<span>Watch channel now</span></button></div></div></div>`);
   card.classList.add('small');
@@ -867,7 +894,7 @@ async function toggleReminder(c, p) {
 function openReminders() {
   const card = openModal('');
   const draw = () => {
-    const day = (t) => new Date(t).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
+    const day = (t) => new Date(t).toLocaleDateString(ORBYT_LOCALE, { weekday: 'short', day: 'numeric', month: 'short' });
     card.innerHTML = `<button class="m-close">${I.x}</button><div class="acc-modal"><h2>Reminders</h2>
       <p class="sub">Orbyt lets you know a minute before these start, also when it's in the background.</p>
       <div class="acc-list">${S.reminders.length ? S.reminders.map((r, i) => `<div class="acc-item"><span class="src-badge">${esc(day(r.start))} ${clock(r.start)}</span><b>${esc(r.title)}</b><span class="cur">${esc(r.channelName)}</span><div class="grow"></div><button class="btn small ghost" data-i="${i}">Remove</button></div>`).join('')
@@ -953,7 +980,8 @@ function channelMenu(e, c, inList, refresh, listsOnly) {
   ctxMenu = h(`<div class="ctx" style="left:${e.clientX}px;top:${e.clientY}px">
     ${listsOnly ? '' : `<button data-c="play">${I.play}<span>Watch</span></button>
     <button data-c="multi">${I.multi}<span>Watch in multiview</span></button>
-    <button data-c="rec">${I.rec}<span>${recOn(c.id) ? 'Stop recording' : 'Record now'}</span></button><div class="ctx-sep"></div>`}
+    <button data-c="rec">${I.rec}<span>${recOn(c.id) ? 'Stop recording' : 'Record now'}</span></button>
+    <button data-c="speed">${I.bolt || I.play}<span>Test stream speed</span></button><div class="ctx-sep"></div>`}
     <div class="ctx-lbl">Lists</div>
     ${lists.map((l, i) => `<button data-l="${i}">${has(l) ? I.check : I.list}<span>${esc(l.name)}</span></button>`).join('')}
     <button data-c="new">${I.plus}<span>New list…</span></button>
@@ -976,6 +1004,7 @@ function channelMenu(e, c, inList, refresh, listsOnly) {
     if (a === 'play') { const list = S.lists.live.filter((x) => x.cat === base.cat); playChannel(list, Math.max(0, list.indexOf(base))); }
     if (a === 'multi') openMulti([base]);
     if (a === 'rec') recordNow(base);
+    if (a === 'speed') speedTest(base);
     if (a === 'new') { await newList(base); refresh && refresh(); }
     if (a === 'out') { inList.ids = inList.ids.filter((id) => (S.byId.live.get(id) || {}) !== base); await saveLists(); refresh && refresh(); }
   };
@@ -1022,10 +1051,11 @@ orbyt.on('rec:change', async () => {
   $('#sidebar [data-view="recordings"]').classList.toggle('live-dot', S.recs.active.length > 0);
 });
 orbyt.on('rec:open', () => go('recordings'));
+orbyt.on('nav:go', (v) => { if (S.user) go(v); });
 orbyt.on('rec:failed', (r) => toast(`Recording ${r.title || r.channelName} didn't work${r.error ? ': ' + r.error : '. The channel may be offline.'}`, true));
 
 const fmtSize = (b) => (b >= 1e9 ? (b / 1e9).toFixed(1) + ' GB' : Math.max(1, Math.round(b / 1e6)) + ' MB');
-const fmtWhen = (t) => new Date(t).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+const fmtWhen = (t) => new Date(t).toLocaleString(ORBYT_LOCALE, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 function Recordings() {
   const root = h(`<div class="view recs scroll"><div class="recs-wrap">
     <div class="recs-head"><div><h2>Recordings</h2><p class="sub">Record what's on now from a channel page or the player (<kbd>Ctrl</kbd>+<kbd>R</kbd>), or plan a recording in the TV guide.</p></div>
@@ -1045,6 +1075,7 @@ function drawRecordings() {
   if (active.length) html += `<h3 class="recs-h"><i class="rec-dot"></i>Recording now</h3><div class="recs-list">${active.map((r) => `
     <div class="rec-item live"><div class="ch-logo">${logoFor(r.channelId)}</div><div class="ri"><b>${esc(r.title)}</b><span>${esc(r.channelName)} · since ${clock(r.start)} · until ${clock(r.end)} · ${fmtSize(r.size || 0)}</span>
       <div class="ch-bar"><i style="width:${Math.min(100, ((Date.now() - r.start) / (r.end - r.start)) * 100)}%"></i></div></div>
+      <button class="btn small primary" data-watch="${esc(r.id)}" title="Watch from the start while Orbyt keeps recording">${I.play}<span>Watch</span></button>
       <button class="btn small" data-stop="${esc(r.id)}">${I.stop}<span>Stop</span></button></div>`).join('')}</div>`;
   if (scheduled.length) html += `<h3 class="recs-h">Planned</h3><div class="recs-list">${scheduled.map((r, i) => `
     <div class="rec-item"><div class="ch-logo">${logoFor(r.channelId)}</div><div class="ri"><b>${esc(r.title)}</b><span>${esc(r.channelName)} · ${fmtWhen(r.start)} – ${clock(r.end)}</span></div>
@@ -1063,6 +1094,7 @@ function drawRecordings() {
   body.onclick = async (e) => {
     const t = e.target.closest('button'); if (!t) return;
     if (t.dataset.stop) await orbyt.stopRecording(t.dataset.stop);
+    if (t.dataset.watch) run(orbyt.watchRecording(t.dataset.watch));
     if (t.dataset.unplan != null) { const r = S.recs.scheduled[+t.dataset.unplan]; await orbyt.scheduleRecording(r); await loadRecs(); drawRecordings(); }
     if (t.dataset.play) run(orbyt.playRecording(t.dataset.play));
     if (t.dataset.del) {
@@ -1212,7 +1244,7 @@ function checkExpiry() {
   if (days > 7) return;
   const key = `orbyt-exp-${a.username}-${new Date().toDateString()}`;
   if (localStorage.getItem(key)) return;
-  const when = new Date(a.expires).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
+  const when = new Date(a.expires).toLocaleDateString(ORBYT_LOCALE, { weekday: 'long', day: 'numeric', month: 'long' });
   const msg = days < 0 ? `Your subscription with ${esc(a.name || 'this provider')} has ended. Channels may stop working until you renew it with your provider.`
     : days === 0 ? `Your subscription ends <b>today</b>. Renew it with your provider to keep watching.`
     : `Your subscription ends in <b>${days} day${days > 1 ? 's' : ''}</b>, on ${when}. Renew it with your provider to keep watching.`;
@@ -1265,7 +1297,7 @@ async function restoreBackup() {
   let info;
   try { info = await orbyt.backupRead(); } catch (e) { return toast(e.message, true); }
   if (!info) return;
-  const created = info.created ? new Date(info.created).toLocaleString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : 'an unknown date';
+  const created = info.created ? new Date(info.created).toLocaleString(ORBYT_LOCALE, { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : 'an unknown date';
   const card = openModal(`<div class="pin-card ask"><h2>Restore this backup?</h2>
     <p>Made on ${esc(created)} with Orbyt ${esc(info.version || '')}. Favourites, lists, progress and settings in it replace the ones here${info.logins ? ', and accounts that are missing here are added' : ''}.</p>
     <div class="b-accs">${info.accounts.map((a) => `<div><b>${esc(a.name)}</b><span>${a.has ? 'Already here, data is restored' : a.login ? 'Will be added' : 'Not here, log in to this account first'}</span></div>`).join('')}</div>
@@ -1294,6 +1326,62 @@ async function drawRemote(box) {
       <code>${esc(info.url)}</code>
       <div class="row"><button class="btn small ghost" id="r-new">New link</button><span class="dim">Makes the old link stop working.</span></div></div></div>` : '';
   if (info.on) $('#r-new', box).onclick = async () => { await orbyt.remoteNewKey(); drawRemote(box); toast('New link made. Scan the code again on your phone.'); };
+}
+
+// ---------- record a past programme from the catch-up archive ----------
+async function recordArchive(c, p) {
+  if (!p) return;
+  if (!c.archive) return toast('This channel does not offer catch-up.', true);
+  try {
+    await orbyt.recordArchive({ channelId: c.id, channelName: c.name, title: p.title, start: p.start, end: p.end });
+    toast(`Recording “${p.title}” from the archive. It takes as long as the programme; you can keep watching other things.`);
+    loadRecs();
+  } catch (e) { toast(e.message, true); }
+}
+
+// ---------- speed test: how well does each stream of a channel come in? ----------
+async function speedTest(c) {
+  const base = S.byId.live.get(c.id) || c;
+  const vars = base.variants && base.variants.length ? base.variants : [base];
+  const label = (v) => (v.quality ? v.quality : 'Stream') + (vars.length > 1 && vars.indexOf(v) === 0 ? ' (main)' : '');
+  const card = openModal(`<div class="pin-card ask speed"><h2>Stream speed</h2><p>${esc(base.name)}: Orbyt downloads a few seconds of ${vars.length > 1 ? `each of the ${vars.length} streams` : 'the stream'} to see how fast and how steadily it comes in.</p>
+    <div class="sp-list">${vars.map((v, i) => `<div class="sp" data-i="${i}"><b>${esc(label(v))}</b><span>Waiting…</span><i></i></div>`).join('')}</div>
+    <p class="sp-verdict"></p>
+    <div class="row"><button class="btn" data-x>Close</button></div></div>`);
+  card.classList.add('small');
+  const done = () => { card.classList.remove('small'); closeModal(); };
+  $('[data-x]', card).onclick = done;
+  const rows = $$('.sp', card);
+  rows.forEach((r) => { $('span', r).textContent = 'Testing…'; });
+  let res;
+  try { res = await orbyt.speedTest({ ids: vars.map((v) => v.id) }); } catch (e) { $('.sp-verdict', card).textContent = e.message; return; }
+  if (!card.isConnected) return;
+  const grade = (r) => (!r.ok ? 'bad' : r.gap > 2 || r.mbit < 1.5 || r.first > 4000 ? 'bad' : r.gap > 1 || r.mbit < 3 || r.first > 1500 ? 'meh' : 'good');
+  res.forEach((r, i) => {
+    const row = rows[i]; if (!row) return;
+    const g = grade(r);
+    row.classList.add(g);
+    $('span', row).textContent = r.ok ? `Starts in ${(r.first / 1000).toFixed(1)} s · ${r.mbit} Mbit/s · longest pause ${r.gap} s` : r.error;
+    $('i', row).textContent = { good: 'Good', meh: 'So-so', bad: 'Poor' }[g];
+  });
+  const scored = res.map((r, i) => ({ r, i, g: grade(r) })).filter((x) => x.r.ok);
+  const order = { good: 0, meh: 1, bad: 2 };
+  scored.sort((a, b) => order[a.g] - order[b.g] || a.i - b.i); // same score: keep the better quality
+  const best = scored[0];
+  const v = $('.sp-verdict', card);
+  if (!best) { v.textContent = 'None of the streams answered. The channel may be offline, or your provider is having trouble right now.'; return; }
+  if (best.g === 'bad') v.textContent = 'Your provider is slow on this channel right now. If your own internet is fine, the problem is on their side; try again later or ask them.';
+  else v.textContent = best.g === 'good' ? 'This should play smoothly.' : 'This may stutter now and then. A bigger buffer (Settings, Playback) helps.';
+  const cur = variantOf(base);
+  if (vars.length > 1 && vars[best.i] !== cur && best.g !== 'bad') {
+    const b = h(`<button class="btn primary">Use ${esc(label(vars[best.i]).replace(' (main)', ''))}</button>`);
+    b.onclick = async () => {
+      S.user.prefs = await orbyt.setPref('q:' + base.id, best.i === 0 ? null : vars[best.i].id);
+      toast(`${base.name} now plays the ${label(vars[best.i]).replace(' (main)', '')} stream.`); done();
+      if (S.view === 'live') go('live');
+    };
+    $('.row', card).appendChild(b);
+  }
 }
 
 // ---------- category manager ----------
@@ -1404,7 +1492,7 @@ function libItems(kind) {
   if (st.q) { const q = norm(st.q); arr = arr.filter((x) => keyOf(x).includes(q)); }
   const sorts = {
     added: (a, b) => b.added - a.added,
-    name: (a, b) => a.name.localeCompare(b.name, 'en-GB'),
+    name: (a, b) => a.name.localeCompare(b.name, ORBYT_LOCALE),
     rating: (a, b) => b.rating - a.rating,
     year: (a, b) => (+b.year || 0) - (+a.year || 0),
   };
@@ -1431,7 +1519,7 @@ function Library(kind) {
   function render() {
     const items = libItems(kind);
     const name = st.cat === 'all' ? `All ${title.toLowerCase()}` : st.cat === 'fav' ? 'Favorites' : (S.cats[kind].find((c) => c.id === st.cat) || {}).name;
-    $('h3', mid).innerHTML = `${esc(name)}<span class="count">${items.length.toLocaleString('en-GB')}</span>`;
+    $('h3', mid).innerHTML = `${esc(name)}<span class="count">${items.length.toLocaleString(ORBYT_LOCALE)}</span>`;
     scroller.scrollTop = 0;
     if (!items.length) { grid.innerHTML = `<div class="empty big" style="grid-column:1/-1"><b>Nothing found</b>${st.cat === 'fav' ? 'Add titles with the heart.' : 'Try a different search term or category.'}</div>`; return; }
     chunked(grid, items, (it) => posterCard(kind, it), { root: scroller, size: 72 });
@@ -1610,9 +1698,9 @@ function Home() {
   root.appendChild(h(`<div class="hero"><h1>${greet}${S.account && S.account.username ? ', ' + esc(S.account.username) : ''}</h1>
     <p>What are you in the mood for tonight?</p>
     <div class="stats">
-      <div class="stat" data-go="live"><b>${S.lists.live.length.toLocaleString('en-GB')}</b><span>Live channels</span></div>
-      <div class="stat" data-go="vod"><b>${S.lists.vod.length.toLocaleString('en-GB')}</b><span>Movies</span></div>
-      <div class="stat" data-go="series"><b>${S.lists.series.length.toLocaleString('en-GB')}</b><span>Series</span></div>
+      <div class="stat" data-go="live"><b>${S.lists.live.length.toLocaleString(ORBYT_LOCALE)}</b><span>Live channels</span></div>
+      <div class="stat" data-go="vod"><b>${S.lists.vod.length.toLocaleString(ORBYT_LOCALE)}</b><span>Movies</span></div>
+      <div class="stat" data-go="series"><b>${S.lists.series.length.toLocaleString(ORBYT_LOCALE)}</b><span>Series</span></div>
       <div class="stat" data-go="favorites"><b>${S.user.favorites.live.length + S.user.favorites.vod.length + S.user.favorites.series.length}</b><span>Favorites</span></div>
     </div></div>`));
   $$('.stat', root).forEach((s) => { s.onclick = () => go(s.dataset.go); });
@@ -1697,11 +1785,17 @@ function Settings() {
       <div class="set-card"><h3>Account</h3>
         <div class="acc-grid">
           <div><span>Status</span><b class="${String(a.status).toLowerCase() === 'active' ? 'ok-text' : 'warn-text'}">${a.status === 'Active' ? 'Active' : esc(a.status || 'Unknown')}${a.trial ? ' (trial)' : ''}</b></div>
-          <div><span>Expires</span><b class="${expCls}">${exp ? exp.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : 'Unlimited'}</b></div>
+          <div><span>Expires</span><b class="${expCls}">${exp ? exp.toLocaleDateString(ORBYT_LOCALE, { day: 'numeric', month: 'short', year: 'numeric' }) : 'Unlimited'}</b></div>
           <div><span>Connections</span><b>${a.activeConnections ?? 0} / ${a.maxConnections || '∞'}</b></div>
           <div><span>User</span><b>${esc(a.username || '')}</b></div>
         </div>
         <div class="set-row"><div class="lbl"><b>${esc(a.name || 'Server')}</b><span>${esc(a.server || '')}</span></div><button class="btn small" id="s-accounts">Accounts</button><button class="btn small" id="s-refresh">Refresh lists</button><button class="btn small" id="s-logout">Remove</button></div>
+        <div class="set-row"><div class="lbl"><b>Your own TV guide</b><span id="s-guide-st">Missing or wrong programmes? Paste an XMLTV link (or a .xml / .xml.gz file). Orbyt matches channels by guide id and by name, and keeps your provider's guide for channels it doesn't find.</span></div>
+          <input class="input key" id="s-guide" placeholder="https://…/guide.xml.gz" spellcheck="false"><button class="btn small" id="s-guide-save">Use</button></div>
+      </div>
+      <div class="set-card"><h3>Language</h3>
+        <div class="set-row"><div class="lbl"><b>Language / Taal</b><span>The language of Orbyt itself. Channel names and programmes stay as your provider sends them.</span></div>
+          <div class="seg" id="s-lang" translate="no">${[['en', 'English'], ['nl', 'Nederlands']].map(([v, t]) => `<button data-v="${v}" class="${(S.settings.lang || 'en') === v ? 'active' : ''}">${t}</button>`).join('')}</div></div>
       </div>
       <div class="set-card"><h3>Lists</h3>
         <div class="set-row"><div class="lbl"><b>Categories</b><span>Choose which countries and categories you see, and pin favourites to the top.</span></div><button class="btn small primary" id="s-cats">Choose categories</button></div>
@@ -1721,6 +1815,8 @@ function Settings() {
       </div>
       <div class="set-card"><h3>TV, phone and backup</h3>
         <div class="set-row"><div class="lbl"><b>TV mode</b><span>Big text, full screen, and you move through everything with the arrow keys, a remote or a gamepad. Handy for a PC under the TV. <kbd>F10</kbd> switches it on and off.</span></div><button class="btn small primary" id="s-tv">${S.settings.tvMode ? 'Leave TV mode' : 'Start TV mode'}</button></div>
+        <div class="set-row"><div class="lbl"><b>Start with Windows</b><span>Orbyt starts quietly in the tray when you turn on your PC, so planned recordings always happen.</span></div><button class="toggle ${s.autoStart ? 'on' : ''}" id="s-auto-start"></button></div>
+        <div class="set-row"><div class="lbl"><b>Keep running in the tray</b><span>Closing the window hides Orbyt next to the clock instead of quitting. Right-click the icon to quit.</span></div><button class="toggle ${s.keepInTray || s.autoStart ? 'on' : ''}" id="s-tray"></button></div>
         <div class="set-row"><div class="lbl"><b>Phone remote</b><span>Use your phone as a remote control, over your own Wi-Fi. Nothing goes through the internet.</span></div><button class="toggle ${s.remote ? 'on' : ''}" id="s-remote"></button></div>
         <div id="s-remote-box"></div>
         <div class="set-row"><div class="lbl"><b>Backup</b><span>Your favourites, lists, progress and settings in one file. Restore it after a reinstall or on another PC.</span></div><button class="btn small" id="s-backup">Make a backup</button><button class="btn small ghost" id="s-restore">Restore</button></div>
@@ -1774,7 +1870,7 @@ function Settings() {
       t.classList.toggle('on'); await save({ [t.dataset.k]: t.classList.contains('on') });
       if (t.dataset.k === 'lockAdult') { S.par.lockAdult = t.classList.contains('on'); applyFilters(); }
     }; });
-    $$('.seg', wrap).forEach((g) => g.addEventListener('click', (e) => {
+    $$('.seg[data-k]', wrap).forEach((g) => g.addEventListener('click', (e) => {
       const b = e.target.closest('button'); if (!b) return;
       $$('button', g).forEach((x) => x.classList.toggle('active', x === b));
       save({ [g.dataset.k]: g.dataset.k === 'bufferMB' ? +b.dataset.v : b.dataset.v });
@@ -1797,6 +1893,34 @@ function Settings() {
     };
     drawRemote($('#s-remote-box', wrap));
     $('#s-backup', wrap).onclick = backupNow;
+    $('#s-lang', wrap).onclick = async (e) => {
+      const b = e.target.closest('button'); if (!b || b.classList.contains('active')) return;
+      localStorage.setItem('orbyt-lang', b.dataset.v);
+      await orbyt.setLang(b.dataset.v);
+    };
+    for (const [id, k] of [['#s-auto-start', 'autoStart'], ['#s-tray', 'keepInTray']]) $(id, wrap).onclick = async (e) => {
+      const t = e.currentTarget, on = !t.classList.contains('on');
+      const r = await orbyt.setStartup({ [k]: on }); t.classList.toggle('on', on);
+      S.settings[k] = on;
+      if (k === 'autoStart' && on) $('#s-tray', wrap).classList.add('on');
+      toast(k === 'autoStart' ? (on ? (r.packaged ? 'Orbyt now starts with Windows, in the tray.' : 'Saved. (Starting with Windows only works in the installed app.)') : 'Orbyt no longer starts with Windows.') : on ? 'Closing the window now keeps Orbyt in the tray.' : 'Closing the window quits Orbyt again.');
+    };
+    orbyt.guideStatus().then((g) => {
+      if (!$('#s-guide', wrap)) return;
+      $('#s-guide', wrap).value = g.url || '';
+      if (g.on) $('#s-guide-st', wrap).textContent = g.loading ? 'Your own guide is loading…' : `Your own guide covers ${g.matched} of ${g.total} channels. The rest use your provider's guide.`;
+    }).catch(() => {});
+    $('#s-guide-save', wrap).onclick = async (e) => {
+      const b = e.currentTarget, url = $('#s-guide', wrap).value.trim();
+      b.disabled = true; $('#s-guide-st', wrap).textContent = url ? 'Loading your guide and matching channels… this can take a minute for a big guide.' : 'Back to your provider\'s guide.';
+      try {
+        const r = await orbyt.setGuide(url);
+        epgCache.clear(); guideCache.clear();
+        $('#s-guide-st', wrap).textContent = !r.on ? 'Using your provider\'s guide.' : r.error ? `That guide didn't load: ${r.error}` : `Your own guide covers ${r.matched} of ${r.total} channels. The rest use your provider's guide.`;
+        if (r.on && !r.error) toast('Your own TV guide is in use.');
+      } catch (err) { toast(err.message, true); $('#s-guide-st', wrap).textContent = err.message; }
+      b.disabled = false;
+    };
     $('#s-restore', wrap).onclick = restoreBackup;
     for (const [id, k] of [['#s-tmdb', 'tmdbKey'], ['#s-os', 'osKey']]) $(id, wrap).onchange = async (e) => { S.settings = await orbyt.setUiSettings({ [k]: e.target.value.trim() }); toast(e.target.value.trim() ? 'Key saved.' : 'Key removed.'); };
     $$('.toggle[data-ui]', wrap).forEach((t) => { t.onclick = async () => {
@@ -1937,7 +2061,7 @@ function searchTv(q, box) {
     const list = uniq.slice(0, srTvOnly ? 60 : 12);
     if (!list.length) { msg.textContent = `Nothing in the TV guide for “${q}”.`; return; }
     msg.remove(); $$('.sr-none', box).forEach((el) => el.remove());
-    const day = (t) => { const d = new Date(t), diff = Math.round((new Date(d.toDateString()) - new Date(new Date().toDateString())) / 864e5); return diff === 0 ? 'Today' : diff === 1 ? 'Tomorrow' : diff === -1 ? 'Yesterday' : d.toLocaleDateString('en-GB', { weekday: 'long' }); };
+    const day = (t) => { const d = new Date(t), diff = Math.round((new Date(d.toDateString()) - new Date(new Date().toDateString())) / 864e5); return diff === 0 ? 'Today' : diff === 1 ? 'Tomorrow' : diff === -1 ? 'Yesterday' : d.toLocaleDateString(ORBYT_LOCALE, { weekday: 'long' }); };
     for (const { p, c } of list) {
       const isNow = p.start <= now && p.end > now, past = p.end <= now;
       const when = isNow ? '<span class="tag-live">NOW</span>' : `${day(p.start)} ${clock(p.start)}`;

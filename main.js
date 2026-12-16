@@ -6,6 +6,7 @@ const { Xtream, parseM3uLink } = require('./src/xtream');
 const { Mpv } = require('./src/mpv');
 const { raiseVideo } = require('./src/win32');
 const { Recorder } = require('./src/recorder');
+const { wrapGuide, unwrapGuide } = require('./src/guidex');
 
 app.setName('Orbyt');
 if (process.env.ORBYT_DATA) app.setPath('userData', process.env.ORBYT_DATA); // separate profile for testing
@@ -31,6 +32,7 @@ const DEFAULT_SETTINGS = {
   bufferMB: 512, audioLang: 'eng,en', subLang: '', userAgent: '', mpvPath: '',
   pinHash: '', lockAdult: true, cleanNames: true, mergeDupes: true, startLast: false,
   tvMode: false, remote: false, remoteKey: '', autoRefresh: 12, tmdbKey: '', osKey: '',
+  autoStart: false, keepInTray: false, lang: 'en',
 };
 
 function readJson(f, fallback) { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return fallback; } }
@@ -100,6 +102,7 @@ const publicAccounts = () => loadStore().list.map((a) => ({ id: a.id, type: type
 function openAccount(acc) {
   activeId = acc.id;
   xt = makeSource(acc, acc.id);
+  if (acc.guideUrl) wrapGuide(xt, acc.guideUrl, path.join(DATA, 'cache', acc.id, 'myguide.json'), () => settings.userAgent);
   userFile = path.join(DATA, `user-${acc.id}.json`);
   user = { favorites: { live: [], vod: [], series: [] }, progress: {}, recent: [], locked: { live: [], vod: [], series: [] }, hidden: { live: [], vod: [], series: [] },
     catOrder: { live: [], vod: [], series: [] }, catSetup: false, reminders: [], lists: [], schedule: [], ...readJson(userFile, {}) };
@@ -929,7 +932,7 @@ const remoteUrl = () => `http://${lanIp()}:${remotePort}/?k=${settings.remoteKey
 function remoteState() {
   const q = publicQueue, it = q && q.items && q.items[q.index];
   return {
-    open: playerOpen() || mvOpen(), multi: mvOpen(), mode: q ? q.mode : null, tv: !!settings.tvMode,
+    open: playerOpen() || mvOpen(), multi: mvOpen(), mode: q ? q.mode : null, tv: !!settings.tvMode, lang: settings.lang || 'en',
     title: mvOpen() ? 'Multiview' : it ? it.title : '', sub: it ? it.sub || '' : '', num: it && it.num, logo: it && (it.logo || it.poster) || '',
     paused: !!props.pause, volume: Math.round(props.volume ?? 100), mute: !!props.mute, recording: !!currentRecording(),
   };
@@ -1111,6 +1114,128 @@ plHandlers.subGet = async ({ fileId, lang, name }) => {
   return { remaining: r.remaining };
 };
 
+// ---------- your own TV guide ----------
+handle('guide:set', async (url) => {
+  url = String(url || '').trim();
+  if (url && !/^https?:\/\//i.test(url) && !fs.existsSync(url)) throw new Error('Enter a link that starts with http:// or https://, or a file on this PC.');
+  const st = loadStore();
+  const acc = st.list.find((x) => x.id === activeId);
+  if (!acc) throw new Error('No account is open.');
+  if (url) acc.guideUrl = url; else delete acc.guideUrl;
+  saveStore();
+  if (url) wrapGuide(xt, url, path.join(DATA, 'cache', acc.id, 'myguide.json'), () => settings.userAgent); else unwrapGuide(xt);
+  guideIndex = null;
+  if (!url) return { on: false };
+  try {
+    const d = await xt.guideStatus();
+    return { on: true, matched: d.matched, total: d.total };
+  } catch (e) { return { on: true, error: e.message }; }
+});
+handle('guide:status', async () => {
+  const acc = loadStore().list.find((x) => x.id === activeId);
+  if (!acc || !acc.guideUrl || !xt.guideStatus) return { on: false, url: '' };
+  if (!xt.customGuide.data) {
+    // not loaded yet: load it now (from the cache this is quick), but don't keep Settings waiting long
+    const d = await Promise.race([xt.guideStatus().catch(() => null), new Promise((r) => setTimeout(r, 4000, null))]);
+    if (!d) return { on: true, url: acc.guideUrl, loading: true };
+  }
+  const d = xt.customGuide.data;
+  return { on: true, url: acc.guideUrl, matched: d.matched, total: d.total };
+});
+
+// ---------- start with Windows, tray ----------
+const { Tray } = require('electron');
+let tray = null, quitting = false;
+const startedHidden = process.argv.includes('--hidden');
+function makeTray() {
+  if (tray) return;
+  const icon = path.join(__dirname, 'build', process.platform === 'win32' ? 'icon.ico' : 'icon.png');
+  try { tray = new Tray(icon); } catch { return; }
+  tray.setToolTip('Orbyt');
+  const show = (view) => { if (!win) return; win.show(); win.focus(); if (view) send('nav:go', view); };
+  tray.setContextMenu(Menu.buildFromTemplate([
+    { label: 'Open Orbyt', click: () => show() },
+    { label: 'Recordings', click: () => show('recordings') },
+    { type: 'separator' },
+    { label: 'Quit Orbyt', click: () => { quitting = true; app.quit(); } },
+  ]));
+  tray.on('click', () => show());
+}
+function applyStartup() {
+  if (app.isPackaged && !process.env.ORBYT_DATA) app.setLoginItemSettings({ openAtLogin: !!settings.autoStart, args: ['--hidden'] });
+  if (settings.autoStart || settings.keepInTray || startedHidden) makeTray();
+  else if (tray && !(win && !win.isVisible())) { tray.destroy(); tray = null; }
+}
+handle('startup:set', (patch) => {
+  for (const k of ['autoStart', 'keepInTray']) if (k in patch) settings[k] = !!patch[k];
+  writeJson(SETTINGS_FILE, settings);
+  applyStartup();
+  return { autoStart: settings.autoStart, keepInTray: settings.keepInTray, packaged: app.isPackaged };
+});
+
+// ---------- speed test ----------
+// Downloads a few seconds of each stream and looks at how quickly and how steadily the data comes in.
+async function measure(url, headers, secs = 5) {
+  const t0 = Date.now();
+  const ctl = new AbortController();
+  const stopAt = setTimeout(() => ctl.abort(), (secs + 6) * 1000);
+  let first = 0, bytes = 0, last = 0, gap = 0, status = 0;
+  try {
+    const r = await fetch(url, { signal: ctl.signal, headers: { 'User-Agent': headers.userAgent || settings.userAgent || 'Orbyt', ...(headers.referrer ? { Referer: headers.referrer } : {}), ...(headers.cookie ? { Cookie: headers.cookie } : {}) } });
+    status = r.status;
+    if (!r.ok) throw new Error('The server answered ' + r.status);
+    first = Date.now() - t0; last = Date.now();
+    const reader = r.body.getReader();
+    const until = Date.now() + secs * 1000;
+    while (Date.now() < until) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      const now = Date.now(); gap = Math.max(gap, now - last); last = now;
+      bytes += value.length;
+      if (bytes > 120e6) break;
+    }
+    ctl.abort();
+  } catch (e) {
+    if (!bytes) { clearTimeout(stopAt); return { ok: false, error: e.name === 'AbortError' ? 'No answer from the server.' : e.message, status }; }
+  }
+  clearTimeout(stopAt);
+  const took = Math.max(0.5, (last - t0 - first) / 1000);
+  return { ok: true, first, mbit: Math.round((bytes * 8) / took / 1e5) / 10, gap: Math.round(gap / 100) / 10, bytes };
+}
+handle('speed:test', async ({ ids, kind = 'live' }) => {
+  const out = [];
+  for (const id of (ids || []).slice(0, 6)) {
+    const url = await xt.streamUrl(kind, id, null, kind === 'live' ? 'ts' : undefined);
+    out.push({ id, ...(await measure(url, hdrs(kind, id))) });
+  }
+  return out;
+});
+
+// ---------- watch a recording while it is still being made, record from catch-up ----------
+handle('rec:watch', async (id) => {
+  const r = recorder.active.get(id);
+  if (!r) throw new Error('This recording has finished. Find it under Recordings.');
+  const key = 'rec:' + id;
+  // appending:// lets mpv keep reading a file that is still growing
+  await startPlayback({ mode: 'vod', index: 0, start: 0,
+    items: [{ key, title: r.info.title, sub: `${r.info.channelName} · still recording`, url: 'appending://' + r.info.file, poster: '', meta: { kind: 'rec', id, name: r.info.title } }] });
+  return true;
+});
+handle('rec:archive', async ({ channelId, channelName, title, start, end }) => {
+  if (!xt.catchupUrl) throw new Error("Your provider doesn't offer catch-up, so past programmes can't be recorded.");
+  if (end > Date.now()) throw new Error('This programme has not finished yet.');
+  const url = await xt.catchupUrl(channelId, start, Math.ceil((end - start) / 60000));
+  return recorder.start({ channelId, channelName, title, archive: true, aired: start, duration: end - start }, url, hdrs('live', channelId), settings.userAgent);
+});
+
+// ---------- language ----------
+handle('lang:set', (lang) => {
+  settings.lang = lang === 'nl' ? 'nl' : 'en';
+  writeJson(SETTINGS_FILE, settings);
+  for (const w of [win, ctrlWin, mv && mv.ctrl]) if (w && !w.isDestroyed()) w.webContents.reload();
+  return settings.lang;
+});
+
 function createWindow() {
   win = new BrowserWindow({
     width: 1480, height: 900, minWidth: 1100, minHeight: 680,
@@ -1119,11 +1244,17 @@ function createWindow() {
     titleBarOverlay: { color: '#07080c', symbolColor: '#9aa3b5', height: 38 },
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false },
   });
-  win.once('ready-to-show', () => win.show());
+  win.once('ready-to-show', () => { if (!startedHidden) win.show(); });
   win.webContents.on('did-finish-load', applyTv);
   for (const ev of ['move', 'resize', 'maximize', 'unmaximize', 'restore', 'enter-full-screen', 'leave-full-screen']) win.on(ev, () => { syncPlayer(); syncMulti(); });
   // Closing Orbyt stops recordings, so ask first.
   win.on('close', (e) => {
+    // "Keep Orbyt in the tray": closing only hides the window, so planned recordings still happen
+    if ((settings.keepInTray || settings.autoStart) && !quitting) {
+      e.preventDefault(); closePlayer(); closeMulti();
+      if (win.isFullScreen()) win.setFullScreen(false);
+      makeTray(); win.hide(); return;
+    }
     if (!recorder.active.size) return;
     const n = recorder.active.size;
     const r = dialog.showMessageBoxSync(win, { type: 'question', buttons: ['Keep recording', 'Stop and quit'], defaultId: 0, cancelId: 0, title: 'Orbyt',
@@ -1137,5 +1268,9 @@ function createWindow() {
 }
 
 Menu.setApplicationMenu(null);
-app.whenReady().then(() => { createWindow(); initUpdater(); applyRemote(); });
+// One Orbyt at a time: starting it again brings the open one (maybe hidden in the tray) to the front.
+if (!app.requestSingleInstanceLock()) app.quit();
+app.on('second-instance', () => { if (win) { win.show(); if (win.isMinimized()) win.restore(); win.focus(); } });
+app.on('before-quit', () => { quitting = true; });
+app.whenReady().then(() => { createWindow(); initUpdater(); applyRemote(); applyStartup(); });
 app.on('window-all-closed', () => { stopRemote(); mpv.stop(); closeMulti(); recorder.stopAll(); app.quit(); });

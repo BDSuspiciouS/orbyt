@@ -27,13 +27,14 @@ class Recorder extends EventEmitter {
   start(info, url, headers = {}, userAgent = '') {
     const bin = this.findBin();
     if (!bin) throw new Error('mpv was not found, so Orbyt cannot record.');
-    for (const r of this.active.values()) if (r.info.channelId === info.channelId) return r.info; // already recording this channel
+    if (!info.archive) for (const r of this.active.values()) if (r.info.channelId === info.channelId && !r.info.archive) return r.info; // already recording this channel
     fs.mkdirSync(this.dir, { recursive: true });
     const start = Date.now();
     const id = `${info.channelId}-${start}`;
     let file = path.join(this.dir, `${clean(info.channelName)} - ${clean(info.title)} - ${stamp(start)}.ts`);
     for (let n = 2; fs.existsSync(file); n++) file = file.replace(/( \(\d+\))?\.ts$/, ` (${n}).ts`);
-    const end = Math.max(start + 60000, info.end || start + 3 * 3600000);
+    // from the catch-up archive: the programme plays back in real time, so it takes as long as the programme
+    const end = info.archive ? start + Math.max(60000, info.duration) : Math.max(start + 60000, info.end || start + 3 * 3600000);
     const secs = Math.ceil((end - start) / 1000);
     const args = [
       url, '--no-config', '--idle=no', '--force-window=no', '--vo=null', '--ao=null', '--sid=no',

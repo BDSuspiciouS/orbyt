@@ -122,18 +122,34 @@
     if (r.status === 403) throw new Error('This link no longer works. Scan the QR code in Orbyt again.');
     return r.json();
   }
+  // Dutch when Orbyt is set to Dutch
+  const NL = { 'Remote': 'Bediening', 'Channels': 'Zenders', 'Connecting…': 'Verbinden…', 'Back': 'Terug', 'Menu': 'Menu', 'Number': 'Nummer', 'Channel': 'Zender',
+    'Mute': 'Dempen', 'Muted': 'Gedempt', 'Record': 'Opnemen', 'Stop': 'Stop', 'Go': 'Ga', 'Search channels': 'Zenders zoeken', 'Loading channels…': 'Zenders laden…',
+    'Nothing playing': 'Er speelt niets', 'Live TV': 'Live tv', '● Recording': '● Opname', 'Pick a channel, or use the arrows to move through Orbyt': 'Kies een zender, of gebruik de pijlen om door Orbyt te bewegen',
+    'Favorites': 'Favorieten', 'Recently watched': 'Laatst bekeken', 'No channel found.': 'Geen zender gevonden.', 'No channels yet. Open Orbyt and log in first.': 'Nog geen zenders. Open Orbyt en log eerst in.',
+    "Can't reach Orbyt. Is it open, and are you on the same Wi-Fi?": 'Orbyt is niet bereikbaar. Staat het aan, en zit je op dezelfde wifi?',
+    'This link no longer works. Scan the QR code in Orbyt again.': 'Deze link werkt niet meer. Scan de QR-code in Orbyt opnieuw.' };
+  let lang = 'en';
+  const L = (t) => (lang === 'nl' && NL[t]) || t;
+  function translatePage() {
+    const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    let n; while ((n = w.nextNode())) { const t = n.nodeValue.trim(); if (t && NL[t]) n.nodeValue = n.nodeValue.replace(t, NL[t]); }
+    const q = document.querySelector('#q'); if (q) q.placeholder = L('Search channels');
+    document.documentElement.lang = 'nl';
+  }
   function render(s) {
     state = s || {};
-    $('#n-title').textContent = state.title || 'Nothing playing';
-    $('#n-sub').innerHTML = state.recording ? '<span class="rec">● Recording</span>' : esc(state.open ? (state.sub || (state.mode === 'live' ? 'Live TV' : '')) : 'Pick a channel, or use the arrows to move through Orbyt');
+    if (state.lang === 'nl' && lang !== 'nl') { lang = 'nl'; translatePage(); }
+    $('#n-title').textContent = state.title || L('Nothing playing');
+    $('#n-sub').innerHTML = state.recording ? `<span class="rec">${L('● Recording')}</span>` : esc(state.open ? (state.sub || (state.mode === 'live' ? L('Live TV') : '')) : L('Pick a channel, or use the arrows to move through Orbyt'));
     $('#n-img').style.backgroundImage = state.logo ? `url("${state.logo.replace(/"/g, '')}")` : '';
-    $('#vol').textContent = state.mute ? 'Muted' : (state.volume ?? 100) + '%';
+    $('#vol').textContent = state.mute ? L('Muted') : (state.volume ?? 100) + '%';
     $('#pp-ico').innerHTML = state.open && !state.paused ? '<path d="M8 5v14M16 5v14" stroke-width="3"/>' : '<path d="M8 5v14l11-7z" fill="currentColor" stroke="none"/>';
   }
   async function cmd(body) { buzz(); try { render(await api('/api/cmd', body)); } catch (e) { toast(e.message); } }
   async function poll() {
     if (document.hidden) return;
-    try { render(await api('/api/state')); } catch (e) { $('#n-sub').textContent = e.message.includes('QR') ? e.message : 'Can\'t reach Orbyt. Is it open, and are you on the same Wi-Fi?'; }
+    try { render(await api('/api/state')); } catch (e) { $('#n-sub').textContent = e.message.includes('QR') ? L(e.message) : L("Can't reach Orbyt. Is it open, and are you on the same Wi-Fi?"); }
   }
   setInterval(poll, 2000); poll();
   document.addEventListener('visibilitychange', poll);
@@ -170,14 +186,14 @@
   const row = (c) => `<button class="ch" data-id="${c.id}"><span class="n">${c.num || ''}</span><span class="img" style="${c.logo ? `background-image:url('${esc(c.logo).replace(/'/g, '')}')` : ''}"></span><b>${esc(c.name)}</b></button>`;
   function drawChannels() {
     const q = $('#q').value.trim().toLowerCase();
-    if (!groups.length) { $('#groups').innerHTML = '<div class="off">No channels yet. Open Orbyt and log in first.</div>'; return; }
+    if (!groups.length) { $('#groups').innerHTML = `<div class="off">${L('No channels yet. Open Orbyt and log in first.')}</div>`; return; }
     if (q) {
       const seen = new Set(), hits = [];
       for (const g of groups) for (const c of g.items) if (!seen.has(c.id) && (c.name.toLowerCase().includes(q) || String(c.num) === q)) { seen.add(c.id); hits.push(c); }
-      $('#groups').innerHTML = hits.length ? `<div class="group">${hits.slice(0, 80).map(row).join('')}</div>` : '<div class="off">No channel found.</div>';
+      $('#groups').innerHTML = hits.length ? `<div class="group">${hits.slice(0, 80).map(row).join('')}</div>` : `<div class="off">${L('No channel found.')}</div>`;
       return;
     }
-    $('#groups').innerHTML = groups.map((g, i) => `<div class="group"><h3>${esc(g.name)}</h3>${g.items.slice(0, 12).map(row).join('')}${g.items.length > 12 ? `<button class="more" data-more="${i}">Show all ${g.items.length}</button>` : ''}</div>`).join('');
+    $('#groups').innerHTML = groups.map((g, i) => `<div class="group"><h3>${esc(L(g.name))}</h3>${g.items.slice(0, 12).map(row).join('')}${g.items.length > 12 ? `<button class="more" data-more="${i}">${lang === "nl" ? "Alle" : "Show all"} ${g.items.length}</button>` : ''}</div>`).join('');
   }
   $('#q').oninput = drawChannels;
   $('#groups').addEventListener('click', (e) => {

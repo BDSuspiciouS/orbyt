@@ -636,3 +636,13 @@ label.chk b { color: var(--text); }
 .b-accs { display: grid; gap: 6px; margin: 4px 0 4px; }
 .b-accs div { display: flex; justify-content: space-between; gap: 14px; padding: 9px 12px; border-radius: 10px; background: var(--surface2); font-size: 13px; }
 .b-accs span { color: var(--muted); }
+
+/* ---------- 1.6: speed test ---------- */
+.sp-list { display: grid; gap: 8px; margin: 6px 0 2px; }
+.sp { display: grid; grid-template-columns: 70px 1fr auto; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 12px; background: var(--surface2); border: 1px solid var(--line); font-size: 13px; }
+.sp span { color: var(--muted); }
+.sp i { font-style: normal; font-weight: 700; font-size: 12px; padding: 3px 9px; border-radius: 99px; background: var(--surface3); }
+.sp.good i { color: #6fe3a5; background: rgba(60,200,130,.14); }
+.sp.meh i { color: #ffd18a; background: rgba(255,184,77,.14); }
+.sp.bad i { color: #ff9aab; background: rgba(255,77,109,.14); }
+.sp-verdict { min-height: 1em; }

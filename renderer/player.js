@@ -8,7 +8,7 @@ const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const norm = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
 const hms = (s) => { s = Math.max(0, Math.floor(s || 0)); const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = s % 60; return h ? `${h}:${String(m).padStart(2, '0')}:${String(x).padStart(2, '0')}` : `${m}:${String(x).padStart(2, '0')}`; };
-const clock = (ms) => new Date(ms).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+const clock = (ms) => new Date(ms).toLocaleTimeString(ORBYT_LOCALE, { hour: '2-digit', minute: '2-digit' });
 const call = (t, a) => pl.call(t, a).catch(() => {});
 
 const I = {
@@ -179,7 +179,7 @@ pl.on('pl:prop', ({ name, value }) => {
     case 'time-pos': case 'duration': case 'demuxer-cache-duration': case 'demuxer-cache-time': if (live() && name !== 'time-pos') break; renderTime(); break;
     case 'pause': renderPlay(); renderMini(); if (live() && value) { st.behind = true; renderTime(); } wake(); break;
     case 'volume': case 'mute': renderVol(); break;
-    case 'paused-for-cache': case 'cache-buffering-state': renderSpinner(); break;
+    case 'paused-for-cache': case 'cache-buffering-state': renderSpinner(); if (name === 'paused-for-cache' && value) slowCheck(); break;
     case 'track-list': case 'video-params/h': case 'video-codec': case 'hwdec-current': renderBadges(); if (st.menuOpen) buildMenu(); break;
     case 'speed': case 'audio-delay': case 'sub-delay': if (st.optsOpen) buildOpts(); break;
   }
@@ -478,6 +478,19 @@ function typeNumber(d) {
 function recall() {
   if (st.lastIndex == null || !st.queue || st.lastIndex >= st.queue.items.length) return osd('No previous channel yet', 1200);
   call('go', st.lastIndex);
+}
+
+// ---------- slow provider ----------
+// Stalling three times within two minutes on live TV: say so, and point at what can help.
+const stalls = []; let slowSaid = 0;
+function slowCheck() {
+  if (!live() || st.loading) return;
+  const n = Date.now();
+  stalls.push(n); while (stalls.length && n - stalls[0] > 120000) stalls.shift();
+  if (stalls.length >= 3 && n - slowSaid > 10 * 60000) {
+    slowSaid = n;
+    osd('This channel keeps buffering: your provider is slow right now. Try another quality on the channel page, or the speed test there.', 6000);
+  }
 }
 
 // ---------- keyboard ----------
