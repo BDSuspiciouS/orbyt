@@ -58,40 +58,9 @@ kbd { font: 600 10.5px var(--font); color: var(--ink-3); padding: 3px 7px; borde
 /* ---------- full-window screens ---------- */
 .screen { position: fixed; inset: 0; z-index: 10; }
 
-/* starting up: the mark with a small moon circling it */
-#loading { display: grid; place-items: center; }
-.loader-wrap { display: grid; justify-items: center; gap: 26px; color: var(--ink-3); font-size: 13.5px; }
-.orbit { position: relative; width: 132px; height: 132px; display: grid; place-items: center; }
-.orbit::before { content: ""; position: absolute; inset: 0; border-radius: 50%; border: 1px solid var(--stroke-2); mask-image: linear-gradient(120deg, #000, transparent 70%); }
-.orbit i { position: absolute; inset: 0; animation: spin 2.4s cubic-bezier(.6, .1, .4, .9) infinite; }
-.orbit i::after { content: ""; position: absolute; left: 50%; top: -4px; width: 8px; height: 8px; margin-left: -4px; border-radius: 50%; background: #fff; box-shadow: 0 0 18px 4px rgb(from var(--accent-3) r g b / .8); }
 .spinner { width: 30px; height: 30px; border-radius: 50%; border: 2.5px solid rgba(255, 255, 255, .1); border-top-color: #fff; animation: spin .8s linear infinite; }
-
-/* signing in */
-#login { display: grid; place-items: center; overflow-y: auto; padding: 60px 20px 30px; }
-.login-card { position: relative; width: 440px; padding: 38px 36px 30px; border-radius: var(--r-xl); display: grid; gap: 16px;
-  background: var(--glass); border: 1px solid var(--stroke-2); backdrop-filter: var(--blur);
-  box-shadow: var(--hi), 0 40px 100px -30px rgba(0, 0, 0, .8), 0 30px 120px -40px rgb(from var(--amb-1) r g b / .5); animation: rise .6s var(--ease-out); }
-.login-head { display: grid; justify-items: center; text-align: center; gap: 10px; margin-bottom: 6px; }
-.login-head h1 { font-size: var(--fs-6); letter-spacing: -.03em; margin-top: 12px; }
-.login-head p { color: var(--ink-3); }
-.login-card label { display: grid; gap: 7px; font-size: var(--fs-2); color: var(--ink-3); font-weight: 600; }
-.login-card label em { font-style: normal; font-weight: 500; color: var(--ink-4); margin-left: 4px; }
 .hint { text-align: center; color: var(--ink-3); font-size: 12px; }
 .form-error { background: rgb(from var(--bad) r g b / .12); color: #ff9aa9; border: 1px solid rgb(from var(--bad) r g b / .3); padding: 10px 13px; border-radius: var(--r-sm); font-size: 13px; }
-.src-tabs { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; padding: 4px; border-radius: var(--r-md); background: rgba(0, 0, 0, .28); border: 1px solid var(--stroke); }
-.src-tabs button { height: 34px; border-radius: var(--r-sm); font-size: 13px; font-weight: 600; color: var(--ink-3); transition: background var(--t-2), color var(--t-2); }
-.src-tabs button:hover { color: var(--ink); }
-.src-tabs button.active { background: var(--fill-3); color: #fff; box-shadow: var(--hi); }
-.src-pane { display: grid; gap: 14px; }
-.with-btn { display: flex; gap: 8px; }
-.with-btn input { flex: 1; min-width: 0; }
-.with-btn .btn { height: 44px; }
-.file-chip { display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 13px; border-radius: var(--r-sm); background: rgb(from var(--accent) r g b / .14); border: 1px solid rgb(from var(--accent) r g b / .34); font-size: 13px; }
-.file-chip span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.file-chip button { width: 26px; height: 26px; border-radius: 8px; display: grid; place-items: center; color: var(--ink-3); }
-.file-chip button:hover { background: var(--fill-2); color: #fff; }
-.file-chip svg { width: 15px; height: 15px; }
 @keyframes rise { from { opacity: 0; transform: translateY(16px) scale(.985); } }
 
 /* ---------- rail ---------- */

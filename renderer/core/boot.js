@@ -17,6 +17,41 @@ function useAccount(r) {
   epgCache.clear(); guideCache.clear();
 }
 
+// The sign-in screen is built here, so index.html stays a plain frame.
+$('#login').innerHTML = `
+<form id="login-form" class="login-card" autocomplete="off">
+  <div class="login-head">
+    <span class="logo big"></span>
+    <h1>Welcome to Orbyt</h1>
+    <p>Add the details your IPTV provider gave you.</p>
+  </div>
+  <div class="src-tabs" role="tablist">
+    <button type="button" data-src="xtream" class="active">Xtream Codes</button>
+    <button type="button" data-src="m3u">M3U playlist</button>
+    <button type="button" data-src="stalker">Portal (MAC)</button>
+  </div>
+  <div class="src-pane" data-pane="xtream">
+    <label>Server<input name="server" placeholder="http://server.tld:8080 or your full M3U link" spellcheck="false"></label>
+    <label>Username<input name="username" spellcheck="false"></label>
+    <label>Password<input name="password" type="password"></label>
+  </div>
+  <div class="src-pane hidden" data-pane="m3u">
+    <label>Playlist link<div class="with-btn"><input name="url" placeholder="https://… .m3u or .m3u8" spellcheck="false"><button type="button" class="btn small" id="pick-file">Choose file…</button></div></label>
+    <div id="file-chip" class="file-chip hidden"></div>
+    <label><span>TV guide (XMLTV) <em>optional</em></span><input name="epgUrl" placeholder="https://… .xml or .xml.gz (read from the playlist if left empty)" spellcheck="false"></label>
+  </div>
+  <div class="src-pane hidden" data-pane="stalker">
+    <label>Portal address<input name="portal" placeholder="http://portal.tld:8080/c/" spellcheck="false"></label>
+    <label>MAC address<input name="mac" placeholder="00:1A:79:00:00:00" spellcheck="false"></label>
+  </div>
+  <label><span>Name <em>optional</em></span><input name="acctName" placeholder="e.g. Living room, Sports package" spellcheck="false"></label>
+  <div id="login-error" class="form-error hidden"></div>
+  <button class="btn primary wide" type="submit"><span>Sign in</span></button>
+  <button class="btn ghost wide hidden" type="button" id="login-cancel">Cancel</button>
+  <p class="hint">Your details are stored encrypted on this PC and never leave it.</p>
+</form>
+  `;
+
 let loginSrc = 'xtream', loginFile = '';
 function setSrc(t) {
   loginSrc = t;
