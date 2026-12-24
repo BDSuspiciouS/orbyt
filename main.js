@@ -15,7 +15,22 @@ app.setAppUserModelId('app.orbyt.player');
 protocol.registerSchemesAsPrivileged([{ scheme: 'orbyt-img', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } }]);
 // Testing without disturbing whoever is at the PC: the windows open off screen, never take focus, and stay silent.
 const QUIET = !!process.env.ORBYT_QUIET;
-if (QUIET) for (const C of [BaseWindow, BrowserWindow]) { C.prototype.focus = function () {}; C.prototype.show = function () { this.showInactive(); }; }
+if (QUIET) {
+  for (const C of [BaseWindow, BrowserWindow]) {
+    C.prototype.focus = function () {};
+    C.prototype.show = function () { this.showInactive(); };
+    // Full screen would land on a real monitor, so while testing it is only remembered.
+    C.prototype.setFullScreen = function (v) { v = !!v; if (v === !!this.fakeFull) return; this.fakeFull = v; this.emit(v ? 'enter-full-screen' : 'leave-full-screen'); };
+    C.prototype.isFullScreen = function () { return !!this.fakeFull; };
+  }
+  // Nothing may pop up on the desktop: no notifications, no file or question windows, no browser, no folder.
+  Notification.prototype.show = function () {};
+  shell.openExternal = async () => {};
+  shell.openPath = async () => '';
+  dialog.showMessageBoxSync = () => 1;
+  dialog.showOpenDialog = async () => ({ canceled: true, filePaths: [] });
+  dialog.showSaveDialog = async () => ({ canceled: true });
+}
 if (process.env.ORBYT_DATA) app.setPath('userData', process.env.ORBYT_DATA); // separate profile for testing
 else {
   // Carry over login, favourites and progress from the earlier "Nova" build.
@@ -1155,7 +1170,7 @@ const { Tray } = require('electron');
 let tray = null, quitting = false;
 const startedHidden = process.argv.includes('--hidden');
 function makeTray() {
-  if (tray) return;
+  if (tray || QUIET) return;
   const icon = path.join(__dirname, 'build', process.platform === 'win32' ? 'icon.ico' : 'icon.png');
   try { tray = new Tray(icon); } catch { return; }
   tray.setToolTip('Orbyt');
@@ -1294,6 +1309,7 @@ const featureCtx = {
   get recorder() { return recorder; },
   readJson, writeJson,
 };
+if (QUIET) featureCtx.handle('test.size', (w, h) => { win.setSize(Math.round(w), Math.round(h)); return win.getContentBounds(); });
 {
   const dir = path.join(__dirname, 'src', 'features');
   let files = [];
@@ -1316,7 +1332,7 @@ function createWindow() {
   // Closing Orbyt stops recordings, so ask first.
   win.on('close', (e) => {
     // "Keep Orbyt in the tray": closing only hides the window, so planned recordings still happen
-    if ((settings.keepInTray || settings.autoStart) && !quitting) {
+    if ((settings.keepInTray || settings.autoStart) && !quitting && !QUIET) {
       e.preventDefault(); closePlayer(); closeMulti();
       if (win.isFullScreen()) win.setFullScreen(false);
       makeTray(); win.hide(); return;

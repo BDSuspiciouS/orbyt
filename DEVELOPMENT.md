@@ -96,7 +96,9 @@ addSettings({ id: 'sport', title: 'Sport', icon: I.ball, order: 60, keywords: 'm
   so Esc and a click outside count as "no".
 - `openPage(elementOrHtml, { onClose })` for a full page (a film, a series); `closePage()` goes back.
 - `openMenu(event, [{ label, icon, run, danger }, { sep: true }, { head: 'Title' }])`.
-- Never use `confirm()` or `alert()`: they cannot be styled or reached with a gamepad.
+- `await askConfirm('Delete this recording?', 'It goes to the Recycle Bin.', { ok: 'Delete', danger: true })` for a
+  yes-or-no question. Never use `confirm()`, `alert()` or `prompt()`: they cannot be styled or reached with a gamepad.
+- While something loads, show its shape: an element with class `skel` shimmers softly. No bare spinners.
 
 ### Text and Dutch
 

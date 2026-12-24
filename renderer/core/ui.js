@@ -46,6 +46,23 @@ function closeModal() {
   modalReturn = null;
 }
 const modalOpen = () => !$('#modal').classList.contains('hidden');
+// A yes-or-no question. Resolves true on yes; Esc, Cancel and a click outside all mean no.
+//   if (await askConfirm('Delete this recording?', 'It goes to the Recycle Bin.', { ok: 'Delete', danger: true })) ...
+function askConfirm(title, text = '', { ok = 'OK', cancel = 'Cancel', danger = false } = {}) {
+  return new Promise((resolve) => {
+    const card = openModal(`<div class="pin-card ask"><h2></h2><p></p><div class="row"><button class="btn" data-no></button><button class="btn ${danger ? 'danger' : 'primary'}" data-yes></button></div></div>`, { size: 'small' });
+    $('h2', card).textContent = title;
+    const p = $('p', card); p.textContent = text; if (!text) p.remove();
+    const no = $('[data-no]', card), yes = $('[data-yes]', card);
+    no.textContent = cancel; yes.textContent = ok;
+    let done = false;
+    const finish = (v) => { if (done) return; done = true; card._onClose = null; closeModal(); resolve(v); };
+    card._onClose = () => { if (!done) { done = true; resolve(false); } };
+    no.onclick = () => finish(false);
+    yes.onclick = () => finish(true);
+    setTimeout(() => (danger ? no : yes).focus(), 30);
+  });
+}
 $('#modal').addEventListener('mousedown', (e) => { if (e.target.id === 'modal') closeModal(); });
 // Tab stays inside the dialog that is open.
 document.addEventListener('keydown', (e) => {

@@ -23,6 +23,7 @@
 .btn[disabled] { opacity: .5; pointer-events: none; }
 .btn.on { color: #ff6b8b; border-color: rgb(255 107 139 / .4); background: rgb(255 107 139 / .12); }
 .btn.on svg { fill: currentColor; }
+.btn.danger { color: #ffb3c1; background: rgb(from var(--bad) r g b / .1); border-color: rgb(from var(--bad) r g b / .32); }
 .btn.danger:hover { background: rgb(from var(--bad) r g b / .16); border-color: rgb(from var(--bad) r g b / .5); color: #ffb3c1; }
 .btn.rec-on { color: #fff; background: var(--live); border-color: transparent; box-shadow: 0 10px 30px -10px rgb(from var(--live) r g b / .8); }
 .btn.sponsor { background: linear-gradient(135deg, #ff5f9e, #b44dff); border-color: transparent; color: #fff; box-shadow: 0 12px 34px -12px rgba(255, 95, 158, .7); }
@@ -103,6 +104,13 @@ select.input option { background: #141722; color: var(--ink); }
 .toast.err { border-color: rgb(from var(--bad) r g b / .4); }
 .toast.out { transition: opacity .25s, transform .25s var(--ease); opacity: 0; transform: translateY(-8px) scale(.97); }
 @keyframes toast-in { from { opacity: 0; transform: translateY(-14px) scale(.94); } }
+
+/* ---------- still loading: a soft block in the shape of what is coming ---------- */
+.skel { position: relative; overflow: hidden; border-radius: var(--r-sm); background: var(--fill); color: transparent !important; user-select: none; pointer-events: none; }
+.skel::after { content: ""; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 20%, rgba(255, 255, 255, .07) 50%, transparent 80%); transform: translateX(-100%); animation: skel 1.5s var(--ease) infinite; }
+@keyframes skel { to { transform: translateX(100%); } }
+:root[data-lite="1"] .skel::after { animation: none; }
+@media (prefers-reduced-motion: reduce) { .skel::after { animation: none; } }
 
 /* ---------- nothing here ---------- */
 .empty { color: var(--ink-3); padding: 40px 20px; text-align: center; font-size: 13.5px; }
