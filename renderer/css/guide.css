@@ -1,0 +1,45 @@
+/* ---- carried over from 1.x: restyle in the new look, then remove this banner ---- */
+/* ---------- TV guide ---------- */
+.view.guide { display: flex; flex-direction: column; height: 100%; }
+.g-head { display: flex; align-items: center; gap: 12px; padding: 22px 26px 14px; }
+.g-head h2 { margin: 0 8px 0 0; font-size: 22px; }
+.g-head select { max-width: 240px; }
+.g-legend { display: flex; align-items: center; gap: 7px; font-size: 12px; color: var(--muted); }
+.cu-dot { width: 8px; height: 8px; border-radius: 50%; background: #9d90ff; box-shadow: 0 0 8px rgba(157,144,255,.7); display: inline-block; flex: none; }
+.g-scroll { flex: 1; overflow: auto; position: relative; border-top: 1px solid var(--line); }
+.g-inner { position: relative; min-height: 100%; }
+.g-times { position: sticky; top: 0; z-index: 4; display: flex; height: 36px; background: var(--bg2); border-bottom: 1px solid var(--line); }
+.g-corner { position: sticky; left: 0; z-index: 5; width: 230px; flex: none; background: var(--bg2); border-right: 1px solid var(--line); }
+.g-axis { position: relative; }
+.g-axis span { position: absolute; top: 10px; transform: translateX(6px); font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.g-axis span::before { content: ''; position: absolute; left: -6px; top: -10px; height: 36px; width: 1px; background: var(--line); }
+.g-axis span.day { color: var(--text); font-weight: 650; }
+.g-row { display: flex; height: 62px; border-bottom: 1px solid var(--line); }
+.g-ch { position: sticky; left: 0; z-index: 3; width: 230px; flex: none; display: flex; align-items: center; gap: 10px; padding: 0 12px; background: var(--bg2); border-right: 1px solid var(--line); cursor: pointer; }
+.g-ch:hover { background: var(--surface); }
+.g-ch .n { width: 26px; font-size: 11.5px; color: var(--dim); text-align: right; font-variant-numeric: tabular-nums; flex: none; }
+.g-ch .ch-logo { width: 44px; height: 34px; flex: none; }
+.g-ch b { font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
+.g-lane { position: relative; flex: none; }
+.g-prog { position: absolute; top: 5px; bottom: 5px; padding: 7px 10px; border-radius: 9px; text-align: left; overflow: hidden; background: var(--surface); border: 1px solid var(--line); transition: background .12s, border-color .12s; }
+.g-prog:hover { background: var(--surface3); border-color: var(--line2); }
+.g-prog b { display: block; font-size: 12.8px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.g-prog span { display: block; font-size: 11.2px; color: var(--muted); white-space: nowrap; overflow: hidden; margin-top: 2px; }
+.g-prog.past { background: transparent; }
+.g-prog.past b { color: var(--muted); font-weight: 500; }
+.g-prog.cu { border-color: rgba(157,144,255,.28); }
+.g-prog.cu::after { content: ''; position: absolute; right: 8px; top: 9px; width: 6px; height: 6px; border-radius: 50%; background: #9d90ff; }
+.g-prog.now { background: linear-gradient(90deg, rgba(124,108,255,.22), rgba(79,139,255,.12)); border-color: rgba(124,108,255,.45); }
+.g-prog.now i { position: absolute; left: 0; bottom: 0; height: 2px; background: var(--grad); }
+.g-none { position: absolute; top: 21px; font-size: 12px; color: var(--dim); white-space: nowrap; }
+.g-nowline { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--live); box-shadow: 0 0 10px rgba(255,77,109,.6); z-index: 2; pointer-events: none; }
+.g-nowline::before { content: ''; position: absolute; top: 30px; left: -4px; width: 10px; height: 10px; border-radius: 50%; background: var(--live); }
+.g-rows .empty.big { position: sticky; left: 0; width: 100vw; max-width: 900px; }
+.ch-list:focus, .ch-list:focus-visible { outline: none; }
+.epg-day { box-shadow: 0 -14px 0 var(--bg2); }
+
+.g-prog.rem { border-color: rgba(255,196,84,.45); background: linear-gradient(90deg, rgba(255,196,84,.10), var(--surface) 60%); }
+.g-prog.rem::before { content: ''; position: absolute; right: 8px; top: 8px; width: 7px; height: 7px; border-radius: 50%; background: #ffc454; box-shadow: 0 0 8px rgba(255,196,84,.7); }
+.prog-modal .row { display: flex; gap: 10px; flex-wrap: wrap; }
+.g-prog.recs { border-color: rgba(255,77,109,.5); }
+.g-prog.recs::before { content: ''; position: absolute; right: 8px; bottom: 8px; width: 7px; height: 7px; border-radius: 50%; background: #ff4d6d; box-shadow: 0 0 8px rgba(255,77,109,.8); }

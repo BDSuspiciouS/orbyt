@@ -72,8 +72,10 @@ contextBridge.exposeInMainWorld('orbyt', {
   appInfo: () => call('app:info'),
   checkUpdate: () => call('update:check'),
   installUpdate: () => call('update:install'),
+  // newer features: orbyt.x('name', ...args) runs a command from src/features, orbyt.on('x:name', cb) listens to it
+  x: (name, ...a) => call('x', name, ...a),
   on: (ch, cb) => {
     const allowed = ['player:state', 'progress', 'update', 'reminder', 'reminder:open', 'rec:change', 'rec:open', 'rec:failed', 'tv:mode', 'remote:key', 'remote:play', 'nav:go'];
-    if (allowed.includes(ch)) ipcRenderer.on(ch, (_e, d) => cb(d));
+    if (allowed.includes(ch) || /^x:[\w.:-]{1,60}$/.test(ch)) ipcRenderer.on(ch, (_e, d) => cb(d));
   },
 });

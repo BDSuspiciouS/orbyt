@@ -1,0 +1,154 @@
+/* Orbyt 2 design language, "Aurora". A near-black room; the colour comes from what is on screen.
+   Everything visual is built from the values in this file. */
+
+/* colours that can glide from one value to the next */
+@property --amb-1 { syntax: '<color>'; inherits: true; initial-value: #7c6cff; }
+@property --amb-2 { syntax: '<color>'; inherits: true; initial-value: #2fd6f0; }
+@property --amb-3 { syntax: '<color>'; inherits: true; initial-value: #ff4d8c; }
+@property --c { syntax: '<color>'; inherits: true; initial-value: #8f7dff; }
+
+:root {
+  color-scheme: dark;
+
+  /* canvas, from the room itself up to things that sit on top of it */
+  --bg: #040509;
+  --bg-1: #080a11;
+  --bg-2: #0d1018;
+  --bg-3: #141824;
+  --bg-4: #1c2131;
+
+  /* ink: four steps, the last one is for decoration only (it is too faint to read) */
+  --ink: #f5f7fc;
+  --ink-2: rgba(245, 247, 252, .76);
+  --ink-3: rgba(245, 247, 252, .56);
+  --ink-4: rgba(245, 247, 252, .32);
+
+  /* surfaces drawn with light instead of borders */
+  --fill: rgba(255, 255, 255, .055);
+  --fill-2: rgba(255, 255, 255, .09);
+  --fill-3: rgba(255, 255, 255, .14);
+  --stroke: rgba(255, 255, 255, .075);
+  --stroke-2: rgba(255, 255, 255, .15);
+  --stroke-3: rgba(255, 255, 255, .26);
+  --hi: inset 0 1px 0 rgba(255, 255, 255, .08);
+
+  /* glass: only for the navigation layer, menus, the command bar and sheets */
+  --glass: rgba(17, 19, 30, .62);
+  --glass-2: rgba(28, 31, 46, .72);
+  --glass-solid: #11131d;
+  --blur: blur(34px) saturate(165%);
+
+  /* accent: one family, set by the theme */
+  --accent: #8f7dff;
+  --accent-2: #4f8bff;
+  --accent-3: #32d6f0;
+  --grad: linear-gradient(135deg, var(--accent) 0%, var(--accent-2) 52%, var(--accent-3) 100%);
+  --on-accent: #fff;
+
+  /* meaning */
+  --live: #ff3d5e;
+  --ok: #35d79b;
+  --warn: #ffb648;
+  --bad: #ff5d73;
+  --gold: #ffc94d;
+
+  /* radius family */
+  --r-xs: 8px;
+  --r-sm: 12px;
+  --r-md: 16px;
+  --r-lg: 22px;
+  --r-xl: 30px;
+  --r-full: 999px;
+
+  /* layout */
+  --top-h: 48px;
+  --rail-w: 72px;
+  --view-x: 96px;
+  --pad: 28px;
+
+  /* type */
+  --font: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --display: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+  --fs-1: 11.5px;
+  --fs-2: 12.5px;
+  --fs-3: 14px;
+  --fs-4: 16px;
+  --fs-5: 20px;
+  --fs-6: 28px;
+  --fs-7: 40px;
+  --fs-8: 56px;
+
+  /* motion */
+  --t-1: .1s;
+  --t-2: .18s;
+  --t-3: .28s;
+  --t-4: .42s;
+  --ease: cubic-bezier(.2, .8, .2, 1);
+  --ease-out: cubic-bezier(.16, 1, .3, 1);
+  --spring: linear(0, 0.013 1.2%, 0.041 2.4%, 0.131 4.7%, 0.218 6.5%, 0.347 8.9%, 0.480 11.2%, 0.636 14.2%, 0.747 16.6%, 0.862 19.5%, 0.949 22.5%, 1.020 26.0%, 1.055 29.0%, 1.074 32.5%, 1.076 35.5%, 1.069 39.1%, 1.055 42.6%, 1.038 46.7%, 1.024 50.3%, 1.012 53.8%, 1.003 58.0%, 0.998 61.5%, 0.995 65.7%, 0.994 69.8%, 0.995 74.0%, 0.996 78.1%, 0.997 82.2%, 0.999 87.0%, 0.999 91.1%, 1.000 95.3%, 1);
+  --snappy: linear(0, 0.006 0.8%, 0.030 2.3%, 0.093 4.6%, 0.175 6.9%, 0.266 9.2%, 0.359 11.5%, 0.450 13.8%, 0.561 16.9%, 0.659 20.0%, 0.741 23.1%, 0.808 26.2%, 0.861 29.2%, 0.902 32.3%, 0.934 35.4%, 0.962 39.2%, 0.980 43.1%, 0.990 46.2%, 0.998 50.0%, 1.002 53.8%, 1.004 57.7%, 1.004 61.5%, 1.004 66.2%, 1.003 70.0%, 1.003 73.8%, 1.002 78.5%, 1.002 82.3%, 1.001 86.9%, 1.001 90.8%, 1.000 95.4%, 1);
+
+  /* the room's light; the app sets these from the artwork in view */
+  --amb-1: #7c6cff;
+  --amb-2: #2fd6f0;
+  --amb-3: #ff4d8c;
+  transition: --amb-1 1.3s var(--ease), --amb-2 1.3s var(--ease), --amb-3 1.3s var(--ease);
+
+  /* names the screens written before 2.0 still use */
+  --bg2: var(--bg-1);
+  --surface: var(--bg-2);
+  --surface2: var(--bg-3);
+  --surface3: var(--bg-4);
+  --line: var(--stroke);
+  --line2: var(--stroke-2);
+  --text: var(--ink);
+  --muted: var(--ink-3);
+  --dim: rgba(245, 247, 252, .48);
+  --accent2: var(--accent-3);
+  --r: 14px;
+}
+
+/* themes: an accent family and the room's resting light */
+:root[data-theme="ocean"] { --accent: #4f9dff; --accent-2: #2fc4f0; --accent-3: #35e0c0; }
+:root[data-theme="ember"] { --accent: #ff7a59; --accent-2: #ff4d8c; --accent-3: #ffb648; }
+:root[data-theme="forest"] { --accent: #35d79b; --accent-2: #2fb8d6; --accent-3: #b6e36a; }
+:root[data-theme="rose"] { --accent: #ff6fa8; --accent-2: #c77dff; --accent-3: #ff9d6c; }
+:root[data-theme="mono"] { --accent: #c9cfdd; --accent-2: #8e97ab; --accent-3: #e9edf6; --on-accent: #07080d; }
+/* true black for OLED screens: no glow in the room, no grain */
+:root[data-black="1"] { --bg: #000; --bg-1: #05060a; --bg-2: #0a0c12; }
+:root[data-black="1"] #aurora, :root[data-black="1"] #grain { display: none; }
+
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; }
+body { background: var(--bg); color: var(--ink); font: var(--fs-3)/1.5 var(--font); -webkit-font-smoothing: antialiased; user-select: none; cursor: default; }
+h1, h2, h3, h4 { font-family: var(--display); margin: 0; font-weight: 650; letter-spacing: -.015em; }
+p { margin: 0; }
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; padding: 0; text-align: inherit; }
+input, textarea, select { font: inherit; color: inherit; }
+img { display: block; }
+svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+svg.fill, svg .f { fill: currentColor; stroke: none; }
+.hidden { display: none !important; }
+.grow { flex: 1; }
+[translate="no"] { unicode-bidi: isolate; }
+
+/* one focus ring everywhere: white, outside the shape */
+:focus { outline: none; }
+:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+input:focus-visible, textarea:focus-visible { outline: none; }
+
+/* scrollbars: thin, quiet, only as bright as needed */
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, .1); border-radius: 10px; border: 3px solid transparent; background-clip: padding-box; }
+::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, .22); border: 3px solid transparent; background-clip: padding-box; }
+::-webkit-scrollbar-corner { background: transparent; }
+::selection { background: rgb(from var(--accent) r g b / .45); }
+
+/* "Quiet effects" and people who asked Windows for less motion: no drifting light, no springs */
+:root[data-lite="1"] #aurora i { animation: none !important; }
+:root[data-lite="1"] #grain { display: none; }
+:root[data-lite="1"] { --blur: none; --glass: var(--glass-solid); --glass-2: #171a27; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .001s !important; animation-iteration-count: 1 !important; transition-duration: .001s !important; scroll-behavior: auto !important; }
+}
+:root[data-lite="1"] *, :root[data-lite="1"] *::before, :root[data-lite="1"] *::after { transition-timing-function: ease-out !important; }

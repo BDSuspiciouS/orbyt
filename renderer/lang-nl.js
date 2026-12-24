@@ -666,4 +666,6 @@
     ['Use ', /^Use (SD|HD|FHD|UHD|4K|Stream)$/, '$1 gebruiken'],
     ['The server answered', /^The server answered (\d+)$/, 'De server antwoordde $1'],
   );
+  // Each part of Orbyt keeps its own Dutch in renderer/lang/nl-<part>.js and adds it here.
+  window.ORBYT_NL_ADD = (d) => { Object.assign(window.ORBYT_NL.exact, d.exact || {}); window.ORBYT_NL.patterns.push(...(d.patterns || [])); };
 })();

@@ -1,4 +1,4 @@
-const { app, BaseWindow, BrowserWindow, ipcMain, safeStorage, shell, Menu, dialog, Notification } = require('electron');
+const { app, BaseWindow, BrowserWindow, ipcMain, safeStorage, shell, Menu, dialog, Notification, protocol, net } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
@@ -9,6 +9,10 @@ const { Recorder } = require('./src/recorder');
 const { wrapGuide, unwrapGuide } = require('./src/guidex');
 
 app.setName('Orbyt');
+// The same id as the installer's shortcut, so Windows groups the taskbar button, jump list and notifications under Orbyt.
+app.setAppUserModelId('app.orbyt.player');
+// Artwork can be read through orbyt-img:// so the window may look at its colours (see the image handler below).
+protocol.registerSchemesAsPrivileged([{ scheme: 'orbyt-img', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } }]);
 if (process.env.ORBYT_DATA) app.setPath('userData', process.env.ORBYT_DATA); // separate profile for testing
 else {
   // Carry over login, favourites and progress from the earlier "Nova" build.
@@ -125,7 +129,7 @@ const sendCtrl = (ch, data) => { if (ctrlWin && !ctrlWin.isDestroyed()) ctrlWin.
 // The player lives inside the Orbyt window: videoWin (mpv draws into it) sits exactly over the
 // app below the title bar, and ctrlWin (transparent) carries Orbyt's own controls on top of the video.
 let videoWin = null, ctrlWin = null, publicQueue = null, props = {}, lastTimeSent = 0;
-const TITLE_H = 38;
+const TITLE_H = 48;
 const playerOpen = () => !!(videoWin && !videoWin.isDestroyed());
 
 let mini = false; // mini player: a small window in the corner while you browse the app
@@ -796,7 +800,7 @@ const mvHandlers = {
   channels: async () => {
     const [cats, list] = await Promise.all([xt.categories('live'), xt.list('live')]);
     // hidden and PIN-locked categories stay out of the picker
-    const ADULT = /\b(adult|adults|xxx|18\+|\+18|porn|erotic|for adults)\b/i;
+    const ADULT = /(^|[^a-z0-9])(adults?|xxx|porn|erotic|for adults)(?![a-z0-9])|(^|[^0-9])(18\s?\+|\+\s?18)(?![0-9])/i;
     const hidden = new Set([...user.hidden.live, ...user.locked.live].map(String));
     if (settings.pinHash && settings.lockAdult) for (const c of cats) if (ADULT.test(c.name)) hidden.add(String(c.id));
     return { cats: cats.filter((c) => !hidden.has(String(c.id))), list: list.filter((c) => !hidden.has(String(c.cat))).map((c) => ({ id: c.id, name: c.name, logo: c.logo, num: c.num, cat: c.cat, epg: c.epg })) };
@@ -1236,12 +1240,70 @@ handle('lang:set', (lang) => {
   return settings.lang;
 });
 
+// ---------- artwork ----------
+// orbyt-img://i/?u=<link> hands a logo or poster to the window with permission to read its pixels.
+// That is how the background takes on the colours of what you are looking at. Pictures only, over
+// http(s) only, and never more than a few megabytes.
+const IMG_MAX = 6 * 1024 * 1024;
+function serveImages() {
+  protocol.handle('orbyt-img', async (req) => {
+    const deny = (status) => new Response('', { status });
+    let target = '';
+    try { target = new URL(req.url).searchParams.get('u') || ''; } catch { return deny(400); }
+    if (req.method !== 'GET' || !/^https?:\/\//i.test(target)) return deny(400);
+    try {
+      const r = await net.fetch(target, { redirect: 'follow', signal: AbortSignal.timeout(15000), headers: settings.userAgent ? { 'User-Agent': settings.userAgent } : {} });
+      if (!r.ok) return deny(r.status);
+      const type = (r.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+      if (type && !type.startsWith('image/') && type !== 'application/octet-stream' && type !== 'binary/octet-stream') return deny(415);
+      if (+r.headers.get('content-length') > IMG_MAX) return deny(413);
+      const buf = Buffer.from(await r.arrayBuffer());
+      if (buf.length > IMG_MAX) return deny(413);
+      return new Response(buf, { status: 200, headers: { 'content-type': type && type.startsWith('image/') ? type : 'image/png', 'access-control-allow-origin': '*', 'cache-control': 'max-age=604800' } });
+    } catch { return deny(502); }
+  });
+}
+
+// ---------- features ----------
+// Newer parts of Orbyt live in src/features/*.js. Each file exports register(ctx) and adds its own
+// commands; the window reaches them with orbyt.x('name', ...) and listens with orbyt.on('x:name', ...).
+const xHandlers = new Map();
+const readyFns = [], windowFns = [];
+ipcMain.handle('x', async (e, name, ...a) => {
+  if (!win || e.sender !== win.webContents) return { ok: false, error: 'Not allowed here.' };
+  const fn = xHandlers.get(String(name));
+  if (!fn) return { ok: false, error: 'Unknown command: ' + name };
+  try { return { ok: true, data: await fn(...a) }; } catch (err) { return { ok: false, error: err.message || String(err) }; }
+});
+const featureCtx = {
+  app, DATA, mpv, path, fs,
+  handle: (name, fn) => { if (xHandlers.has(name)) throw new Error('Command defined twice: ' + name); xHandlers.set(name, fn); },
+  send: (ch, data) => send('x:' + ch, data),
+  onReady: (fn) => readyFns.push(fn),
+  onWindow: (fn) => windowFns.push(fn),
+  get win() { return win; },
+  get settings() { return settings; },
+  saveSettings: (patch) => { Object.assign(settings, patch); writeJson(SETTINGS_FILE, settings); return settings; },
+  get user() { return user; },
+  saveUser: () => saveUser(),
+  get source() { return xt; },
+  get activeId() { return activeId; },
+  get recorder() { return recorder; },
+  readJson, writeJson,
+};
+{
+  const dir = path.join(__dirname, 'src', 'features');
+  let files = [];
+  try { files = fs.readdirSync(dir).filter((f) => f.endsWith('.js')).sort(); } catch {}
+  for (const f of files) require(path.join(dir, f)).register(featureCtx);
+}
+
 function createWindow() {
   win = new BrowserWindow({
     width: 1480, height: 900, minWidth: 1100, minHeight: 680,
-    backgroundColor: '#07080c', title: 'Orbyt', show: false,
+    backgroundColor: '#040509', title: 'Orbyt', show: false,
     titleBarStyle: 'hidden',
-    titleBarOverlay: { color: '#07080c', symbolColor: '#9aa3b5', height: 38 },
+    titleBarOverlay: { color: '#00000000', symbolColor: '#aab2c5', height: TITLE_H },
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false },
   });
   win.once('ready-to-show', () => { if (!startedHidden) win.show(); });
@@ -1265,6 +1327,7 @@ function createWindow() {
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.webContents.on('will-navigate', (e) => e.preventDefault());
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
+  for (const fn of windowFns) fn(win);
 }
 
 Menu.setApplicationMenu(null);
@@ -1272,5 +1335,5 @@ Menu.setApplicationMenu(null);
 if (!app.requestSingleInstanceLock()) app.quit();
 app.on('second-instance', () => { if (win) { win.show(); if (win.isMinimized()) win.restore(); win.focus(); } });
 app.on('before-quit', () => { quitting = true; });
-app.whenReady().then(() => { createWindow(); initUpdater(); applyRemote(); applyStartup(); });
+app.whenReady().then(() => { serveImages(); for (const fn of readyFns) fn(); createWindow(); initUpdater(); applyRemote(); applyStartup(); });
 app.on('window-all-closed', () => { stopRemote(); mpv.stop(); closeMulti(); recorder.stopAll(); app.quit(); });
