@@ -215,6 +215,15 @@ async function record() {
 }
 function multiview() { if (live()) call('multiview'); }
 pl.on('pl:mini', setMini);
+// The player has a few shapes: full, docked in a screen ('stage') and small in the corner ('mini').
+pl.on('pl:shape', (sh) => { st.shape = sh; document.body.dataset.shape = sh; });
+// While the picture glides from one shape to another the controls stay out of the way.
+pl.on('pl:moving', (v) => document.body.classList.toggle('moving', !!v));
+// A click on the small picture brings the full player back; the wheel scrolls the page under it.
+document.addEventListener('click', (e) => { if (st.mini && !e.target.closest('button')) call('expand'); });
+document.addEventListener('wheel', (e) => { if (st.mini) { e.preventDefault(); call('wheel', { x: e.clientX, y: e.clientY, dx: e.deltaX, dy: e.deltaY }); } }, { passive: false });
+// Leaving the full player: live TV keeps playing (docked in the screen behind it, or in the corner); a film stops.
+function leave() { if (live()) call('dock'); else close(); }
 pl.on('pl:rec', (r) => { st.rec = r; renderRec(); });
 $('#minibtn').onclick = () => call('mini', true);
 $('#m-expand').onclick = () => call('mini', false);
@@ -504,7 +513,7 @@ document.addEventListener('keydown', (e) => {
     if (st.optsOpen) return toggleOpts(false);
     if (st.panelOpen) return togglePanel(false);
     if (st.fullscreen) return fullscreen();
-    return close();
+    return leave();
   }
   if (typing) {
     if (e.key === 'Enter' && panelItems[0]) call('go', panelItems[0].i);
@@ -526,7 +535,7 @@ document.addEventListener('keydown', (e) => {
   else if (/^[0-9]$/.test(e.key)) typeNumber(e.key);
   else if (k === '[' && !live()) { const v = Math.max(0.25, (+st.props.speed || 1) - 0.25); call('speed', v); osd(`Speed ${v}×`, 900); }
   else if (k === ']' && !live()) { const v = Math.min(3, (+st.props.speed || 1) + 0.25); call('speed', v); osd(`Speed ${v}×`, 900); }
-  else if (k === 'backspace') close();
+  else if (k === 'backspace') leave();
   else if (k === 'arrowleft') seek(e.shiftKey ? -60 : -10);
   else if (k === 'arrowright') seek(e.shiftKey ? 60 : 10);
   else if (k === 'arrowup') { e.preventDefault(); live() ? step(-1) : (setVol((st.props.volume ?? 100) + 5), osd(`Volume ${st.props.volume}%`, 900)); }
@@ -544,7 +553,7 @@ pl.on('pl:key', (k) => {
 // ---------- start ----------
 (async () => {
   const s = await pl.call('snapshot').catch(() => null);
-  if (s) { st.props = s.props || {}; st.fullscreen = s.fullscreen; st.loading = s.loading; st.rec = s.recording || null; st.onlineSubs = !!s.onlineSubs; setMini(s.mini); if (s.queue) { st.queue = s.queue; buildPanel(); loadEpg(); } }
+  if (s) { st.props = s.props || {}; st.fullscreen = s.fullscreen; st.loading = s.loading; st.rec = s.recording || null; st.onlineSubs = !!s.onlineSubs; st.shape = s.shape || 'full'; document.body.dataset.shape = st.shape; setMini(s.mini); if (s.queue) { st.queue = s.queue; buildPanel(); loadEpg(); } }
   st.sleepAt = (await pl.call('sleepAt').catch(() => 0)) || 0; renderSleep();
   renderAll(); wake();
 })();

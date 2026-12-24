@@ -197,3 +197,9 @@ body.mini #spinner span { display: none; }
 .os-list .m-item span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .m-item.online { color: #b3a9ff; }
 .m-item.busy { opacity: .5; pointer-events: none; }
+
+/* the picture is gliding to another shape: nothing of ours in the way */
+body.moving #ui { opacity: 0 !important; transition: none !important; }
+body.mini { cursor: pointer; }
+body[data-shape="stage"], body[data-shape="stage"] #ui { border-radius: 8px; }
+body[data-shape="mini"], body[data-shape="mini"] #ui { border-radius: 8px; }

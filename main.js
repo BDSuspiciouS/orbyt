@@ -1,10 +1,10 @@
-const { app, BaseWindow, BrowserWindow, ipcMain, safeStorage, shell, Menu, dialog, Notification, protocol, net } = require('electron');
+const { app, BaseWindow, BrowserWindow, ipcMain, safeStorage, shell, Menu, dialog, Notification, protocol, net, nativeImage, screen } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
 const { Xtream, parseM3uLink } = require('./src/xtream');
 const { Mpv } = require('./src/mpv');
-const { raiseVideo } = require('./src/win32');
+const { raiseVideo, setCorners, captureWindow, windowRect } = require('./src/win32');
 const { Recorder } = require('./src/recorder');
 const { wrapGuide, unwrapGuide } = require('./src/guidex');
 
@@ -144,33 +144,129 @@ const mpv = new Mpv(() => settings, path.join(DATA, 'mpv'));
 const send = (ch, data) => { if (win && !win.isDestroyed()) win.webContents.send(ch, data); };
 const sendCtrl = (ch, data) => { if (ctrlWin && !ctrlWin.isDestroyed()) ctrlWin.webContents.send(ch, data); };
 
-// The player lives inside the Orbyt window: videoWin (mpv draws into it) sits exactly over the
-// app below the title bar, and ctrlWin (transparent) carries Orbyt's own controls on top of the video.
+// The player lives inside the Orbyt window: videoWin (mpv draws into it) lies over the app, and ctrlWin
+// (transparent) carries Orbyt's own controls on top of the video. It is one player in a few shapes:
+//   full   covers the app below the title bar
+//   stage  docked in the place the current screen offers (see renderer/core/stage.js)
+//   mini   small, in the corner, on screens without a place
+// Going from one shape to another, the picture glides there; the stream never stops.
 let videoWin = null, ctrlWin = null, publicQueue = null, props = {}, lastTimeSent = 0;
 const TITLE_H = 48;
 const playerOpen = () => !!(videoWin && !videoWin.isDestroyed());
 
-let mini = false; // mini player: a small window in the corner while you browse the app
-function playerBounds() {
+let shape = 'full';
+let slot = null;     // the place the current screen offers: { x, y, width, height } inside the window, or null
+let veiled = false;  // hidden for a moment because something in the app lies over the picture, or the page scrolls
+let moving = null;   // the timer of a glide that is under way
+let lastStill = null, cornersOk = false;
+// Only live TV docks inside a screen; a film or a recording that you shrink goes to the corner.
+const liveNow = () => !!publicQueue && publicQueue.mode === 'live';
+const dockShape = () => (slot && liveNow() ? 'stage' : 'mini');
+
+function playerBounds(sh = shape) {
   const b = win.getContentBounds();
-  if (win.isFullScreen()) return b;
-  if (mini) {
+  if (sh === 'stage' && slot) return { x: b.x + slot.x, y: b.y + slot.y, width: slot.width, height: slot.height };
+  if (sh !== 'full') {
     const w = Math.round(Math.max(320, Math.min(460, b.width * 0.32))), h = Math.round(w * 9 / 16);
     return { x: b.x + b.width - w - 22, y: b.y + b.height - h - 22, width: w, height: h };
   }
+  if (win.isFullScreen()) return b;
   return { x: b.x, y: b.y + TITLE_H, width: b.width, height: Math.max(100, b.height - TITLE_H) };
 }
-function syncPlayer() {
-  if (!playerOpen()) return;
-  const b = playerBounds();
+function placePlayer(b) {
   videoWin.setBounds(b);
-  fixVideoLayer();
   if (ctrlWin && !ctrlWin.isDestroyed()) ctrlWin.setBounds(b);
+}
+function syncPlayer() {
+  if (!playerOpen() || moving) return;
+  placePlayer(playerBounds());
+  fixVideoLayer();
+}
+// Tells both windows what shape the player has. The page also learns where the picture is, so it can keep clear of it.
+function announceShape() {
+  const open = playerOpen();
+  sendCtrl('pl:shape', shape);
+  sendCtrl('pl:mini', shape !== 'full');
+  let rect = null;
+  if (open && win && !win.isDestroyed()) {
+    const b = win.getContentBounds(), p = playerBounds(), z = win.webContents.getZoomFactor() || 1;
+    rect = { x: (p.x - b.x) / z, y: (p.y - b.y) / z, width: p.width / z, height: p.height / z };
+  }
+  send('x:stage.shape', { shape: open ? shape : null, rect, veiled });
+}
+// Small shapes look like part of the page: rounded, and a click on them never takes the keyboard away from the app.
+function dressPlayer() {
+  const small = shape !== 'full';
+  try { cornersOk = setCorners(wid(), small); } catch { cornersOk = false; }
+  try { ctrlWin.setFocusable(!small); } catch {}
+}
+function glidePlayer(done) {
+  clearInterval(moving);
+  const from = videoWin.getBounds(), t0 = Date.now(), ms = 300;
+  let n = 0;
+  sendCtrl('pl:moving', true);
+  moving = setInterval(() => {
+    if (!playerOpen()) { clearInterval(moving); moving = null; return; }
+    const k = Math.min(1, (Date.now() - t0) / ms), e = 1 - Math.pow(1 - k, 4);
+    const to = playerBounds();   // asked again every step: the place may still be settling
+    if (k < 1) {
+      videoWin.setBounds({ x: Math.round(from.x + (to.x - from.x) * e), y: Math.round(from.y + (to.y - from.y) * e),
+        width: Math.max(16, Math.round(from.width + (to.width - from.width) * e)), height: Math.max(9, Math.round(from.height + (to.height - from.height) * e)) });
+      if (++n % 5 === 0) { try { raiseVideo(wid()); } catch {} }
+      return;
+    }
+    clearInterval(moving); moving = null;
+    placePlayer(to);
+    fixVideoLayer();
+    sendCtrl('pl:moving', false);
+    if (done) done();
+  }, 8);
+}
+function setShape(next, opts = {}) {
+  if (next === 'stage') next = dockShape();
+  const was = shape;
+  shape = next;
+  if (!playerOpen()) return shape;
+  if (next !== 'full' && win.isFullScreen()) win.setFullScreen(false);
+  if (next === 'full' && veiled) setVeil(false);
+  dressPlayer();
+  announceShape();
+  const settle = () => { if (shape === 'full') { if (ctrlWin && !ctrlWin.isDestroyed()) ctrlWin.focus(); } else if (win && !win.isDestroyed()) win.focus(); announceShape(); };
+  if (was !== next && opts.animate !== false && !veiled) glidePlayer(settle);
+  else { clearInterval(moving); moving = null; sendCtrl('pl:moving', false); placePlayer(playerBounds()); fixVideoLayer(); settle(); }
+  return shape;
+}
+// Something in the app has to lie over the picture for a moment (a dialog, a menu), or the page is scrolling:
+// the video steps aside and the page shows a still of the last frame in its place. Sound goes on.
+function setVeil(v) {
+  v = !!v && shape !== 'full';
+  if (v === veiled) return veiled;
+  veiled = v;
+  if (!playerOpen()) return veiled;
+  if (v) { clearInterval(moving); moving = null; sendCtrl('pl:moving', false); ctrlWin.hide(); videoWin.hide(); }
+  else { placePlayer(playerBounds()); videoWin.showInactive(); ctrlWin.showInactive(); fixVideoLayer(); }
+  announceShape();
+  return veiled;
+}
+// A still of what the video shows right now, small enough to hand to the page.
+function stillFrame() {
+  if (!playerOpen()) return null;
+  if (veiled) return lastStill;
+  let c = null;
+  try { c = captureWindow(wid()); } catch {}
+  if (!c) return lastStill;
+  for (let i = 3; i < c.data.length; i += 4) c.data[i] = 255;
+  let img = nativeImage.createFromBitmap(c.data, { width: c.width, height: c.height });
+  if (c.width > 1100) img = img.resize({ width: 1100, quality: 'good' });
+  lastStill = 'data:image/jpeg;base64,' + img.toJPEG(84).toString('base64');
+  return lastStill;
 }
 
 async function openPlayer() {
   closeMulti();
-  if (playerOpen()) { if (!mini) ctrlWin.focus(); return; }
+  if (playerOpen()) { if (shape === 'full') ctrlWin.focus(); return; }
+  if (shape === 'stage') shape = dockShape();
+  veiled = false; lastStill = null;
   const b = playerBounds();
   const common = { ...b, frame: false, show: false, resizable: false, movable: false, minimizable: false, maximizable: false,
     fullscreenable: false, skipTaskbar: true, hasShadow: false, roundedCorners: false, thickFrame: false };
@@ -183,9 +279,12 @@ async function openPlayer() {
   const ready = new Promise((r) => ctrlWin.webContents.once('did-finish-load', r));
   ctrlWin.loadFile(path.join(__dirname, 'renderer', 'player.html'));
   await ready;
+  if (!playerOpen()) return;
+  dressPlayer();
+  placePlayer(playerBounds());
   videoWin.showInactive();
-  ctrlWin.show();
-  ctrlWin.focus();
+  if (shape === 'full') { ctrlWin.show(); ctrlWin.focus(); } else ctrlWin.showInactive();
+  announceShape();
 }
 
 let fixTimer = null;
@@ -200,9 +299,11 @@ function fixVideoLayer() {
 
 function closePlayer() {
   clearTimeout(sleepTimer); sleepAt = 0;
+  clearInterval(moving); moving = null;
   mpv.stop();
   for (const w of [ctrlWin, videoWin]) if (w && !w.isDestroyed()) w.destroy();
-  ctrlWin = videoWin = null; publicQueue = null; props = {}; mini = false;
+  ctrlWin = videoWin = null; publicQueue = null; props = {}; shape = 'full'; veiled = false; lastStill = null;
+  announceShape();
   if (win && !win.isDestroyed()) { if (win.isFullScreen()) win.setFullScreen(false); win.focus(); }
 }
 
@@ -211,16 +312,20 @@ function wid() {
   return h.length >= 8 ? h.readBigUInt64LE(0).toString() : String(h.readUInt32LE(0));
 }
 
-async function startPlayback(queue) {
+async function startPlayback(queue, opts = {}) {
   publicQueue = {
     mode: queue.mode, index: queue.index,
     items: queue.items.map(({ title, logo, num, liveId, sub, poster, archive, quality, chId }) => ({ title, logo, num, liveId, sub, poster, archive, quality, chId })),
   };
-  await openPlayer();
+  // "Pick a channel while browsing" (dock) plays where the screen offers a place; anything else plays full.
+  const want = opts.dock && dockShape() === 'stage' ? 'stage' : 'full';
+  if (!playerOpen()) { shape = want; await openPlayer(); }
+  else if (want === 'full' ? shape !== 'full' : shape === 'mini') setShape(want);
+  if (!playerOpen()) return;
   sendCtrl('pl:queue', publicQueue);
   await mpv.play(queue, wid());
   fixVideoLayer();
-  if (settings.fullscreen && !mini && !win.isFullScreen()) win.setFullScreen(true);
+  if (settings.fullscreen && shape === 'full' && want === 'full' && !win.isFullScreen()) win.setFullScreen(true);
 }
 
 mpv.on('state', (s) => {
@@ -248,14 +353,16 @@ mpv.on('progress', ({ item, pos, dur }) => {
 
 let volTimer = null;
 const plHandlers = {
-  snapshot: () => ({ queue: publicQueue, props, fullscreen: win.isFullScreen(), loading: mpv.loading, mini, recording: currentRecording(), onlineSubs: !!String(settings.osKey || '').trim() }),
-  mini: (v) => {
-    mini = v == null ? !mini : !!v;
-    if (mini && win.isFullScreen()) win.setFullScreen(false);
-    syncPlayer();
-    sendCtrl('pl:mini', mini);
-    if (mini) win.focus(); else ctrlWin.focus();
-    return mini;
+  snapshot: () => ({ queue: publicQueue, props, fullscreen: win.isFullScreen(), loading: mpv.loading, mini: shape !== 'full', shape, recording: currentRecording(), onlineSubs: !!String(settings.osKey || '').trim() }),
+  // Leaving the full player keeps the stream: the picture docks in the screen behind it, or shrinks to the corner.
+  mini: (v) => { const small = v == null ? shape === 'full' : !!v; setShape(small ? dockShape() : 'full'); return shape !== 'full'; },
+  dock: () => setShape(dockShape()),
+  expand: () => setShape('full'),
+  // The wheel over a docked picture scrolls the page under it.
+  wheel: ({ x, y, dx, dy }) => {
+    if (shape === 'full' || !playerOpen()) return;
+    const b = win.getContentBounds(), p = videoWin.getBounds();
+    win.webContents.sendInputEvent({ type: 'mouseWheel', x: Math.round(p.x - b.x + (+x || 0)), y: Math.round(p.y - b.y + (+y || 0)), deltaX: -(+dx || 0), deltaY: -(+dy || 0), canScroll: true });
   },
   record: ({ title, end }) => {
     const it = mpv.current(); if (!it || !it.chId) throw new Error('Only live channels can be recorded.');
@@ -282,7 +389,7 @@ const plHandlers = {
   go: (i) => mpv.go(i),
   track: ({ kind, id }) => mpv.set(kind, id),
   subToggle: () => mpv.cmd(['cycle', 'sub-visibility']),
-  fullscreen: (v) => { if (mini) { mini = false; sendCtrl('pl:mini', false); } win.setFullScreen(v == null ? !win.isFullScreen() : !!v); },
+  fullscreen: (v) => { if (shape !== 'full') setShape('full', { animate: false }); win.setFullScreen(v == null ? !win.isFullScreen() : !!v); },
   close: () => closePlayer(),
   epg: (id) => xt.shortEpg(id, 4),
   reloadLive: () => { const q = mpv.queue; if (q) mpv.go(q.index); },
@@ -552,7 +659,7 @@ handle('play:catchup', async ({ channel, prog }) => {
 });
 
 // Live: channels = [{id, name, num}], index = channel to start on
-handle('play:live', async ({ channels, index }) => {
+handle('play:live', async ({ channels, index, dock }) => {
   const items = channels.map((c) => ({
     key: 'live:' + (c.rid || c.id), chId: c.id, liveId: c.epgId || c.id, title: c.name, num: c.num || 0, logo: c.logo || '', archive: !!c.archive, quality: c.quality || '',
     resolve: () => xt.streamUrl('live', c.id, null, settings.liveFormat), headers: hdrs('live', c.id),
@@ -560,7 +667,7 @@ handle('play:live', async ({ channels, index }) => {
     fallbacks: (c.alts || []).map((id) => () => xt.streamUrl('live', id, null, settings.liveFormat)),
   }));
   pushRecent(channels[index].rid || channels[index].id);
-  await startPlayback({ mode: 'live', items, index });
+  await startPlayback({ mode: 'live', items, index }, { dock: !!dock });
   return true;
 });
 
@@ -1309,7 +1416,80 @@ const featureCtx = {
   get recorder() { return recorder; },
   readJson, writeJson,
 };
-if (QUIET) featureCtx.handle('test.size', (w, h) => { win.setSize(Math.round(w), Math.round(h)); return win.getContentBounds(); });
+// The stage: the page says where the picture may dock and when something lies over it (renderer/core/stage.js).
+featureCtx.handle('stage.slot', (r) => {
+  const z = (win && win.webContents.getZoomFactor()) || 1;
+  slot = r && r.width >= 120 && r.height >= 60
+    ? { x: Math.round(r.x * z), y: Math.round(r.y * z), width: Math.round(r.width * z), height: Math.round(r.height * z) } : null;
+  if (!playerOpen() || shape === 'full') return shape;
+  if (!slot && shape === 'stage') setShape('mini');
+  else if (slot && shape === 'mini' && liveNow()) setShape('stage');
+  else if (slot && shape === 'stage' && !moving && !veiled) {
+    // The same place moved a little (the window was resized): follow at once. Another place: glide there.
+    const to = playerBounds(), at = videoWin.getBounds();
+    if (Math.abs(to.x - at.x) + Math.abs(to.y - at.y) + Math.abs(to.width - at.width) > 48) glidePlayer(announceShape);
+    else { placePlayer(to); announceShape(); }
+  }
+  return shape;
+});
+featureCtx.handle('stage.veil', (v) => setVeil(v));
+featureCtx.handle('stage.still', () => stillFrame());
+featureCtx.handle('stage.expand', () => (playerOpen() ? setShape('full') : null));
+featureCtx.handle('stage.dock', () => (playerOpen() ? setShape(dockShape()) : null));
+if (QUIET) {
+  // Hooks for the tests only: resize the window, see where the picture is, and look at what the video shows.
+  featureCtx.handle('test.size', (w, h) => { win.setSize(Math.round(w), Math.round(h)); return win.getContentBounds(); });
+  featureCtx.handle('test.player', () => (playerOpen() ? { shape, veiled, moving: !!moving, slot, cornersOk, video: videoWin.getBounds(), ctrl: ctrlWin.getBounds(), shown: videoWin.isVisible(), ctrlShown: ctrlWin.isVisible(),
+    win: win.getContentBounds(), native: windowRect(wid()), scale: screen.getDisplayMatching(win.getBounds()).scaleFactor } : null));
+  featureCtx.handle('test.capture', (file) => {
+    if (!playerOpen()) return null;
+    const c = captureWindow(wid()); if (!c) return { failed: true };
+    let sum = 0, n = 0; const seen = new Set();
+    for (let i = 0; i < c.data.length; i += 4 * 97) { const b = c.data[i], g = c.data[i + 1], r = c.data[i + 2]; sum += (r + g + b) / 3; n++; if (seen.size < 500) seen.add((r >> 3) << 10 | (g >> 3) << 5 | (b >> 3)); }
+    if (file) fs.writeFileSync(file, nativeImage.createFromBitmap(c.data, { width: c.width, height: c.height }).toJPEG(85));
+    return { width: c.width, height: c.height, mean: Math.round(sum / n), colours: seen.size };
+  });
+  // The whole app as you would see it: the page, the video on top of it and the controls over the video.
+  featureCtx.handle('test.composite', async (file) => {
+    const base = await win.webContents.capturePage();
+    const { width: W, height: H } = base.getSize();
+    const out = Buffer.from(base.toBitmap());
+    if (out.length !== W * H * 4) return { failed: 'scale' };
+    let drew = null;
+    if (playerOpen() && videoWin.isVisible()) {
+      const b = win.getContentBounds(), p = videoWin.getBounds(), ox = p.x - b.x, oy = p.y - b.y, r = shape === 'full' ? 0 : 8;
+      const inside = (x, y, w, h) => {
+        if (!r) return true;
+        const cx = x < r ? r : x >= w - r ? w - r - 1 : x, cy = y < r ? r : y >= h - r ? h - r - 1 : y;
+        return (x - cx) * (x - cx) + (y - cy) * (y - cy) <= r * r;
+      };
+      const blit = (src, w, h, alpha) => {
+        for (let y = 0; y < h; y++) {
+          const ty = oy + y; if (ty < 0 || ty >= H) continue;
+          for (let x = 0; x < w; x++) {
+            const tx = ox + x; if (tx < 0 || tx >= W || !inside(x, y, w, h)) continue;
+            const i = (y * w + x) * 4, o = (ty * W + tx) * 4, a = alpha ? src[i + 3] / 255 : 1;
+            if (!a) continue;
+            // the controls come premultiplied
+            out[o] = alpha ? Math.min(255, src[i] + out[o] * (1 - a)) : src[i];
+            out[o + 1] = alpha ? Math.min(255, src[i + 1] + out[o + 1] * (1 - a)) : src[i + 1];
+            out[o + 2] = alpha ? Math.min(255, src[i + 2] + out[o + 2] * (1 - a)) : src[i + 2];
+            out[o + 3] = 255;
+          }
+        }
+      };
+      const v = captureWindow(wid());
+      if (v) blit(v.data, v.width, v.height, false);
+      if (ctrlWin.isVisible()) {
+        const c = await ctrlWin.webContents.capturePage(), cs = c.getSize(), cb = c.toBitmap();
+        if (cb.length === cs.width * cs.height * 4) blit(cb, cs.width, cs.height, true);
+      }
+      drew = { x: ox, y: oy, width: p.width, height: p.height, video: !!v };
+    }
+    fs.writeFileSync(file, nativeImage.createFromBitmap(out, { width: W, height: H }).toJPEG(88));
+    return { width: W, height: H, shape: playerOpen() ? shape : null, veiled, drew };
+  });
+}
 {
   const dir = path.join(__dirname, 'src', 'features');
   let files = [];

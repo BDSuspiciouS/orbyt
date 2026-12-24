@@ -5,6 +5,8 @@ async function run(p) { try { return await p; } catch (e) { toast(e.message, tru
 function playChannel(list, index, opts = {}) {
   const ch = list[index];
   if (!ch) return;
+  // Already on this channel (docked in a screen or in the corner): asking to watch it only makes the picture big.
+  if (S.playing && S.playing.mode === 'live' && S.playing.key === 'live:' + ch.id) { if (!opts.dock) Stage.expand(); return; }
   S.user.recent = [ch.id, ...S.user.recent.filter((x) => x !== ch.id)].slice(0, 30);
   run(orbyt.playLive({ channels: list.map((c) => {
     const v = variantOf(c);
