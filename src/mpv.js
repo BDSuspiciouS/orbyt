@@ -80,6 +80,7 @@ class Mpv extends EventEmitter {
       '--screenshot-format=png', '--screenshot-template=Orbyt %F %wH-%wM-%wS', `--log-file=${path.join(this.workDir, 'mpv.log')}`,
     ];
     if (s.volume != null) a.push(`--volume=${s.volume}`);
+    if (process.env.ORBYT_QUIET) a.push('--ao=null'); // silent while testing
     if (s.quality === 'high' && !s.lite) a.push('--profile=high-quality');
     if (s.smooth && !s.lite) a.push('--video-sync=display-resample', '--interpolation=yes', '--tscale=oversample');
     if (s.userAgent) a.push(`--user-agent=${s.userAgent}`);

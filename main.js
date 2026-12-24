@@ -13,6 +13,9 @@ app.setName('Orbyt');
 app.setAppUserModelId('app.orbyt.player');
 // Artwork can be read through orbyt-img:// so the window may look at its colours (see the image handler below).
 protocol.registerSchemesAsPrivileged([{ scheme: 'orbyt-img', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } }]);
+// Testing without disturbing whoever is at the PC: the windows open off screen, never take focus, and stay silent.
+const QUIET = !!process.env.ORBYT_QUIET;
+if (QUIET) for (const C of [BaseWindow, BrowserWindow]) { C.prototype.focus = function () {}; C.prototype.show = function () { this.showInactive(); }; }
 if (process.env.ORBYT_DATA) app.setPath('userData', process.env.ORBYT_DATA); // separate profile for testing
 else {
   // Carry over login, favourites and progress from the earlier "Nova" build.
@@ -1302,11 +1305,12 @@ function createWindow() {
   win = new BrowserWindow({
     width: 1480, height: 900, minWidth: 1100, minHeight: 680,
     backgroundColor: '#040509', title: 'Orbyt', show: false,
+    ...(QUIET ? { x: -20000, y: 80 } : {}),
     titleBarStyle: 'hidden',
     titleBarOverlay: { color: '#00000000', symbolColor: '#aab2c5', height: TITLE_H },
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false },
   });
-  win.once('ready-to-show', () => { if (!startedHidden) win.show(); });
+  win.once('ready-to-show', () => { if (QUIET) win.showInactive(); else if (!startedHidden) win.show(); });
   win.webContents.on('did-finish-load', applyTv);
   for (const ev of ['move', 'resize', 'maximize', 'unmaximize', 'restore', 'enter-full-screen', 'leave-full-screen']) win.on(ev, () => { syncPlayer(); syncMulti(); });
   // Closing Orbyt stops recordings, so ask first.
