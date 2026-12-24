@@ -142,9 +142,13 @@ function setAmbient(c1, c2, c3) {
 function setRoom(mode) { if (mode) document.body.dataset.room = mode; else delete document.body.dataset.room; }
 
 // ---------- look and feel settings ----------
+// look.theme: aurora (default), ocean, ember, forest, rose, mono · look.black: pure black canvas, no light
+// look.lite: quiet effects (no blur, no drifting light) · look.tint: the light follows the artwork in focus (default on)
+const THEMES = ['aurora', 'ocean', 'ember', 'forest', 'rose', 'mono'];
 function applyLook() {
-  const s = S.settings || {}, d = document.documentElement.dataset;
-  if (s.theme && s.theme !== 'aurora') d.theme = s.theme; else delete d.theme;
-  if (s.trueBlack) d.black = '1'; else delete d.black;
-  if (s.liteEffects) d.lite = '1'; else delete d.lite;
+  const d = document.documentElement.dataset, theme = pref('look.theme', 'aurora');
+  if (theme !== 'aurora' && THEMES.includes(theme)) d.theme = theme; else delete d.theme;
+  if (pref('look.black', false)) d.black = '1'; else delete d.black;
+  if (pref('look.lite', false)) d.lite = '1'; else delete d.lite;
+  if (!pref('look.tint', true)) setAmbient();
 }

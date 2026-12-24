@@ -50,12 +50,12 @@ Every file starts with `'use strict';`.
 | File | What is in it |
 |---|---|
 | `util.js` | `$`, `$$`, `h(html)` (one element from a string), `esc`, `norm`, `debounce`, `clock`, `hms`, `dur`, `minsLeft`, `imgOk`, icons `I.*`, `toast(text, isError)` |
-| `state.js` | `S`: account, settings, the lists, what is playing. `S.raw` is what the provider sent, `S.lists` what the user may see, `S.byId.live/vod/series` look-ups of the same |
+| `state.js` | `S`: account, settings, the lists, what is playing. `S.raw` is what the provider sent, `S.lists` what the user may see, `S.byId.live/vod/series` look-ups of the same. `pref(key, fallback)` and `setPref(key, value)` for small choices Orbyt remembers |
 | `ui.js` | `addView`, `addCommand`, `addSettings`, `onLeave`, `openModal`/`closeModal`, `openPage`/`closePage`, `openMenu`, `setAmbient`, `setRoom` |
-| `stage.js` | `Stage.mount(el)`: where the live picture sits while you browse |
+| `stage.js` | `Stage.mount(el)`: where the live picture sits while you browse; `Stage.expand()`, `Stage.docked` |
 | `tint.js` | `tintOf(url, name)`, `tintEl(el, url, name)`, `ambientFrom(rgb)`: colour taken from artwork |
 | `nav.js` | the rail, `go(view)` |
-| `play.js` | `playChannel(list, index)`, `playOne(channel)`, `playMovie`, `playEpisode`, `playCatchup`, `isFav`, `toggleFav`, `onPlayer(fn)` |
+| `play.js` | `tune(list, index)` (plays in the stage of this screen), `playChannel(list, index)` (plays full), `playOne(channel)`, `playMovie`, `playEpisode`, `playCatchup`, `isFav`, `toggleFav`, `onPlayer(fn)` |
 | `epg.js` | `getEpg(channelId, limit)`, `guideFor(ids, from, to)`, `pct(programme)` |
 | `shared.js` | the cards: `posterCard`, `liveTile` + `fillTile`, `contCard`, `rowEl` (a shelf that scrolls sideways), `logoHtml`, `catPane` |
 
@@ -74,6 +74,20 @@ function Sport() {
 
 `go(view)` empties `#view` and builds the screen again. Anything that must survive (a filter, a scroll
 position) lives in `S`. A page opened with `openPage()` lies over the screen, which keeps its place underneath.
+
+### Things Orbyt remembers
+
+`pref('live.preview', true)` reads a small choice, `setPref('live.preview', false)` saves it (main process,
+`settings.json`, under `ui`). Names are `<part>.<what>`; values are a boolean, a number or a short text.
+Appearance lives in `look.theme`, `look.black`, `look.lite` and `look.tint` and is applied by `applyLook()`.
+A setting the main process needs (buffer size, hardware decoding) is not a pref: it goes through `orbyt.setSettings`.
+
+Settings are built from sections, so every part brings its own:
+
+```js
+addSettings({ id: 'sport', title: 'Sport', icon: I.ball, order: 60, keywords: 'match football kick-off',
+  render(box) { box.append(h('<div class="set-row">…</div>')); } });
+```
 
 ### Dialogs, pages, menus
 
@@ -123,7 +137,13 @@ not a token unless it is a one-off tint.
 
 The video is a native window that lies on top of the main window; the page cannot draw over it. The player
 overlay (`renderer/player.html`) is a second, transparent window on top of the video and is the only place
-where HTML can appear over the picture. `Stage.mount(el)` tells the main process where the picture may dock.
+where HTML can appear over the picture.
+
+One player, four shapes: full, docked in the stage of a screen, small in the corner, and floating above other
+programs. A screen gives the picture a place with `Stage.mount(el)` (an empty 16:9 box, radius 8px); `tune(list, i)`
+plays a channel there. While the picture is docked the box has `data-stage="live"` and is covered by the video;
+with `data-stage="still"` it shows a still of the last frame because something lies over it. On a screen without
+a place the picture shrinks to the corner. Leaving the full player with Back docks live TV instead of stopping it.
 
 ## Main-process features
 

@@ -88,7 +88,7 @@ function tintEl(el, url, name) {
 }
 // Lights the room in a colour and two neighbours of it.
 function ambientFrom(t) {
-  if (!t) return setAmbient();
+  if (!t || !pref('look.tint', true)) return setAmbient();
   const [hh, s] = rgb2hsl(t[0], t[1], t[2]);
   const sat = Math.min(.8, Math.max(.45, s));
   setAmbient(css3(hsl2rgb(hh, sat, .58)), css3(hsl2rgb((hh + 44) % 360, sat * .92, .56)), css3(hsl2rgb((hh + 316) % 360, .7, .6)));

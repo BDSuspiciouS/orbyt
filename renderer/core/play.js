@@ -2,7 +2,7 @@
 // ---------- playing things, and knowing what plays ----------
 async function run(p) { try { return await p; } catch (e) { toast(e.message, true); } }
 
-function playChannel(list, index) {
+function playChannel(list, index, opts = {}) {
   const ch = list[index];
   if (!ch) return;
   S.user.recent = [ch.id, ...S.user.recent.filter((x) => x !== ch.id)].slice(0, 30);
@@ -10,8 +10,11 @@ function playChannel(list, index) {
     const v = variantOf(c);
     const alts = (c.variants || []).filter((o) => o !== v).map((o) => o.id);
     return { id: v.id, rid: c.id, epgId: c.id, name: c.name, num: c.num, logo: c.logo, archive: !!c.archive, quality: v.quality, alts };
-  }), index }));
+  }), index, dock: !!opts.dock && Stage.ready() }));
 }
+// Tunes a channel where you are: in the stage of this screen when it has one (see core/stage.js), full otherwise.
+// Use it for "pick a channel while browsing"; use playChannel for "watch this now".
+function tune(list, index) { return playChannel(list, index, { dock: true }); }
 // Plays a channel inside the list you would expect it in: its own category.
 function playOne(c) {
   const list = S.lists.live.filter((x) => x.cat === c.cat);
