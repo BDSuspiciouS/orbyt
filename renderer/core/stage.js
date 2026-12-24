@@ -24,7 +24,7 @@ const Stage = {
   cur: null,        // the place the picture is docked in
   key: '', at: 0,   // the place we see now, and since when it has not moved
   sentKey: null,    // the place the main process knows about
-  veiled: false, wantVeil: false, busy: false, running: false,
+  veiled: false, wantVeil: false, busy: false, running: false, until: 0,
 
   mount(el, opts = {}) {
     const slot = { el, opts, unmount: () => {
@@ -80,25 +80,33 @@ const Stage = {
     return false;
   },
 
-  run() { if (!Stage.running) { Stage.running = true; requestAnimationFrame(Stage.frame); } },
+  // Watching costs nothing while nothing moves: one look four times a second while something plays, and a look
+  // every frame for a moment after anything that can move the place (scrolling, resizing, an animation, input).
+  run(ms = 450) {
+    Stage.until = Math.max(Stage.until, performance.now() + ms);
+    if (!Stage.running) { Stage.running = true; requestAnimationFrame(Stage.frame); }
+  },
   frame() {
-    if (!Stage.slots.length && !Stage.shape) { Stage.running = false; Stage.key = ''; if (Stage.sentKey) Stage.report(null, ''); return; }
-    requestAnimationFrame(Stage.frame);
+    const settling = Stage.look();
+    if (settling || performance.now() < Stage.until) requestAnimationFrame(Stage.frame); else Stage.running = false;
+  },
+  // One look at where the place is and what lies over it. True while something is still settling.
+  look() {
     const p = Stage.pick(), key = Stage.keyOf(p), now = performance.now();
     if (key !== Stage.key) { Stage.key = key; Stage.at = now; }
     const stable = now - Stage.at > 130;
+    if (stable && key !== Stage.sentKey) Stage.report(p, key);
     let want = false;
     if (Stage.shape === 'stage') {
       const cur = Stage.cur, here = cur && cur.el.isConnected;
       // The same place is moving (the page scrolls, the window is resized): step aside until it holds still.
-      const moved = here && (!p || p.s === cur) && (!stable || key !== Stage.sentKey);
-      want = moved || (here && Stage.occluded(cur.el.getBoundingClientRect()));
+      want = (here && !stable && (!p || p.s === cur)) || (here && Stage.occluded(cur.el.getBoundingClientRect()));
     } else if (Stage.shape === 'mini' && Stage.rect) {
       const m = Stage.rect;
       want = Stage.occluded({ left: m.x, top: m.y, right: m.x + m.width, bottom: m.y + m.height });
     }
-    if (stable && key !== Stage.sentKey) Stage.report(p, key);
-    Stage.setVeil(want && !(stable && key !== Stage.sentKey));
+    Stage.setVeil(want);
+    return !stable || Stage.busy || Stage.wantVeil !== Stage.veiled;
   },
   setVeil(v) { Stage.wantVeil = !!v; if (Stage.wantVeil !== Stage.veiled && !Stage.busy) Stage.pump(); },
   async pump() {
@@ -139,6 +147,7 @@ const Stage = {
     }
     document.body.classList.toggle('has-mini', Stage.shape === 'mini');
     document.body.classList.toggle('has-stage', Stage.shape === 'stage');
+    document.body.classList.toggle('covered', Stage.shape === 'full'); // the player lies over the whole app: the room can rest
   },
 };
 orbyt.on('x:stage.shape', (d) => {
@@ -147,3 +156,6 @@ orbyt.on('x:stage.shape', (d) => {
   Stage.mark();
   Stage.run();
 });
+for (const ev of ['scroll', 'wheel', 'pointerdown', 'pointerup', 'keydown', 'animationstart', 'transitionrun']) document.addEventListener(ev, () => Stage.run(), { capture: true, passive: true });
+window.addEventListener('resize', () => Stage.run());
+setInterval(() => { if (Stage.shape && !Stage.running && Stage.look()) Stage.run(); }, 250);

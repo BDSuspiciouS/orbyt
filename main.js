@@ -159,6 +159,8 @@ let slot = null;     // the place the current screen offers: { x, y, width, heig
 let veiled = false;  // hidden for a moment because something in the app lies over the picture, or the page scrolls
 let moving = null;   // the timer of a glide that is under way
 let lastStill = null, cornersOk = false;
+// The look the user chose (theme, true black, quiet effects), for the controls over the video.
+const lookNow = () => { const u = (settings && settings.ui) || {}; return { theme: u['look.theme'] || 'aurora', black: !!u['look.black'], lite: !!u['look.lite'] }; };
 // Only live TV docks inside a screen; a film or a recording that you shrink goes to the corner.
 const liveNow = () => !!publicQueue && publicQueue.mode === 'live';
 const dockShape = () => (slot && liveNow() ? 'stage' : 'mini');
@@ -186,7 +188,6 @@ function syncPlayer() {
 function announceShape() {
   const open = playerOpen();
   sendCtrl('pl:shape', shape);
-  sendCtrl('pl:mini', shape !== 'full');
   let rect = null;
   if (open && win && !win.isDestroyed()) {
     const b = win.getContentBounds(), p = playerBounds(), z = win.webContents.getZoomFactor() || 1;
@@ -197,7 +198,8 @@ function announceShape() {
 // Small shapes look like part of the page: rounded, and a click on them never takes the keyboard away from the app.
 function dressPlayer() {
   const small = shape !== 'full';
-  try { cornersOk = setCorners(wid(), small); } catch { cornersOk = false; }
+  // in the corner the picture floats over anything, so it gets a fine light edge; in a screen the screen frames it
+  try { cornersOk = setCorners(wid(), small, shape === 'mini' ? 0x005A504C : null); } catch { cornersOk = false; }
   try { ctrlWin.setFocusable(!small); } catch {}
 }
 function glidePlayer(done) {
@@ -353,7 +355,7 @@ mpv.on('progress', ({ item, pos, dur }) => {
 
 let volTimer = null;
 const plHandlers = {
-  snapshot: () => ({ queue: publicQueue, props, fullscreen: win.isFullScreen(), loading: mpv.loading, mini: shape !== 'full', shape, recording: currentRecording(), onlineSubs: !!String(settings.osKey || '').trim() }),
+  snapshot: () => ({ queue: publicQueue, props, fullscreen: win.isFullScreen(), loading: mpv.loading, mini: shape !== 'full', shape, look: lookNow(), recording: currentRecording(), onlineSubs: !!String(settings.osKey || '').trim() }),
   // Leaving the full player keeps the stream: the picture docks in the screen behind it, or shrinks to the corner.
   mini: (v) => { const small = v == null ? shape === 'full' : !!v; setShape(small ? dockShape() : 'full'); return shape !== 'full'; },
   dock: () => setShape(dockShape()),
@@ -414,6 +416,7 @@ const plHandlers = {
 let sleepTimer = null, sleepAt = 0;
 ipcMain.handle('pl', async (e, type, arg) => {
   if (!ctrlWin || e.sender !== ctrlWin.webContents) return { ok: false, error: 'no player' };
+  if (typeof type !== 'string' || !Object.hasOwn(plHandlers, type)) return { ok: false, error: 'unknown request' };
   try { return { ok: true, data: await plHandlers[type](arg) }; } catch (err) { return { ok: false, error: err.message }; }
 });
 
@@ -1415,6 +1418,17 @@ const featureCtx = {
   get activeId() { return activeId; },
   get recorder() { return recorder; },
   readJson, writeJson,
+};
+// A feature can also serve the controls over the video (renderer/player/): featureCtx.player.handle('name', fn) answers
+// Player.x('name', ...) there, and featureCtx.player.send('name', data) reaches pl.on('pl:x.name', fn).
+featureCtx.player = {
+  handle(name, fn) { plHandlers['x.' + name] = (args) => fn(...(Array.isArray(args) ? args : [])); },
+  send(name, data) { sendCtrl('pl:x.' + name, data); },
+  open: () => playerOpen(),
+  queue: () => publicQueue,
+  props: () => props,
+  shape: () => (playerOpen() ? shape : null),
+  look: lookNow,
 };
 // The stage: the page says where the picture may dock and when something lies over it (renderer/core/stage.js).
 featureCtx.handle('stage.slot', (r) => {

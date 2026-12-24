@@ -42,12 +42,13 @@ try {
 } catch { gfx = null; }
 
 // Windows 11 rounds the corners of a window for us (8 px, smooth edges); older Windows ignores this.
-function setCorners(hwnd, round) {
+// border: null for no edge at all, or a colour as 0x00BBGGRR for a hairline that follows the round corners.
+function setCorners(hwnd, round, border = null) {
   if (!gfx) return false;
   try {
     const v = Buffer.alloc(4); v.writeUInt32LE(round ? 2 : 1, 0);            // DWMWCP_ROUND : DWMWCP_DONOTROUND
     const ok = gfx.DwmSetWindowAttribute(BigInt(hwnd), 33, v, 4) === 0;      // DWMWA_WINDOW_CORNER_PREFERENCE
-    const c = Buffer.alloc(4); c.writeUInt32LE(0xFFFFFFFE, 0);               // DWMWA_COLOR_NONE: no thin system border
+    const c = Buffer.alloc(4); c.writeUInt32LE(border == null ? 0xFFFFFFFE : border >>> 0, 0); // DWMWA_COLOR_NONE: no thin system border
     gfx.DwmSetWindowAttribute(BigInt(hwnd), 34, c, 4);                       // DWMWA_BORDER_COLOR
     return ok;
   } catch { return false; }
