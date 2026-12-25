@@ -40,7 +40,7 @@ function openReminders() {
         <div class="rem-w"><b translate="no" title="${esc(r.title)}">${esc(r.title)}</b><span${c ? ' translate="no"' : ''}>${c ? esc(c.name) : 'This channel is no longer in your list'}</span></div>
         ${now && c ? `<button class="btn small" data-watch>${I.play}<span>Watch</span></button>` : ''}<button class="btn small icon ghost" data-del title="Remove this reminder" aria-label="Remove this reminder">${I.trash}</button></div>`;
     }
-    if (secret) html += `<div class="dlg-note">${I.lock}<span>${secret === 1 ? 'One more reminder is for a locked or hidden channel.' : `${secret} more reminders are for locked or hidden channels.`}</span></div>`;
+    if (secret) html += `<div class="dlg-note">${I.lock}<span>${!open.length ? "Your reminders are for locked or hidden channels." : secret === 1 ? "One more reminder is for a locked or hidden channel." : `${secret} more reminders are for locked or hidden channels.`}</span></div>`;
     box.innerHTML = html;
   };
   const timer = setInterval(() => { if (card.contains(document.activeElement) && box.contains(document.activeElement)) return; draw(); }, 30000);
@@ -69,7 +69,7 @@ async function reminderPlay(r) {
   playOne(c);
 }
 // The moment itself. In the app it is a banner; over a film that fills the window the same question appears on the picture.
-orbyt.on('reminder', (r) => {
+function remindNow(r) {
   S.reminders = S.reminders.filter((x) => x.end > Date.now());
   const secret = remSecret(r);
   const text = () => {
@@ -80,7 +80,8 @@ orbyt.on('reminder', (r) => {
   const tick = setInterval(() => { if (!bn.el.isConnected || Date.now() > Math.min(r.end, r.start + 10 * 60000)) { done(); bn.close(); } else bn.text(text()); }, 15000);
   const done = () => clearInterval(tick);
   if (Stage.shape === 'full') orbyt.x('dialogs.remind', { id: r.id, start: r.start, end: r.end, title: secret ? '' : r.title, channel: secret ? '' : r.channelName }).catch(() => {});
-});
+}
+orbyt.on('reminder', remindNow);
 const remGone = () => { const b = $('#banners [data-banner="reminder"]'); if (b) b._gone(); };
 orbyt.on('reminder:open', (r) => { remGone(); reminderPlay(r); });
 // Watch or Dismiss was chosen on the picture.

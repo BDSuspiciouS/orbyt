@@ -19,6 +19,7 @@ ORBYT_NL_ADD({ exact: {
   // reminders
   "Orbyt tells you a minute before these start, also while it is in the background.": "Orbyt laat het je een minuut van tevoren weten, ook als het op de achtergrond draait.", "No reminders yet": "Nog geen herinneringen", "Pick a programme that still has to start in the TV guide and choose Remind me.": "Kies in de tv-gids een programma dat nog moet beginnen en klik op Herinner mij.", "Open the TV guide": "Tv-gids openen",
   "This channel is no longer in your list": "Deze zender staat niet meer in je lijst", "Remove this reminder": "Deze herinnering verwijderen", "One more reminder is for a locked or hidden channel.": "Nog één herinnering is voor een vergrendelde of verborgen zender.",
+  "Your reminders are for locked or hidden channels.": "Je herinneringen zijn voor vergrendelde of verborgen zenders.",
   "On now": "Nu bezig", "Today": "Vandaag", "Tomorrow": "Morgen", "Starts in a minute:": "Begint over een minuut:", "Starts now:": "Begint nu:", "Has started:": "Is begonnen:", "on": "op", "a programme on a locked channel": "een programma op een vergrendelde zender",
   "Starts in a minute": "Begint over een minuut", "Starts now": "Begint nu", "Has started": "Is begonnen", "A programme on a locked channel": "Een programma op een vergrendelde zender",
   // categories
