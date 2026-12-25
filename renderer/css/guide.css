@@ -1,45 +1,306 @@
-/* ---- carried over from 1.x: restyle in the new look, then remove this banner ---- */
-/* ---------- TV guide ---------- */
-.view.guide { display: flex; flex-direction: column; height: 100%; }
-.g-head { display: flex; align-items: center; gap: 12px; padding: 22px 26px 14px; }
-.g-head h2 { margin: 0 8px 0 0; font-size: 22px; }
-.g-head select { max-width: 240px; }
-.g-legend { display: flex; align-items: center; gap: 7px; font-size: 12px; color: var(--muted); }
-.cu-dot { width: 8px; height: 8px; border-radius: 50%; background: #9d90ff; box-shadow: 0 0 8px rgba(157,144,255,.7); display: inline-block; flex: none; }
-.g-scroll { flex: 1; overflow: auto; position: relative; border-top: 1px solid var(--line); }
-.g-inner { position: relative; min-height: 100%; }
-.g-times { position: sticky; top: 0; z-index: 4; display: flex; height: 36px; background: var(--bg2); border-bottom: 1px solid var(--line); }
-.g-corner { position: sticky; left: 0; z-index: 5; width: 230px; flex: none; background: var(--bg2); border-right: 1px solid var(--line); }
-.g-axis { position: relative; }
-.g-axis span { position: absolute; top: 10px; transform: translateX(6px); font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.g-axis span::before { content: ''; position: absolute; left: -6px; top: -10px; height: 36px; width: 1px; background: var(--line); }
-.g-axis span.day { color: var(--text); font-weight: 650; }
-.g-row { display: flex; height: 62px; border-bottom: 1px solid var(--line); }
-.g-ch { position: sticky; left: 0; z-index: 3; width: 230px; flex: none; display: flex; align-items: center; gap: 10px; padding: 0 12px; background: var(--bg2); border-right: 1px solid var(--line); cursor: pointer; }
-.g-ch:hover { background: var(--surface); }
-.g-ch .n { width: 26px; font-size: 11.5px; color: var(--dim); text-align: right; font-variant-numeric: tabular-nums; flex: none; }
-.g-ch .ch-logo { width: 44px; height: 34px; flex: none; }
-.g-ch b { font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
-.g-lane { position: relative; flex: none; }
-.g-prog { position: absolute; top: 5px; bottom: 5px; padding: 7px 10px; border-radius: 9px; text-align: left; overflow: hidden; background: var(--surface); border: 1px solid var(--line); transition: background .12s, border-color .12s; }
-.g-prog:hover { background: var(--surface3); border-color: var(--line2); }
-.g-prog b { display: block; font-size: 12.8px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.g-prog span { display: block; font-size: 11.2px; color: var(--muted); white-space: nowrap; overflow: hidden; margin-top: 2px; }
-.g-prog.past { background: transparent; }
-.g-prog.past b { color: var(--muted); font-weight: 500; }
-.g-prog.cu { border-color: rgba(157,144,255,.28); }
-.g-prog.cu::after { content: ''; position: absolute; right: 8px; top: 9px; width: 6px; height: 6px; border-radius: 50%; background: #9d90ff; }
-.g-prog.now { background: linear-gradient(90deg, rgba(124,108,255,.22), rgba(79,139,255,.12)); border-color: rgba(124,108,255,.45); }
-.g-prog.now i { position: absolute; left: 0; bottom: 0; height: 2px; background: var(--grad); }
-.g-none { position: absolute; top: 21px; font-size: 12px; color: var(--dim); white-space: nowrap; }
-.g-nowline { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--live); box-shadow: 0 0 10px rgba(255,77,109,.6); z-index: 2; pointer-events: none; }
-.g-nowline::before { content: ''; position: absolute; top: 30px; left: -4px; width: 10px; height: 10px; border-radius: 50%; background: var(--live); }
-.g-rows .empty.big { position: sticky; left: 0; width: 100vw; max-width: 900px; }
+/* The TV guide: a panel for the programme in focus, a bar to move through time, and the grid itself.
+   The script sets --ch-w (channel column), --row-h, --ruler-h and --now-x (where "now" is on the timeline). */
+
+.view.guide { --ch-w: 212px; --row-h: 64px; --ruler-h: 34px; --now-x: -99px;
+  display: flex; flex-direction: column; padding: 6px var(--pad) 16px 12px; container: guide / size; }
+
+/* ---------- the programme in focus, and the picture ---------- */
+.g-top { position: relative; flex: none; height: 170px; display: flex; gap: 28px; padding-left: 8px; isolation: isolate; transition: --c 1s var(--ease); }
+/* the light behind the picture; it is gone before it reaches an edge, so it never ends in a line */
+.g-top::before { content: ""; position: absolute; inset: -6px -28px -72px -40px; z-index: -1; pointer-events: none;
+  background: radial-gradient(52% 100% at 90% 42%, rgb(from var(--c) r g b / .24), transparent 74%); mask-image: linear-gradient(transparent, #000 34%, #000 52%, transparent); }
+.g-info { flex: 1; min-width: 0; display: flex; flex-direction: column; container: ginfo / inline-size; }
+.g-eye { flex: none; height: 20px; display: flex; align-items: center; gap: 8px; min-width: 0; font: 700 var(--fs-1) var(--font); letter-spacing: .12em; text-transform: uppercase; color: var(--ink-2); white-space: nowrap; }
+.g-eye-logo { width: 20px; height: 20px; flex: none; border-radius: var(--r-xs); display: grid; place-items: center; overflow: hidden; background: var(--fill-2); }
+.g-eye-logo img { max-width: 84%; max-height: 80%; object-fit: contain; }
+.g-eye-logo .initials { font-size: 9px; letter-spacing: 0; }
+.g-eye .t { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.g-eye i { font-style: normal; color: var(--ink-4); }
+.g-eye .n { color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.g-eye .w { flex: none; color: var(--ink-3); }
+.g-eye .w.live { display: inline-flex; align-items: center; gap: 6px; color: var(--live); }
+.g-eye .w.live::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; box-shadow: 0 0 10px currentColor; }
+.g-title { flex: none; margin-top: 5px; padding-bottom: .1em; margin-bottom: -.1em; font: 700 var(--fs-6)/1.14 var(--display); letter-spacing: -.028em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.guide .skel { display: inline-block; border-radius: var(--r-xs); }
+.g-meta { flex: none; margin-top: 5px; height: 20px; display: flex; align-items: center; gap: 10px; min-width: 0; font-size: var(--fs-2); color: var(--ink-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.g-meta > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.g-meta .tm { flex: none; font-weight: 600; color: var(--ink); }
+.g-meta .bar { flex: 0 1 200px; min-width: 48px; }
+.g-meta .bar i { transition: width 1s linear; }
+.g-meta .sep { flex: none; width: 3px; height: 3px; border-radius: 50%; background: var(--ink-4); }
+.g-meta .q { color: var(--ink-3); }
+.g-chip { flex: none; display: inline-flex; align-items: center; gap: 5px; height: 20px; padding: 0 8px; border-radius: var(--r-xs); background: rgb(from var(--c) r g b / .26); color: var(--ink); font-size: var(--fs-1); font-weight: 600; }
+.g-chip svg { width: 11px; height: 11px; fill: currentColor; stroke: none; }
+.g-desc { flex: none; margin-top: 5px; max-width: 92ch; font-size: var(--fs-2); line-height: 1.45; color: var(--ink-3); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.g-desc .skel { display: block; width: min(440px, 70%); height: 12px; margin-top: 4px; }
+.g-acts { flex: none; margin-top: auto; padding-top: 8px; display: flex; align-items: center; gap: 8px; min-width: 0; }
+.g-acts .btn { height: 36px; padding: 0 15px; border-radius: var(--r-full); }
+.g-acts .btn.icon { width: 36px; padding: 0; }
+/* a reminder that is set, a recording that is planned: the button says so and keeps its colour */
+.btn.g-set.rem { color: var(--gold); border-color: rgb(from var(--gold) r g b / .42); background: rgb(from var(--gold) r g b / .12); }
+.btn.g-set.plan { border-color: rgb(from var(--live) r g b / .5); background: rgb(from var(--live) r g b / .16); }
+.btn.g-set.plan svg { color: var(--live); }
+.btn.g-set:hover { filter: brightness(1.18); }
+
+/* the place for the live picture; until something plays it shows the channel */
+.guide .g-stage { display: block; position: relative; flex: none; height: 100%; aspect-ratio: 16 / 9; border-radius: var(--r-xs); overflow: hidden; background: var(--bg); isolation: isolate;
+  box-shadow: 0 0 0 1px var(--stroke-2), 0 26px 60px -26px rgb(from var(--c) r g b / .8); }
+.g-stage .stage-still { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.g-art { position: absolute; inset: 0; width: 100%; height: 100%; display: grid; place-items: center;
+  background: radial-gradient(120% 120% at 20% 0%, rgb(from var(--c) r g b / .62), transparent 60%), radial-gradient(100% 100% at 100% 100%, rgb(from var(--c) r g b / .3), transparent 60%), var(--bg-2); }
+/* the ring goes around the box, not in it: the live picture covers everything inside */
+.g-art:focus-visible, .g-art.tv-focus { position: absolute; outline: none !important; }
+.guide .g-stage:has(.g-art:focus-visible), .guide .g-stage:has(.g-art.tv-focus) { outline: 2px solid var(--ink); outline-offset: 3px; }
+.g-art-logo { height: 46%; aspect-ratio: 1; border-radius: var(--r-md); display: grid; place-items: center; overflow: hidden; background: rgb(from var(--bg) r g b / .42);
+  box-shadow: 0 0 0 1px var(--stroke-2), 0 18px 40px -16px rgb(from var(--bg) r g b / .9); transition: transform .5s var(--spring); }
+.g-art-logo img { max-width: 76%; max-height: 72%; object-fit: contain; }
+.g-art-logo .initials { font-size: var(--fs-5); }
+.g-go { position: absolute; right: 10px; bottom: 10px; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: var(--fill-3); box-shadow: inset 0 0 0 1px var(--stroke-3);
+  transition: transform .5s var(--spring), background var(--t-2), color var(--t-2); }
+.g-go svg { width: 14px; height: 14px; margin-left: 2px; }
+.g-art:hover .g-go { background: var(--ink); color: var(--bg); transform: scale(1.1); }
+.g-art:hover .g-art-logo { transform: scale(1.04); }
+.g-art:active .g-art-logo { transform: scale(.97); transition-duration: .1s; }
+.g-stage[data-stage="live"] .g-art { opacity: 0; }
+.g-stage[data-stage="still"] .g-art { background: linear-gradient(transparent 55%, rgb(from var(--bg) r g b / .55)); }
+.g-stage[data-stage="still"] .g-art-logo { display: none; }
+
+/* ---------- the bar: now, tonight, the days, which channels, find, reminders ---------- */
+.g-bar { flex: none; display: flex; align-items: center; gap: 8px; margin: 16px 0 12px; padding-left: 8px; min-width: 0; }
+.g-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--live); box-shadow: 0 0 10px var(--live); }
+.g-now.away { border-color: rgb(from var(--live) r g b / .55); background: rgb(from var(--live) r g b / .16); }
+.g-days { position: relative; flex: 0 1 auto; min-width: 92px; display: flex; gap: 2px; padding: 2px; border-radius: var(--r-full); background: rgb(from var(--bg) r g b / .5); box-shadow: inset 0 0 0 1px var(--stroke-2); overflow-x: auto; scrollbar-width: none; }
+.g-day { flex: none; height: 28px; padding: 0 12px; border-radius: var(--r-full); font: 600 var(--fs-2) var(--font); color: var(--ink-3); white-space: nowrap; transition: background var(--t-2), color var(--t-2); }
+.g-day:hover { color: var(--ink); }
+.g-day:active { background: var(--fill-2); }
+.g-day.on { background: var(--fill-3); color: var(--ink); box-shadow: var(--hi); }
+.g-day:focus-visible { outline-offset: -2px; }
+/* more days than fit: the strip fades out on the side where it goes on */
+.g-days.more-l { mask-image: linear-gradient(90deg, transparent, #000 28px); }
+.g-days.more-r { mask-image: linear-gradient(270deg, transparent, #000 28px); }
+.g-days.more-l.more-r { mask-image: linear-gradient(90deg, transparent, #000 28px, #000 calc(100% - 28px), transparent); }
+.g-filter { flex: none; min-width: 104px; max-width: 230px; }
+.g-filter .t { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.g-filter svg:last-child { width: 12px; height: 12px; margin-right: -3px; color: var(--ink-3); }
+.g-find { flex: none; }
+.g-find input { width: 214px; height: 32px; border-radius: var(--r-full); font-size: var(--fs-2); text-overflow: ellipsis; transition: width var(--t-3) var(--ease-out), border-color var(--t-2), box-shadow var(--t-2), background var(--t-2); }
+.g-find input:focus, .g-find.has input { width: 340px; }
+.g-find.has input { padding-right: 34px; }
+.g-find.on input { padding-right: 168px; }
+.g-found { position: absolute; right: 4px; top: 0; bottom: 0; display: none; align-items: center; gap: 1px; }
+.g-find.has .g-found { display: flex; }
+.g-found .n { margin-right: 5px; font-size: var(--fs-1); color: var(--ink-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.g-found button { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; color: var(--ink-3); transition: background var(--t-2), color var(--t-2); }
+.g-found button:hover { background: var(--fill-3); color: var(--ink); }
+.g-found button[disabled] { opacity: .35; pointer-events: none; }
+.g-find .g-found svg { position: static; transform: none; width: 14px; height: 14px; color: inherit; }
+.g-find:not(.on) .g-found [data-f="prev"], .g-find:not(.on) .g-found [data-f="next"] { display: none; }
+.g-rem { position: relative; }
+.g-rem.has svg { color: var(--gold); }
+
+/* ---------- the grid: one calm sheet; the ruler and the channels stay put ----------
+   It always scrolls both ways (overflow: scroll), so its inner size does not change the moment the rows arrive. */
+.g-scroll { flex: 1; min-height: 0; position: relative; overflow: scroll; overscroll-behavior: contain; border-radius: var(--r-md); background: var(--bg-1); box-shadow: var(--hi);
+  scroll-padding: calc(var(--ruler-h) + 4px) 8px 4px 0; }
+.g-canvas { position: relative; }
+.g-ruler { position: sticky; top: 0; z-index: 6; height: var(--ruler-h); background: var(--bg-1); box-shadow: 0 1px 0 var(--stroke); }
+.g-corner { position: sticky; left: 0; z-index: 3; width: var(--ch-w); height: 100%; display: flex; align-items: center; padding: 0 14px; background: var(--bg-1); font: 650 var(--fs-2) var(--display); color: var(--ink-2); white-space: nowrap; }
+/* a time that slides under the corner fades out instead of being cut in half */
+.g-corner::after { content: ""; position: absolute; left: 100%; top: 0; bottom: 1px; width: 26px; background: linear-gradient(90deg, var(--bg-1) 12%, transparent); pointer-events: none; }
+.g-ticks { position: absolute; left: var(--ch-w); right: 0; top: 0; bottom: 0; }
+.g-tick { position: absolute; top: 0; bottom: 0; display: flex; align-items: center; padding-left: 9px; font: 600 var(--fs-1) var(--font); font-variant-numeric: tabular-nums; color: var(--ink-3); white-space: nowrap; }
+.g-tick::before { content: ""; position: absolute; left: 0; bottom: 0; width: 1px; height: 7px; background: var(--stroke-2); }
+.g-tick.h { color: var(--ink-2); }
+.g-tick.h::before { height: 13px; background: var(--stroke-3); }
+.g-tick.d { color: var(--ink); }
+.g-tick.u { color: transparent; } /* the "now" flag sits on top of it */
+.g-flag { position: absolute; z-index: 2; top: 50%; left: calc(var(--ch-w) + var(--now-x)); transform: translate(-50%, -50%); height: 22px; padding: 0 8px; border-radius: var(--r-full); display: flex; align-items: center;
+  background: var(--live); color: var(--ink); font: 700 var(--fs-1) var(--font); font-variant-numeric: tabular-nums; box-shadow: 0 6px 18px -6px rgb(from var(--live) r g b / .9); pointer-events: none; }
+.g-rows { position: absolute; left: 0; right: 0; top: var(--ruler-h); }
+.g-row { position: absolute; left: 0; right: 0; height: var(--row-h); contain: layout style; transition: --c .6s var(--ease); }
+
+/* a channel */
+.g-ch { position: sticky; left: 0; z-index: 4; width: var(--ch-w); height: 100%; display: grid; grid-template-columns: 42px minmax(0, 1fr); grid-template-rows: auto auto; align-content: center; column-gap: 11px; padding: 0 12px 0 14px;
+  background: var(--bg-1); text-align: left; transition: background var(--t-2); }
+.g-logo { grid-row: 1 / span 2; align-self: center; width: 42px; height: 42px; border-radius: var(--r-sm); display: grid; place-items: center; overflow: hidden; background: rgb(from var(--c) r g b / .17); box-shadow: var(--hi); transition: transform .5s var(--spring); }
+.g-logo img { max-width: 80%; max-height: 76%; object-fit: contain; }
+.g-logo .initials { font-size: var(--fs-2); }
+.g-name { grid-column: 2; align-self: end; font: 600 var(--fs-3)/1.3 var(--font); color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: color var(--t-2); }
+.g-name:last-child { grid-row: 1 / span 2; align-self: center; }
+.g-num { grid-column: 2; align-self: start; font: 600 var(--fs-1)/1.35 var(--font); color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.g-ch:hover { background: var(--bg-3); }
+.g-row:hover .g-name, .g-ch:focus-visible .g-name { color: var(--ink); }
+.g-ch:active .g-logo { transform: scale(.93); transition-duration: .1s; }
+.g-ch:focus-visible { outline-offset: -3px; }
+.g-row.playing .g-ch { background: linear-gradient(90deg, rgb(from var(--c) r g b / .26), transparent 86%), var(--bg-1); }
+.g-row.playing .g-ch::before { content: ""; position: absolute; left: 0; top: 15px; bottom: 15px; width: 3px; border-radius: 0 var(--r-xs) var(--r-xs) 0; background: var(--c); }
+.g-row.playing .g-name { color: var(--ink); }
+.g-row.recording .g-logo { box-shadow: 0 0 0 2px var(--live); }
+.g-ch.hit .g-name { color: var(--ink); text-decoration: underline 2px rgb(from var(--accent) r g b / .9); text-underline-offset: 4px; }
+
+/* a programme */
+.g-lane { position: absolute; left: var(--ch-w); right: 0; top: 0; bottom: 0; }
+.g-prog { position: absolute; top: 3px; bottom: 3px; display: flex; align-items: center; overflow: clip; border-radius: var(--r-xs); background: var(--fill); box-shadow: var(--hi); color: var(--ink); text-align: left;
+  transition: background var(--t-2), box-shadow var(--t-2), opacity var(--t-2); }
+.g-prog:hover { background: var(--fill-2); }
+.g-prog:active { background: var(--fill-3); }
+.g-prog:focus-visible { outline-offset: 1px; z-index: 2; }
+/* the title stays readable while its block is partly scrolled out: it sticks to the left edge of what you can see */
+.g-lab { position: sticky; left: calc(var(--ch-w) + 11px); flex: none; display: block; width: 0; margin-left: 11px; white-space: nowrap; pointer-events: none; }
+.g-lab b, .g-lab small { display: block; width: max-content; max-width: min(var(--tw), var(--tv, 9999px)); overflow: hidden; text-overflow: ellipsis; }
+.g-lab b { font: 600 var(--fs-3)/1.3 var(--font); letter-spacing: -.005em; }
+.g-lab small { margin-top: 2px; font: 500 var(--fs-1)/1.35 var(--font); color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.g-prog.tight .g-lab { margin-left: 8px; }
+.g-prog.tight .g-lab b { max-width: min(calc(var(--tw) + 6px), var(--tv, 9999px)); font-size: var(--fs-2); }
+.g-prog.tight small, .g-prog.cut small { display: none; }
+/* earlier today: dimmed, a step brighter where you can still play it */
+.g-prog.past { background: rgb(from var(--ink) r g b / .022); box-shadow: none; color: var(--ink-3); }
+.g-prog.past b { font-weight: 500; }
+.g-prog.past small { color: rgb(from var(--ink) r g b / .45); }
+.g-prog.past.cu small { color: var(--ink-3); }
+.g-prog.past.cu { background: rgb(from var(--ink) r g b / .04); color: var(--ink-2); }
+.g-prog.past:hover { background: var(--fill-2); color: var(--ink); }
+/* on now: lit by the channel's colour, and filled up to the "now" line */
+.g-prog.now { background: linear-gradient(90deg, rgb(from var(--c) r g b / .3), rgb(from var(--c) r g b / .13)); box-shadow: inset 0 1px 0 rgb(from var(--ink) r g b / .12), inset 0 0 0 1px rgb(from var(--c) r g b / .34); }
+.g-prog.now:hover { background: linear-gradient(90deg, rgb(from var(--c) r g b / .42), rgb(from var(--c) r g b / .2)); }
+.g-prog.now b { font-weight: 650; }
+.g-prog.now small { color: var(--ink-2); }
+.g-el { position: absolute; left: 0; top: 0; bottom: 0; background: rgb(from var(--c) r g b / .3); box-shadow: inset 0 -2px 0 rgb(from var(--ink) r g b / .82); pointer-events: none; }
+/* a reminder (gold) and a planned recording (red): the block takes the colour and the mark sits next to the time */
+.g-prog.rem { --mk: var(--gold); }
+.g-prog.recs { --mk: var(--live); }
+.g-prog.rem, .g-prog.recs { background: linear-gradient(90deg, rgb(from var(--mk) r g b / .22), rgb(from var(--mk) r g b / .06) 62%, var(--fill)); box-shadow: var(--hi), inset 0 0 0 1px rgb(from var(--mk) r g b / .42); }
+.g-m { display: none; width: 12px; height: 12px; margin-left: 7px; vertical-align: -2px; background: currentColor; mask: var(--m) center / contain no-repeat; }
+.g-m.cu { display: inline-block; color: var(--ink-2); --m: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path d='M11.5 18.5v-13L2.5 12zM21.5 18.5v-13l-9 6.5z'/></svg>"); }
+.g-m.rem { color: var(--gold); --m: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path d='M12 2.5A6.5 6.5 0 0 0 5.5 9v5.2L3.6 17a1 1 0 0 0 .8 1.6h15.2a1 1 0 0 0 .8-1.6l-1.9-2.8V9A6.5 6.5 0 0 0 12 2.5zM9.2 20.2a3 3 0 0 0 5.6 0z'/></svg>"); }
+.g-m.rec { color: var(--live); --m: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><circle cx='12' cy='12' r='9.8' fill='none' stroke='black' stroke-width='2.4'/><circle cx='12' cy='12' r='5'/></svg>"); }
+.g-prog.rem .g-m.rem, .g-prog.recs .g-m.rec, .g-row.recording .g-prog.now .g-m.rec { display: inline-block; }
+/* nothing known for this stretch, and a stretch that is still loading */
+.g-prog.none { background: rgb(from var(--ink) r g b / .02); box-shadow: none; color: var(--ink-3); }
+.g-prog.none b { font: 500 var(--fs-2)/1.3 var(--font); }
+.g-prog.none:hover { background: var(--fill); }
+.g-prog.wait { background: none; box-shadow: none; cursor: default; }
+.g-prog.wait .skel { position: absolute; top: 0; bottom: 0; border-radius: var(--r-xs); }
+/* the programme the panel shows */
+.g-prog.cur:not(.wait) { box-shadow: inset 0 0 0 1.5px rgb(from var(--ink) r g b / .62); }
+.g-prog.cur:not(.now):not(.rem):not(.recs):not(.wait):not(.hit) { background: var(--fill-3); color: var(--ink); }
+/* finding: what matches lights up, the rest steps back */
+.guide.finding .g-prog:not(.hit):not(.wait) { opacity: .36; }
+.guide.finding .g-prog.cur:not(.hit) { opacity: .7; }
+.g-prog.hit, .g-prog.hit.cur { background: rgb(from var(--accent) r g b / .32); box-shadow: inset 0 0 0 1.5px rgb(from var(--accent) r g b / .9); color: var(--ink); }
+.g-prog.hit small, .g-prog.past.hit small { color: var(--ink-2); }
+.g-prog.hit.cur { box-shadow: inset 0 0 0 1.5px var(--ink); }
+.g-prog.ping { animation: g-ping .7s var(--ease-out); }
+@keyframes g-ping { from { box-shadow: inset 0 0 0 1.5px var(--ink), 0 0 0 0 rgb(from var(--accent) r g b / .9); } to { box-shadow: inset 0 0 0 1.5px var(--ink), 0 0 0 14px rgb(from var(--accent) r g b / 0); } }
+/* the "now" line: one piece per row, behind the blocks (it shines through them, and a title is never struck through) */
+.g-nl { position: absolute; z-index: -1; top: 0; bottom: 0; left: calc(var(--ch-w) + var(--now-x)); width: 2px; margin-left: -1px; background: var(--live); box-shadow: 0 0 10px rgb(from var(--live) r g b / .6); pointer-events: none; }
+/* TV mode draws its own ring; keep the cells where they are */
+.g-prog.tv-focus { position: absolute; outline-offset: 0; }
+.g-ch.tv-focus { position: sticky; z-index: 4; outline-offset: -3px; }
+
+/* rows arrive one after the other (within 420 ms); fresh guide data fades in over its loading shapes */
+.g-rows.arrive .g-row { animation: g-in .26s var(--ease-out) backwards; animation-delay: calc(var(--n, 0) * 16ms); }
+@keyframes g-in { from { opacity: 0; transform: translateY(8px); } }
+.g-lane.fresh .g-prog { animation: g-fresh .3s var(--ease); }
+@keyframes g-fresh { from { opacity: 0; } }
+
+/* ---------- no channels in this filter ---------- */
+.guide.bare .g-now, .guide.bare [data-g="tonight"], .guide.bare .g-days, .guide.bare .g-find { display: none; }
+.g-empty { flex: 1; min-height: 0; display: grid; place-items: center; }
+.g-empty-in { max-width: 440px; padding: 20px; display: grid; justify-items: center; gap: 8px; text-align: center; animation: g-in .4s var(--ease-out); }
+.g-empty .ic { width: 64px; height: 64px; margin-bottom: 8px; border-radius: 50%; display: grid; place-items: center; background: var(--fill-2); box-shadow: var(--hi); color: var(--ink-2); }
+.g-empty .ic svg { width: 26px; height: 26px; }
+.g-empty b { font: 650 var(--fs-5) var(--display); letter-spacing: -.02em; }
+.g-empty p { font-size: var(--fs-3); color: var(--ink-3); }
+.g-empty .btn { margin-top: 14px; }
+
+/* ---------- the menu that picks which channels you see ---------- */
+.ctx.g-menu { width: 308px; max-width: none; display: flex; flex-direction: column; }
+.g-menu-q { position: relative; flex: none; margin: 2px 2px 6px; }
+.g-menu-q svg { position: absolute; left: 11px; top: 50%; transform: translateY(-50%); pointer-events: none; }
+.g-menu-q input { width: 100%; height: 34px; padding: 0 12px 0 34px; border-radius: var(--r-sm); background: rgb(from var(--bg) r g b / .4); border: 1px solid var(--stroke-2); outline: none; font-size: var(--fs-2); user-select: text; transition: border-color var(--t-2); }
+.g-menu-q input::placeholder { color: var(--ink-4); }
+.g-menu-q input:focus { border-color: rgb(from var(--ink) r g b / .6); }
+.g-menu-list { flex: 1; min-height: 0; overflow-y: auto; }
+.g-menu button .cc { flex: none; height: 18px; padding: 0 5px; border-radius: 5px; display: inline-flex; align-items: center; background: var(--fill-2); font: 700 10px var(--font); letter-spacing: .05em; color: var(--ink-2); }
+.g-menu button em { flex: none; font-style: normal; font-size: var(--fs-1); color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.g-menu button.on { background: var(--fill-2); color: var(--ink); }
+.g-menu button .g-ck { flex: none; width: 16px; height: 16px; display: grid; place-items: center; }
+.g-menu button .g-ck svg { color: var(--ink); }
+.g-menu button:focus-visible { outline-offset: -2px; }
+.g-menu-none { padding: 18px 12px; font-size: var(--fs-2); color: var(--ink-3); text-align: center; }
+
+/* ---------- the programme dialog ---------- */
+.modal-card.prog { width: min(640px, calc(100vw - 80px)); }
+.pm { position: relative; padding: 26px 30px 28px; isolation: isolate; }
+.pm::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 230px; z-index: -1; pointer-events: none; background: radial-gradient(90% 100% at 0% 0%, rgb(from var(--c) r g b / .3), transparent 72%); }
+.pm-head { display: flex; align-items: center; gap: 13px; min-width: 0; padding-right: 48px; } /* the close button sits in that space, over nothing */
+.pm-logo { width: 46px; height: 46px; flex: none; border-radius: var(--r-sm); display: grid; place-items: center; overflow: hidden; background: rgb(from var(--c) r g b / .2); box-shadow: var(--hi); }
+.pm-logo img { max-width: 80%; max-height: 76%; object-fit: contain; }
+.pm-ch { min-width: 0; display: grid; gap: 2px; }
+.pm-ch b { font: 650 var(--fs-3) var(--display); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pm-when { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 7px; font-size: var(--fs-2); color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.pm-when i { font-style: normal; color: var(--ink-4); }
+.pm-when .live { color: var(--live); font-weight: 700; }
+.pm-title { margin-top: 20px; font: 700 var(--fs-6)/1.14 var(--display); letter-spacing: -.028em; overflow-wrap: anywhere; text-wrap: balance; }
+.pm-prog { margin-top: 16px; display: flex; align-items: center; gap: 10px; font-size: var(--fs-2); color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.pm-prog .bar i { transition: width 1s linear; }
+.pm-prog b { margin-left: 4px; color: var(--ink); font-weight: 600; white-space: nowrap; }
+.pm-note { margin-top: 14px; display: flex; align-items: center; gap: 8px; font-size: var(--fs-2); color: var(--ink-2); }
+.pm-note svg { width: 15px; height: 15px; color: var(--ink-3); }
+.pm-note.cu svg { fill: currentColor; stroke: none; }
+.pm-desc { margin-top: 14px; max-height: min(236px, 32vh); overflow-y: auto; padding-right: 6px; font-size: var(--fs-3); line-height: 1.6; color: var(--ink-2); overflow-wrap: anywhere; user-select: text; }
+.pm-desc.q { color: var(--ink-3); }
+.pm-acts { margin-top: 24px; display: flex; flex-wrap: wrap; gap: 10px; }
+
+/* ---------- smaller windows and TV mode: the same parts, tighter ---------- */
+@container guide (max-height: 700px) {
+  .g-top { height: 150px; }
+  .g-title, .g-meta { margin-top: 4px; }
+  .g-desc { margin-top: 4px; -webkit-line-clamp: 1; }
+  .g-acts { padding-top: 6px; }
+  .g-bar { margin: 12px 0 10px; }
+}
+@container guide (max-height: 520px) {
+  .g-top { height: 108px; gap: 18px; }
+  .g-desc { display: none; }
+  .g-title { margin-top: 2px; font-size: var(--fs-5); }
+  .g-meta { margin-top: 2px; }
+  .g-acts { padding-top: 4px; }
+  .g-acts .btn { height: 32px; padding: 0 13px; }
+  .g-acts .btn.icon { width: 32px; }
+  .g-bar { margin: 10px 0 8px; }
+}
+@container guide (max-width: 1080px) {
+  .g-top { gap: 20px; }
+  .g-find input { width: 176px; }
+  .g-find input:focus, .g-find.has input { width: 300px; }
+  .g-rem { width: 32px; padding: 0; }
+  .g-rem span { display: none; }
+  .g-filter { max-width: 180px; }
+}
+@container guide (max-width: 820px) {
+  [data-g="tonight"] { width: 32px; padding: 0; }
+  [data-g="tonight"] span { display: none; }
+  .g-find input { width: 140px; }
+  .g-find input:focus, .g-find.has input { width: 260px; }
+  .g-filter { max-width: 150px; }
+}
+/* the panel got narrow: the first two actions keep their words, then only the main one; the rest become their icon */
+@container ginfo (max-width: 560px) {
+  .g-acts .btn:nth-child(n + 3) { width: 36px; padding: 0; }
+  .g-acts .btn:nth-child(n + 3) span { display: none; }
+}
+@container ginfo (max-width: 400px) {
+  .g-acts .btn:not(.primary) { width: 36px; padding: 0; }
+  .g-acts .btn:not(.primary) span { display: none; }
+}
+
+/* ---------- quiet effects ---------- */
+:root[data-lite="1"] .guide .g-rows.arrive .g-row, :root[data-lite="1"] .guide .g-lane.fresh .g-prog, :root[data-lite="1"] .guide .g-prog.ping, :root[data-lite="1"] .g-empty-in { animation: none; }
+:root[data-lite="1"] .guide .g-nl, :root[data-lite="1"] .guide .g-dot { box-shadow: none; }
+:root[data-lite="1"] .g-top::before { display: none; }
+
+/* ---- not the guide: two rules for Live TV that have always lived in this file (they belong in live.css) ---- */
 .ch-list:focus, .ch-list:focus-visible { outline: none; }
 .epg-day { box-shadow: 0 -14px 0 var(--bg2); }
-
-.g-prog.rem { border-color: rgba(255,196,84,.45); background: linear-gradient(90deg, rgba(255,196,84,.10), var(--surface) 60%); }
-.g-prog.rem::before { content: ''; position: absolute; right: 8px; top: 8px; width: 7px; height: 7px; border-radius: 50%; background: #ffc454; box-shadow: 0 0 8px rgba(255,196,84,.7); }
-.prog-modal .row { display: flex; gap: 10px; flex-wrap: wrap; }
-.g-prog.recs { border-color: rgba(255,77,109,.5); }
-.g-prog.recs::before { content: ''; position: absolute; right: 8px; bottom: 8px; width: 7px; height: 7px; border-radius: 50%; background: #ff4d6d; box-shadow: 0 0 8px rgba(255,77,109,.8); }
