@@ -47,6 +47,7 @@ class Mpv extends EventEmitter {
     this.retries = 0;
     this.lastSave = 0;
     this.loading = false;
+    this.argFns = []; this.loadFns = [];
     fs.mkdirSync(workDir, { recursive: true });
     // leftovers from a previous session's live buffer
     try { fs.rmSync(path.join(workDir, 'timeshift'), { recursive: true, force: true }); } catch {}
@@ -84,6 +85,7 @@ class Mpv extends EventEmitter {
     if (s.quality === 'high' && !s.lite) a.push('--profile=high-quality');
     if (s.smooth && !s.lite) a.push('--video-sync=display-resample', '--interpolation=yes', '--tscale=oversample');
     if (s.userAgent) a.push(`--user-agent=${s.userAgent}`);
+    for (const fn of this.argFns) { try { a.push(...(fn(s) || [])); } catch {} }
     return a;
   }
 
@@ -144,6 +146,18 @@ class Mpv extends EventEmitter {
   }
 
   set(prop, val) { return this.cmd(['set_property', prop, val]).catch(() => {}); }
+  get(prop) { return this.cmd(['get_property', prop]).catch(() => undefined); }
+  // A feature can ask for more without editing this file:
+  //   observe('demuxer-cache-state')   follow one more property; it arrives as on('prop', name, value)
+  //   addArgs((settings) => ['--x=y']) more options for when mpv starts (not for one that already runs)
+  //   beforeLoad(async (item, queue) => {})   set what this item needs, right before it is opened
+  observe(name) {
+    if (OBSERVE.includes(name)) return;
+    OBSERVE.push(name);
+    if (this.running()) this.cmd(['observe_property', OBSERVE.length, name]).catch(() => {});
+  }
+  addArgs(fn) { this.argFns.push(fn); }
+  beforeLoad(fn) { this.loadFns.push(fn); }
   osd(text, ms = 3000) { this.emit('osd', { text, ms }); }
 
   onData(d) {
@@ -267,6 +281,8 @@ class Mpv extends EventEmitter {
     await this.set('force-media-title', it.title);
     await this.set('start', start && start > 5 ? String(Math.floor(start)) : 'none');
     await this.set('pause', false);
+    for (const fn of this.loadFns) { try { await fn(it, this.queue); } catch {} }
+    if (this.current() !== it) return; // zapped on meanwhile
     await this.cmd(['loadfile', url, 'replace']).catch(() => {});
   }
 
