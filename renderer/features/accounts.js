@@ -73,6 +73,7 @@ async function removeAccount(a, list) {
   let left;
   try { left = await orbyt.removeAccount(a.id); } catch (e) { toast(e.message, true); return; }
   if (!a.active) { await openAccounts(); toast('Account removed.'); return; }
+  S.raw = {}; // its lists are gone: nothing to fall back on
   if (left.length) await switchTo(left[0].id, left[0].name); else { S.user = null; S.account = null; S.view = 'home'; showLogin(); }
 }
 let switching = false;
@@ -93,7 +94,7 @@ const Loading = {
     clearTimeout(Loading.slow);
     delete Sky.el.dataset.end; Sky.reset(); if ($('#loading').classList.contains('hidden')) Sky.home();
     $('#loading-act').replaceChildren(); $('#loading-sub').textContent = ''; $('#loading-text').textContent = text || 'Getting your channels…';
-    show('loading');
+    show('loading'); Sky.run();
     // a big list can take a while the first time: say so before anybody wonders
     Loading.slow = setTimeout(() => { $('#loading-sub').textContent = 'A big list can take a minute the first time. After that it goes fast.'; }, 6000);
   },
@@ -127,7 +128,7 @@ async function loadAll(force) {
     const k = kinds.find((x) => waiting.has(x));
     $('#loading-text').textContent = k ? { live: 'Getting your channels…', vod: 'Getting your movies…', series: 'Getting your series…' }[k] : 'Almost there…';
   };
-  let savedAt = 0, why = '';
+  let savedAt = 0, answered = false;
   const raw = {}, cats = {};
   const useSaved = async (k) => {
     const s = await orbyt.x('login.saved', k).catch(() => null);
@@ -146,9 +147,9 @@ async function loadAll(force) {
     if (k !== 'live' && S.caps[k] === false) { cats[k] = []; raw[k] = []; }
     // Without a connection every request would first wait for its time to run out: take what is saved right away.
     else if (!(S.offline && !force && await useSaved(k))) {
-      try { [cats[k], raw[k]] = await Promise.all([orbyt.categories(k, force), orbyt.list(k, force)]); }
-      catch (e) {
-        why = e.message; failed.push(k);
+      try { [cats[k], raw[k]] = await Promise.all([orbyt.categories(k, force), orbyt.list(k, force)]); answered = true; }
+      catch {
+        failed.push(k);
         if (kept && kept.raw[k]) { raw[k] = kept.raw[k]; cats[k] = kept.cats[k]; } // refreshing failed: what was there stays
         else if (!(await useSaved(k))) { cats[k] = []; raw[k] = []; }
       }
@@ -161,6 +162,7 @@ async function loadAll(force) {
   }));
   if (turn !== loadRun) return; // somebody asked for another account or a fresh list meanwhile
   S.raw = raw; S.cats = cats;
+  if (answered && S.offline) { S.offline = null; epgCache.clear(); guideCache.clear(); } // fresh lists came in: these are not the saved ones any more
   headline();
   if (!guideJob) Sky.set('guide', 'none');
   S.raw.live.sort((a, b) => (a.num || 1e9) - (b.num || 1e9));
@@ -209,7 +211,7 @@ async function loadAll(force) {
   S.loadedAt = Date.now();
   checkExpiry();
   if (S.offline) toast(S.offline === 'refused' ? 'Your provider does not let this account in right now. You see your saved lists.' : savedAt ? `Your provider cannot be reached right now. You see the lists saved on ${shortDay(savedAt)}.` : 'Your provider cannot be reached right now. You see your saved lists.');
-  else if (failed.length) toast(`Your ${failed.map((k) => words[k]).join(' and ')} could not be refreshed. ${why}`, true);
+  else if (failed.length) toast(`Your ${failed.map((k) => words[k]).join(' and ')} could not be refreshed. Try again in a few minutes.`, true);
   if (choose) { setTimeout(() => openCatManager('live', true), 250); return; }
   // Optionally pick up where you left off: the last channel starts as soon as Orbyt opens.
   if (!S.startedOnce) {

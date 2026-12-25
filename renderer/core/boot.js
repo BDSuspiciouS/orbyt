@@ -30,6 +30,17 @@ const Sky = {
     Sky.deg = Math.ceil((now - 1) / 360) * 360 - drift;
     Sky.el.style.setProperty('--turn', Sky.deg + 'deg');
   },
+  // The drift: one small step twice a second, and only while the sky is on screen. Not a CSS animation: that would work
+  // out the whole sky again on every frame, also between two steps.
+  drift: 0, timer: 0,
+  run() {
+    if (Sky.timer) return;
+    Sky.timer = setInterval(() => {
+      if (!$('#shell').classList.contains('hidden')) { clearInterval(Sky.timer); Sky.timer = 0; return; }
+      if (document.hidden || calmMotion()) return;
+      Sky.drift = (Sky.drift + .2) % 360; Sky.el.style.setProperty('--drift', Sky.drift.toFixed(1) + 'deg');
+    }, 500);
+  },
   // state: '' (resting), 'busy', 'done' or 'none' (your provider does not have it); text: how many
   set(kind, state, text) {
     const r = $(`[data-k="${kind}"]`, Sky.el); if (!r) return;
@@ -44,6 +55,8 @@ Sky.reset();
 $('#loading .orbit').replaceChildren();
 $('#loading .loader-wrap').append(h('<div id="loading-sub"></div>'), h('<div id="loading-act"></div>'));
 $('#loading-text').setAttribute('role', 'status');
+// While your lists are fetched again a channel can go on playing in the corner; it steps aside when it would cover the words.
+for (const id of ['text', 'sub', 'act']) $('#loading-' + id).dataset.covers = '';
 
 // ---------- what did your provider give you? ----------
 // Reads whatever was pasted (a link, an address, a whole message) and says what it is:
@@ -56,17 +69,28 @@ function readAccess(text) {
   const file = /^"?(?:file:\/{2,3})?([a-z]:[\\/][^"\n]+|\\\\[^"\n]+)"?$/i.exec(raw);
   if (file && !/\n/.test(raw)) return { kind: 'm3u', file: decodeSafe(file[1]) };
   const out = { kind: null };
-  const mac = /(?:^|[^0-9a-f:])((?:[0-9a-f]{2}[:-]){5}[0-9a-f]{2})(?![0-9a-f:])/i.exec(raw) || /\bmac\b[^0-9a-f\n]*([0-9a-f]{12})\b/i.exec(raw);
+  const mac = /(?:^|[^0-9a-f:])((?:[0-9a-f]{2}[:-]){5}[0-9a-f]{2})(?![0-9a-f:])/i.exec(raw) || /\bmac\b[^0-9a-f\n]*([0-9a-f]{12})\b/i.exec(raw) || /\b(001a79[0-9a-f]{6})\b/i.exec(raw);
   if (mac) out.mac = mac[1].replace(/[^0-9a-f]/gi, '').toUpperCase().match(/../g).join(':');
-  // "Username: abc", "wachtwoord = 123", also with the value on the next line
-  const label = (names) => { for (const m of raw.matchAll(new RegExp(`(?:^|[\\s,;|*•(])(?:${names})\\s*(?:[:=]|->|→)\\s*["'*]*([^\\s"'*,;|]+)`, 'gi'))) if (!/^https?:/i.test(m[1])) return m[1]; return ''; };
-  const user = label('user\\s?-?_?name|user|login|gebruikers?naam|gebruiker|usuario|benutzername|utilisateur'), pass = label('pass\\s?word|passwort|pass|pwd|pw|wachtwoord|contraseña|mot de passe');
+  // "Username: abc", "wachtwoord = 123", also with the value on the next line, and "User abc" alone on its line.
+  // The value runs to the next space: a password may hold any sign. Only what clearly belongs to the message around it goes.
+  const USER = 'user\\s?-?_?name|user|login|gebruikers?naam|gebruiker|usuario|benutzername|utilisateur', PASS = 'pass\\s?word|passwort|pass|pwd|pw|wachtwoord|contraseña|mot de passe';
+  const nextLabel = new RegExp(`^(?:${USER}|${PASS}|server|host|url|port|portal|link|mac)\\s*[:=]`, 'i'), glued = new RegExp(`[,;|](?:${USER}|${PASS}|server|host|url|port)\\s*[:=].*$`, 'i');
+  const label = (names) => {
+    for (const m of [...raw.matchAll(new RegExp(`(?:^|[\\s,;|*•(])(?:${names})[*_]*\\s*(?:[:=]|->|→)[*_]*\\s*(\\S+)`, 'gi')), ...raw.matchAll(new RegExp(`^[ \\t]*(?:${names})[ \\t]+(\\S+)[ \\t]*$`, 'gim'))]) {
+      if (/^https?:/i.test(m[1]) || nextLabel.test(m[1])) continue;
+      const more = /^[ \t]*\S/.test(raw.slice(m.index + m[0].length)); // "user: abc, pass: def" on one line
+      const v = m[1].replace(glued, '').replace(more ? /[,;|]$/ : /$^/, '').replace(/^(["'`]|\*\*)(.+)\1$/, '$2');
+      if (v) return v;
+    }
+    return '';
+  };
+  let user = label(USER), pass = label(PASS);
   // links first; without any, something that looks like an address
   let links = (raw.match(/https?:\/\/[^\s"'<>|]+/gi) || []).map((l) => l.replace(/[),.;]+$/, ''));
   if (!links.length) {
-    const rest = raw.replace(mac ? mac[1] : '\u0000', ' ');
+    const rest = raw.replace(mac ? mac[1] : '\u0000', ' ').replace(/\S+@\S+/g, ' '); // an e-mail address is not a server
     const bare = rest.match(/(?:^|[\s:=])((?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z][a-z0-9-]+(?::\d{2,5})?(?:\/[^\s"'<>]*)?|(?:\d{1,3}\.){3}\d{1,3}(?::\d{2,5})?(?:\/[^\s"'<>]*)?|localhost(?::\d{2,5})(?:\/[^\s"'<>]*)?)(?=$|[\s,;])/i);
-    if (bare && !/\S@\S/.test(raw)) links = ['http://' + bare[1]];
+    if (bare) links = ['http://' + bare[1]];
   }
   const urls = links.map((l) => { try { return new URL(l); } catch { return null; } }).filter(Boolean);
   const isGuide = (u) => /\.xml(\.gz)?$/i.test(u.pathname) || /\/(xmltv|epg)(\.php)?$/i.test(u.pathname);
@@ -78,7 +102,7 @@ function readAccess(text) {
     let who = q('username') && q('password') ? [q('username'), q('password')] : null;
     const p = /^\/(?:live|movie|series|playlist|get)\/([^/]+)\/([^/]+)(?:\/|$)/i.exec(u.pathname) || /^\/([^/]+)\/([^/]+)\/\d+(?:\.\w+)?$/.exec(u.pathname);
     if (!who && p) who = [decodeSafe(p[1]), decodeSafe(p[2])];
-    if (who) return { ...out, kind: 'xtream', server: origin(u), username: who[0], password: who[1], full: true };
+    if (who) return { ...out, kind: 'xtream', server: origin(u), username: who[0], password: who[1], full: true, list: /\/get\.php$|\.m3u8?$/i.test(u.pathname) ? u.href : '' };
   }
   const guide = urls.find(isGuide), main = urls.find((u) => !isGuide(u));
   if (!main && guide) return { ...out, why: 'guide', epgUrl: guide.href };
@@ -87,7 +111,15 @@ function readAccess(text) {
     if (user || pass) return { ...out, kind: 'xtream', server: '', username: user, password: pass };
     return { ...out, why: 'unclear' };
   }
+  // "Port: 8080" on a line of its own
+  const port = !main.port && /(?:^|[\s,;|])(?:port|poort|puerto)\s*[:=]?\s*(\d{2,5})(?!\S)/i.exec(raw);
+  if (port) main.port = port[1];
   const path = main.pathname.replace(/\/+$/, '');
+  // the address with a user name and a password behind or below it, without any words
+  if (!user && !pass && !out.mac && !path && !main.search) {
+    const loose = raw.split(/\s+/).filter(Boolean);
+    if (loose.length === 3 && loose[0].toLowerCase().includes(main.hostname)) [, user, pass] = loose;
+  }
   if (user && pass && !out.mac) return { ...out, kind: 'xtream', server: origin(main), username: user, password: pass, full: true };
   if (out.mac || /(^|\/)c(\/index\.html?)?$/i.test(path) || /stalker_portal|\/(portal|load)\.php$/i.test(path)) return { ...out, kind: 'stalker', portal: main.href.replace(/^(https?:\/\/[^/]+)\/$/, '$1') };
   if (/\.m3u8?$/i.test(path) || /[?&](type|output)=(m3u|ts|hls)/i.test(main.search) || path || main.search) return { ...out, kind: 'm3u', url: main.href, epgUrl: guide ? guide.href : '' };
@@ -335,8 +367,9 @@ const SignIn = {
     if (SignIn.busy) return;
     SignIn.clear();
     if (!SignIn.check()) return;
-    const k = SignIn.now(), v = SignIn.val;
-    const input = k === 'xtream' ? { type: k, server: v('server'), username: v('username'), password: SignIn.form.password.value }
+    let k = SignIn.now();
+    const v = SignIn.val;
+    let input = k === 'xtream' ? { type: k, server: v('server'), username: v('username'), password: SignIn.form.password.value }
       : k === 'm3u' ? { type: k, url: SignIn.file ? '' : v('url'), file: SignIn.file || undefined, epgUrl: v('epgUrl') }
         : { type: k, portal: v('portal'), mac: v('mac') };
     // a whole link typed into the server field works too
@@ -350,6 +383,15 @@ const SignIn = {
     let c;
     try { c = await orbyt.x('login.check', input); } catch (e) { c = { ok: false, code: 'other', message: e.message }; }
     if (turn !== SignIn.turn) return; // stopped meanwhile
+    // Some providers only have the playlist behind such a link, and nothing else: then that is what Orbyt opens.
+    const g = SignIn.hand ? null : SignIn.got;
+    if (!c.ok && c.code === 'notfound' && k === 'xtream' && g && g.list && input.username === g.username && input.password === g.password) {
+      const list = { type: 'm3u', url: g.list, epgUrl: '', name: input.name };
+      SignIn.say('Reading your playlist…');
+      const c2 = await orbyt.x('login.check', list).catch(() => ({ ok: false }));
+      if (turn !== SignIn.turn) return;
+      if (c2.ok) { c = c2; k = 'm3u'; input = list; }
+    }
     if (!c.ok) { SignIn.setBusy(''); SignIn.problem(...SignIn.explain(c, k)); return; }
     SignIn.setBusy('in');
     Loading.open('You are in. One moment…'); Loading.keep = true; // the form waits underneath, in case it is needed after all
@@ -404,6 +446,12 @@ const SignIn = {
     $('#si-paste').value = t.slice(0, 4000); SignIn.read(); SignIn.focus();
   };
   $$('.si-kinds button', f).forEach((b) => { b.onclick = () => { SignIn.file = ''; SignIn.setHand(true, b.dataset.kind); }; });
+  $('.si-kinds', f).addEventListener('keydown', (e) => { // left and right walk the kinds, as tabs do
+    const d = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (!d || navOn() || e.pad) return;
+    e.preventDefault();
+    const all = $$('.si-kinds button', f), to = all[(all.indexOf(e.target) + d + all.length) % all.length];
+    SignIn.file = ''; SignIn.kind = to.dataset.kind; SignIn.extra.clear(); SignIn.clear(); SignIn.draw(); to.focus();
+  });
   $('#si-mode').onclick = () => SignIn.setHand(!(SignIn.hand || SignIn.file));
   $$('[data-pick]', f).forEach((b) => { b.onclick = () => SignIn.pick(); });
   $('.si-chip button', f).onclick = () => { SignIn.file = ''; SignIn.clear(); if (!SignIn.hand) { $('#si-paste').value = ''; SignIn.read(); } else SignIn.draw(); SignIn.focus(); };
@@ -430,7 +478,7 @@ const SignIn = {
     const typing = /^(INPUT|TEXTAREA)$/.test(e.target.tagName || '');
     const go = !login && $('#loading-act button');
     if (go && !document.activeElement.closest('#loading') && /^(Enter|Tab|Arrow)/.test(e.key)) { e.preventDefault(); e.stopImmediatePropagation(); go.focus(); return; }
-    if (e.key === 'Escape' || (e.key === 'Backspace' && !typing)) { e.preventDefault(); e.stopImmediatePropagation(); if (login) SignIn.cancel(); }
+    if (e.key === 'Escape' || (e.key === 'Backspace' && !typing)) { e.preventDefault(); e.stopImmediatePropagation(); if (login) SignIn.cancel(); else if (go && Sky.el.dataset.end === 'good') go.click(); } // the optional step: Esc skips it
     else if (e.ctrlKey && /^[kf]$/i.test(e.key)) { e.preventDefault(); e.stopImmediatePropagation(); }
   }, true);
 }
@@ -447,7 +495,7 @@ function showLogin(err, adding) {
   $('.si-head p').textContent = adding ? 'Your other accounts stay as they are. You can switch at any time.' : 'Your channels, movies and series in one beautiful place.';
   $('.si-lang').classList.toggle('hidden', !!adding);
   Sky.reset(); delete Sky.el.dataset.end;
-  show('login'); showChrome(false);
+  show('login'); showChrome(false); Sky.run();
   if (err) SignIn.problem(err);
   SignIn.focus();
 }

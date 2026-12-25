@@ -125,5 +125,5 @@ ORBYT_NL_ADD({ exact: {
   ["Until ", /^Until (\d.*)$/, "Tot $1"],
   ["Ended on", /^Ended on (.*)$/, "Verlopen op $1"],
   ["lists saved on", /^Your provider cannot be reached right now\. You see the lists saved on (.*)\.$/, "Je aanbieder is nu niet bereikbaar. Je ziet de lijsten die op $1 zijn bewaard."],
-  ["could not be refreshed", /^Your (.+) could not be refreshed\. (.*)$/, (m, l, why) => 'Je ' + l.split(' and ').map((x) => ({ channels: 'zenders', movies: 'films' }[x] || x)).join(' en ') + ' konden niet worden vernieuwd. ' + window.T(why)],
+  ["could not be refreshed", /^Your (.+) could not be refreshed\. Try again in a few minutes\.$/, (m, l) => 'Je ' + l.split(' and ').map((x) => ({ channels: 'zenders', movies: 'films' }[x] || x)).join(' en ') + ' konden niet worden vernieuwd. Probeer het over een paar minuten opnieuw.'],
 ] });
