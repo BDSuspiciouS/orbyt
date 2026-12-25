@@ -182,17 +182,22 @@ function Guide() {
   const inList = () => (String(G.cat).startsWith('list:') ? listOf(G.cat) : null);
 
   // ----- what is known about the guide: per channel its programmes, and the stretches of time that were asked for -----
-  const store = new Map(); // id -> { list: [programme], segs: [[from, to]], at, err }
+  const store = new Map(); // id -> { list: [programme], segs: [[from, to]], due, misses, err }
   function keep(id, f, t, progs) {
     let e = store.get(id);
-    if (e) store.delete(id); else e = { list: [], segs: [], at: 0, err: false };
+    if (e) store.delete(id); else e = { list: [], segs: [], due: 0, misses: 0, err: false };
     store.set(id, e); // the one used last sits at the end
     const fresh = (progs || []).filter((p) => p && p.end > p.start);
-    const list = e.list.filter((p) => p.end <= f || p.start >= t).concat(fresh).sort((a, b) => a.start - b.start);
-    e.list = list.filter((p, i) => !i || p.start !== list[i - 1].start);
+    // A provider that is away for a moment also answers "nothing": that never wipes what is already on the screen, and it is
+    // asked again soon (after 3 minutes, then 6, 12 ... up to the usual half hour).
+    if (fresh.length) {
+      const list = e.list.filter((p) => p.end <= f || p.start >= t).concat(fresh).sort((a, b) => a.start - b.start);
+      e.list = list.filter((p, i) => !i || p.start !== list[i - 1].start);
+      e.misses = 0; e.due = Date.now() + STALE;
+    } else e.due = Date.now() + Math.min(STALE, EMPTY * 2 ** e.misses++);
     const segs = [...e.segs, [f, t]].sort((a, b) => a[0] - b[0]), out = [];
     for (const s of segs) { const last = out[out.length - 1]; if (last && s[0] <= last[1]) last[1] = Math.max(last[1], s[1]); else out.push([s[0], s[1]]); }
-    e.segs = out; e.at = Date.now();
+    e.segs = out;
     while (store.size > 900) store.delete(store.keys().next().value);
     return e;
   }
@@ -531,8 +536,8 @@ function Guide() {
       for (const i of order) {
         const id = chans[i].id, e = store.get(id);
         if (asking.has(id)) continue;
-        const empty = e && !e.list.length, old = e && now - e.at > (e.err ? 20000 : empty ? EMPTY : STALE);
-        if (old && (e.err || empty)) guideCache.delete(id); // a provider that was away for a moment also answers "nothing": ask again soon
+        const old = e && now >= e.due;
+        if (old && (e.err || e.misses)) guideCache.delete(id); // guideFor remembers an empty answer too: this time really ask
         if (!e || !covered(e, lo, hi) || old) ids.push(id);
         if (ids.length >= BATCH) break;
       }
@@ -553,6 +558,7 @@ function Guide() {
       for (const id of ids) {
         const e = keep(id, f, t, data ? data[id] : []);
         e.err = !data;
+        if (e.err) e.due = Date.now() + 20000;
         if (e.list.length) end = Math.max(end, e.list[e.list.length - 1].end);
         const row = rowById.get(id);
         if (row) paintLane(row, row._wait);
@@ -592,16 +598,15 @@ function Guide() {
   }
   const tight = [];
   let moving = false; // true from the first scroll event until the scrolling has stopped
-  // The block that the left edge cuts gets its text fitted to what is left of it, and no text when that is hardly anything.
+  // A block that an edge cuts gets its text fitted to what you can see of it, and no text when that is hardly anything.
   function tighten(el) {
-    const vl = x(visF);
+    const vl = x(visF), vr = x(visT);
     for (const it of el._items) {
-      if (x(it.s) >= vl) break;
-      const left = x(it.e) - GAP - vl;
-      if (left <= 0 || it.k === 'wait') continue;
-      const cell = cellOf(el, it);
+      const l = x(it.s), r = x(it.e) - GAP;
+      if (l >= vr) break;
+      if (r <= vl || it.k === 'wait' || (l >= vl && r <= vr)) continue;
+      const left = Math.min(r, vr) - Math.max(l, vl), cell = cellOf(el, it);
       if (cell) { cell.style.setProperty('--tv', (left < 46 ? 0 : left - 22).toFixed(0) + 'px'); cell.classList.toggle('cut', left < 100); tight.push(cell); } // no room for a whole time: only the title
-      break;
     }
   }
   // After the scrolling stops: real logos and colours for the rows that stayed, and titles cut to what is visible.
@@ -757,6 +762,15 @@ function Guide() {
   rowsEl.addEventListener('focusin', (e) => {
     const cell = e.target.closest('.g-prog, .g-ch'), row = cell && cell.closest('.g-row');
     if (!row) return;
+    if (!selfFocus && typeof navEl !== 'undefined' && navEl === cell && cell.classList.contains('g-prog') && !(e.relatedTarget && rowsEl.contains(e.relatedTarget))) {
+      // TV mode walks into the grid and picks the nearest block on the screen, often a half hidden one from hours ago. You arrive at
+      // the moment you were at instead (at first: now). TV mode scrolls to its own pick next; that would drag the grid away from it.
+      cell.scrollIntoView = () => {};
+      setTimeout(() => { delete cell.scrollIntoView; }, 0);
+      const lo = Math.ceil(sc.scrollTop / M.rowH), hi = Math.max(lo, Math.floor((sc.scrollTop + lanesH()) / M.rowH) - 1);
+      const i = Math.min(chans.length - 1, Math.max(lo, Math.min(hi, row._i))), t = curT >= visF && curT < visT ? curT : Math.min(visF + 12 * G_MIN, visT - G_MIN);
+      if (i !== row._i || cellOf(row, itemAt(row, t)) !== cell) return focusAt(i, t, { pad: true });
+    }
     lastFocus = { id: row._c.id, ch: cell.classList.contains('g-ch') };
     if (!selfFocus && typeof navEl !== 'undefined' && navEl !== cell) { // Tab moved the focus: TV mode should know where you are
       if (navEl) navEl.classList.remove('tv-focus');
@@ -771,7 +785,7 @@ function Guide() {
     pickCell(cell, curT);
   });
 
-  // ----- keys: arrows by programme and channel, PageUp and PageDown a page of channels, Home back to now -----
+  // ----- keys: arrows by programme and channel, PageUp and PageDown a page of channels, Home back to now, End the last channel -----
   // Makes sure enough of a block can be seen to know what it is. Says whether it had to scroll.
   function reveal(it, sideways) {
     const lw = lanesW(), vl = sc.scrollLeft, xs = x(it.s), xe = x(it.e) - GAP, w = xe - xs;
@@ -828,6 +842,9 @@ function Guide() {
       goTime(now, { smooth: false }); syncWindow();
       focusAt(row._i, onCh ? null : now, e);
       used = true;
+    } else if (k === 'End') { // the last channel; the browser's own End would scroll the grid away from where you are
+      focusAt(chans.length - 1, onCh ? null : clampT(curT, { s: visF + G_MIN, e: visT - G_MIN }), e);
+      used = true;
     }
     if (used) { e.preventDefault(); e.stopPropagation(); }
   });
@@ -871,6 +888,7 @@ function Guide() {
     dropRows();
     sel = null;
     const none = !chans.length;
+    root.classList.toggle('bare', none); // without a grid there is no time to move through
     emptyEl.classList.toggle('hidden', !none); sc.classList.toggle('hidden', none); topEl.classList.toggle('hidden', none);
     if (none) { drawEmpty(); return; }
     if (!started) return;
@@ -998,17 +1016,33 @@ function Guide() {
   });
 
   // ----- the clock: the line moves, programmes start and end, the guide grows and gets fresh -----
-  let ticked = 0;
+  let ticked = 0, used = Date.now();
+  const REST = 4 * G_MIN;
+  for (const ev of ['pointermove', 'pointerdown', 'wheel', 'keydown']) root.addEventListener(ev, () => { used = Date.now(); }, { passive: true, capture: true });
+  // A guide that is left open keeps showing what is on: when nobody touched it for a while, the grid moves along with the clock
+  // and the panel goes on to the next programme. Somebody who is looking at another moment is left alone.
+  function restAt(now, was) {
+    if (now - used < REST || find.q || modalOpen() || (ctxMenu && ctxMenu.isConnected) || pageOpen()) return;
+    if (now > visF + (visT - visF) * 0.6 && was <= visT && was >= visF) { goTime(now); syncWindow(); }
+    if (!sel || sel.state !== 'now' || (sel.p && sel.p.end > now)) return;
+    const row = rowById.get(sel.id), it = row ? itemAt(row, now) : null;
+    if (!it) return;
+    const here = laneOf(row).contains(document.activeElement);
+    curT = now;
+    setSel(row, it, now);
+    if (here) focusEl(cellOf(row, it));
+  }
   function tick() {
     if (!root.isConnected || !started) return;
     const now = Date.now();
     if (guideMidnight(now) !== today) { today = guideMidnight(now); drawDays(); syncHead(true); }
     placeNow(now);
-    const setBack = now < ticked; ticked = now; // the PC's clock was set back: what had ended may be on again
+    const setBack = now < ticked, was = ticked || now; ticked = now; // the PC's clock was set back: what had ended may be on again
     for (const el of rows.values()) {
       if (setBack || el._edge <= now) paintLane(el);
       else if (el._fill && el._fill.isConnected) el._fill.style.width = Math.max(0, x(now) - parseFloat(el._fill.parentNode.style.left)).toFixed(1) + 'px';
     }
+    restAt(now, was);
     tickPanel(now);
     syncHead();
     ensureTab();
@@ -1084,7 +1118,11 @@ function Guide() {
       syncRows(); syncWindow(true); syncHead(true); placeNow();
       const row = f ? rowById.get(f.id) : null; // the keyboard stays where it was
       if (row) focusEl(f.ch ? row.firstElementChild : cellOf(row, itemAt(row, curT) || itemSeen(row)));
-    } else { syncRows(); if (!syncWindow()) ensureTab(); syncHead(); }
+    } else {
+      const ae = document.activeElement, row = ae && ae.classList.contains('g-prog') && rowsEl.contains(ae) ? ae.closest('.g-row') : null, it = row && itemOf(row, ae);
+      if (it) { syncWindow(); reveal(it); } // a smaller window does not push the block you are on out of sight
+      syncRows(); if (!syncWindow()) ensureTab(); syncHead();
+    }
     scheduleLoad();
   });
   ro.observe(sc);

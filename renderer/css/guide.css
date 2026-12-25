@@ -48,7 +48,9 @@
 .g-stage .stage-still { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .g-art { position: absolute; inset: 0; width: 100%; height: 100%; display: grid; place-items: center;
   background: radial-gradient(120% 120% at 20% 0%, rgb(from var(--c) r g b / .62), transparent 60%), radial-gradient(100% 100% at 100% 100%, rgb(from var(--c) r g b / .3), transparent 60%), var(--bg-2); }
-.g-art:focus-visible { outline-offset: -4px; }
+/* the ring goes around the box, not in it: the live picture covers everything inside */
+.g-art:focus-visible, .g-art.tv-focus { position: absolute; outline: none !important; }
+.guide .g-stage:has(.g-art:focus-visible), .guide .g-stage:has(.g-art.tv-focus) { outline: 2px solid var(--ink); outline-offset: 3px; }
 .g-art-logo { height: 46%; aspect-ratio: 1; border-radius: var(--r-md); display: grid; place-items: center; overflow: hidden; background: rgb(from var(--bg) r g b / .42);
   box-shadow: 0 0 0 1px var(--stroke-2), 0 18px 40px -16px rgb(from var(--bg) r g b / .9); transition: transform .5s var(--spring); }
 .g-art-logo img { max-width: 76%; max-height: 72%; object-fit: contain; }
@@ -203,6 +205,7 @@
 @keyframes g-fresh { from { opacity: 0; } }
 
 /* ---------- no channels in this filter ---------- */
+.guide.bare .g-now, .guide.bare [data-g="tonight"], .guide.bare .g-days, .guide.bare .g-find { display: none; }
 .g-empty { flex: 1; min-height: 0; display: grid; place-items: center; }
 .g-empty-in { max-width: 440px; padding: 20px; display: grid; justify-items: center; gap: 8px; text-align: center; animation: g-in .4s var(--ease-out); }
 .g-empty .ic { width: 64px; height: 64px; margin-bottom: 8px; border-radius: 50%; display: grid; place-items: center; background: var(--fill-2); box-shadow: var(--hi); color: var(--ink-2); }
@@ -228,7 +231,7 @@
 .g-menu-none { padding: 18px 12px; font-size: var(--fs-2); color: var(--ink-3); text-align: center; }
 
 /* ---------- the programme dialog ---------- */
-.modal-card.prog { width: min(580px, calc(100vw - 80px)); }
+.modal-card.prog { width: min(640px, calc(100vw - 80px)); }
 .pm { position: relative; padding: 26px 30px 28px; isolation: isolate; }
 .pm::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 230px; z-index: -1; pointer-events: none; background: radial-gradient(90% 100% at 0% 0%, rgb(from var(--c) r g b / .3), transparent 72%); }
 .pm-head { display: flex; align-items: center; gap: 13px; min-width: 0; padding-right: 48px; } /* the close button sits in that space, over nothing */
