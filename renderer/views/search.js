@@ -34,7 +34,7 @@ const palMay = (what, id) => (typeof may === 'function' ? may(what, id) : true);
 
 const pal = {
   open: false, q: '', scope: null, literal: false, spec: null, seq: 0,
-  items: [], cur: 0, moved: false, rows: new Map(), res: null, tv: null,
+  items: [], cur: 0, moved: false, drawn: 0, enter: null, rows: new Map(), res: null, tv: null,
   accounts: [], sleepAt: 0, back: null, mouse: '',
 };
 
@@ -150,6 +150,10 @@ const PAL_TOPICS = [
   ['War', 'war oorlog', /\b(war|oorlog\w*|krieg)\b/],
   ['Western', 'western westerns', /\bwesterns?\b/],
 ].map(([label, words, re]) => ({ label, words: new Set(words.split(' ')), re }));
+const PAL_WEEKDAYS = ['sunday zondag', 'monday maandag', 'tuesday dinsdag', 'wednesday woensdag', 'thursday donderdag', 'friday vrijdag', 'saturday zaterdag'].map((x) => x.split(' '));
+const PAL_ONNOW = /^(what[’']?s on( tv)?( (right )?now)?|on( tv)? now|wat is er( nu)? op( de)? tv( nu)?|(wat is er )?nu op( de)? tv|wat is er nu)$/;
+const PAL_ASK = new Set("what what's what’s whats wat er tv show me toon".split(' ')); // the rest of a question about the guide
+const PAL_FILMCAT = { vod: /\b(films?|movies?|cine\w*|kino)\b/, series: /\b(series?|serien|shows?)\b/ };
 const PAL_SMALL = new Set('the a an of in on with from and to for het de een van uit met en op voor te die dat this that is'.split(' '));
 
 // What the lists hold right now: the categories you may see, and which of them belong to a subject.
@@ -232,15 +236,21 @@ function understand(text, scope, literal) {
         if (q) { s.quality = q; take('quality', q, [i], I.sparkle); continue; }
       }
       if (!s.kind && PAL_KINDOF.has(w.replace(/[’']s$/, 's'))) { s.kind = PAL_KINDOF.get(w.replace(/[’']s$/, 's')); take('kind', PAL_HEAD[s.kind], [i], PAL_ICON[s.kind]()); continue; }
-      if (!s.when && toks.length > 1) {
+      if (!s.when && (toks.length > 1 || /^(tonight|vanavond|today|vandaag|tomorrow|morgen)$/.test(w))) {
+        // "what's on", "nu op tv", "sport now"
+        if (i === 0 && PAL_ONNOW.test(toks.map((t) => t.n).join(' '))) { s.when = { from: Date.now(), to: Date.now() + 1 }; take('when', 'On now', toks.map((_, j) => j), I.clock); continue; }
+        if (/^(now|nu)$/.test(w) && i === toks.length - 1) { s.when = { from: Date.now(), to: Date.now() + 1 }; take('when', 'On now', [i], I.clock); continue; }
         const day = (d, hh = 0) => { const x = new Date(); x.setDate(x.getDate() + d); x.setHours(hh, 0, 0, 0); return x.getTime(); };
         if (/^(tonight|vanavond)$/.test(w)) { s.when = { from: Math.max(Date.now(), day(0, 18)), to: day(1, 2) }; take('when', 'Tonight', [i], I.moon); continue; }
         if (/^(tomorrow|morgen)$/.test(w)) { s.when = { from: day(1), to: day(2), starts: true }; take('when', 'Tomorrow', [i], I.calendar); continue; }
         if (/^(today|vandaag)$/.test(w)) { s.when = { from: Date.now(), to: day(1) }; take('when', 'Today', [i], I.calendar); continue; }
+        const wd = PAL_WEEKDAYS.findIndex((x) => x.includes(w));
+        if (wd >= 0) { const d = (wd - new Date().getDay() + 7) % 7; s.when = { from: Math.max(Date.now(), day(d)), to: day(d + 1), starts: d > 0 }; take('when', d ? palDay(day(d, 12)) : 'Today', [i], I.calendar); continue; }
       }
     }
     // Where can this be? A year or a rating only says something about films and series.
-    const lists = palListKinds(s, scope);
+    // With a day or "now" it is about the TV guide, and a subject means the channels about it.
+    const lists = s.when && (!scope || scope === 'tv') && s.kind !== 'rec' ? ['live'] : palListKinds(s, scope);
     if (lists.length) {
       for (let i = 0; i < toks.length; i++) {
         const w = n(i); if (!w) continue;
@@ -265,8 +275,15 @@ function understand(text, scope, literal) {
   s.rest = set(tidy(words([])));                                  // what is left after the filters
   s.named = set(tidy(words(['topic', 'cat', 'quality', 'year', 'rating']))); // for things without a genre or a year
   s.air = set(tidy(words(['topic', 'cat'])));                     // for programmes
+  if (s.when) for (const x of [s.rest, s.air]) { const w = x.words.filter((y) => !PAL_ASK.has(y)); x.words = w; x.phrase = w.join(' '); }
   s.kinds = palKindsOf(s, scope);
   return s;
+}
+// What you typed can also simply be a title: "Tomorrow Never Dies", "Film 1", "Open Range". So next to what the
+// filters find, the names themselves are searched for all the words as they stand.
+function palTitleSpec(s) {
+  if (!s.chips.length || pal.scope || (s.toks.length === 1 && s.kind) || s.all.phrase.length < 2) return null;
+  return { ...understand(s.text, null, true), strict: true };
 }
 function palListKinds(s, scope) {
   let k = ['live', 'vod', 'series'];
@@ -342,11 +359,12 @@ async function scan(kind, s, cap, alive) {
     if (digits && x.num) { const num = String(x.num); if (num === digits) g = 130; else if (digits.length > 1 && num.startsWith(digits)) g = Math.max(g, 90); }
     // The title itself can be the year or the genre: "1917", "Kids", "Action".
     if (s.filters) g = Math.max(g, palGrade(k, all.phrase, all.words) * 1.05);
+    if (s.strict) g = g < 70 ? 0 : g * 1.05;
     return g;
   };
   if (!(await walk(exact))) return null;
   // Hardly anything: forgive one wrong letter in the longer words.
-  if (total < 3 && words.some((w) => w.length >= 5)) {
+  if (!s.strict && total < 3 && words.some((w) => w.length >= 5)) {
     const had = new Set(hits.map((r) => r.x));
     plain = false;
     if (!(await walk((x, k) => (!had.has(x) && palPass(kind, x, s) && words.every((w) => palLike(k, w)) ? 26 : 0)))) return null;
@@ -367,6 +385,7 @@ function palCommands() {
   for (const a of pal.accounts) if (!a.active && palMay('command', 'account')) out.push({ id: 'account.' + a.id, title: 'Switch to another account', name: a.name, icon: I.user, keywords: 'switch account wissel provider ' + a.name, act: 'Switch', run: () => switchTo(a.id) });
   return out;
 }
+const palWordsAll = (keys, typed) => { const have = new Set(norm(keys).split(' ')); return typed.split(/\s+/).every((w) => have.has(w)); };
 const palWordsOf = (c) => [c.title, palT(c.title), c.label, c.label && palT(c.label), c.name].filter(Boolean).map((x) => norm(x));
 function palFindCommands(s, limit) {
   const { phrase, words } = s.named, out = [], typed = norm(s.text).trim();
@@ -432,13 +451,32 @@ function palFindRecs(s, limit) {
 // ---------- the TV guide ----------
 let palToken = null;
 const palTokenOf = () => { if (!palToken || palToken.list !== S.lists.live) palToken = { list: S.lists.live, id: Date.now().toString(36) + Math.random().toString(36).slice(2, 7) }; return palToken.id; };
-async function palGuide(s) {
-  const ask = () => orbyt.x('palette.guide', { phrase: s.air.phrase, words: s.air.words, token: palTokenOf(), ...(s.when || {}) });
+// Which channels a question about the guide is about: those of a subject ("sport tonight", "films tomorrow"), or,
+// when nothing else was said ("what's on tonight"), the ones you like and watch.
+function palAsked(s) {
+  if (!s.when) return null;
+  let cats = null;
+  if (s.topics.length) cats = s.topics[0].live.cats;
+  else if (s.cats.length) cats = s.cats[0].live;
+  else if (PAL_FILMCAT[s.kind]) cats = new Set(palFacts().cats.live.filter((x) => PAL_FILMCAT[s.kind].test(x.k)).map((x) => String(x.c.id)));
+  if (cats) return { on: S.lists.live.filter((c) => cats.has(String(c.cat))) };
+  if (s.rest.words.length) { // "kanaal twee tonight": what that channel shows
+    const { phrase, words } = s.rest, on = S.lists.live.filter((c) => palGrade(keyOf(c), phrase, words) >= 70);
+    return on.length ? { on, whole: true } : null;
+  }
+  const mine = chansOf([...(S.user.favorites.live || []), ...(S.user.recent || []).slice(0, 20)]);
+  if (mine.length >= 6) return { on: mine, mine: true };
+  return { on: [...new Set([...mine, ...S.lists.live.slice(0, 40)])] };
+}
+async function palGuide(s, title, guide) {
+  const about = guide && palAsked(s);
+  const ask = () => orbyt.x('palette.guide', { ...(guide ? { phrase: s.air.phrase, words: s.air.words, ...(s.when || {}) } : {}), token: palTokenOf(), title: title ? title.all.phrase : '',
+    about: about ? { ids: about.on.flatMap((c) => (c.variants ? c.variants.map((v) => v.id) : [c.id])), phrase: about.whole ? '' : s.rest.phrase, words: about.whole ? [] : s.rest.words } : null });
   let r = await ask();
   if (r && r.need) { await orbyt.x('palette.scope', palTokenOf(), [...S.byId.live.keys()]); r = await ask(); }
   if (!r || !r.hits) return null;
   const hits = palTidyHits(r.hits);
-  return { hits: s.when && s.when.starts ? hits.filter((x) => x.x.p.start >= s.when.from) : hits, more: r.more };
+  return { hits: guide && s.when && s.when.starts ? hits.filter((x) => x.x.p.titled || x.x.p.start >= s.when.from) : hits, more: r.more, mine: !!(about && about.mine) };
 }
 // One row for a programme that several versions of a channel show at the same time; only channels you may see.
 function palTidyHits(hits) {
@@ -471,7 +509,7 @@ function look() {
   const busy = setTimeout(() => alive() && palBusy(true), 140);
   const one = s.kinds.length === 1, few = one ? 24 : 4, cap = few + 1;
   (async () => {
-    const res = { s, few };
+    const title = palTitleSpec(s), res = { s, few, kinds: s.kinds.slice(), at: 0 };
     if (s.kinds.includes('cmd')) {
       const found = palFindCommands(s, one ? 80 : 5), have = new Set(named.map((x) => x.x.id));
       const rest = found.top.filter((x) => !have.has(x.x.id));
@@ -481,30 +519,35 @@ function look() {
     if (s.kinds.includes('cat')) res.cat = palFindCats(s, one ? 80 : 4);
     if (s.kinds.includes('rec')) res.rec = palFindRecs(s, cap);
     for (const k of ['live', 'vod', 'series']) {
-      // a filter does not stand in the way of a title that is called exactly that
-      if (!s.kinds.includes(k)) continue;
-      res[k] = await scan(k, s, cap, alive);
+      const spec = s.kinds.includes(k) ? s : title; if (!spec) continue;
+      res[k] = await scan(k, spec, spec === s ? cap : 5, alive);
       if (!alive()) return;
+      res[k].s = spec;
+      if (spec !== s && res[k].total) res.kinds.push(k);
     }
     clearTimeout(busy);
-    const wantTv = s.kinds.includes('tv') && s.air.phrase.length > 1 && hasKind('live');
-    if (wantTv) {
+    const guide = s.kinds.includes('tv') && (s.air.phrase.length > 1 || !!s.when), wantTv = (guide || !!title) && hasKind('live');
+    if (guide && wantTv) {
       // Until the guide answers: what it said a moment ago, as far as it still fits.
-      const old = pal.tv && !pal.tv.error ? pal.tv.hits.filter((r) => palGrade(norm(r.x.p.title), s.air.phrase, s.air.words) && (!s.when || (r.x.p.end > s.when.from && r.x.p.start < s.when.to))) : [];
+      const old = pal.tv && !pal.tv.error && s.air.phrase ? pal.tv.hits.filter((r) => palGrade(norm(r.x.p.title), s.air.phrase, s.air.words) && (!s.when || (r.x.p.end > s.when.from && r.x.p.start < s.when.to))) : [];
       res.tv = { top: old, total: old.length, wait: true };
     }
     pal.res = res;
+    res.waiting = wantTv; res.at = performance.now();
     palPaint();
     palBusy(false);
     if (!wantTv) return;
     await new Promise((r) => setTimeout(r, 90)); // not for every letter of a word that is typed fast
     if (!alive()) return;
     let got = null, error = false;
-    try { got = await palGuide(s); } catch { error = true; }
+    try { got = await palGuide(s, title, guide); } catch { error = guide; }
     if (!alive()) return;
-    if (!got && !error) return;
+    res.waiting = false;
+    if (!got && !error) { if (!guide) palPaint(); return; }
+    if (!guide && !got.hits.length) { palPaint(); return; }
+    if (!guide) { res.kinds.push('tv'); }
     pal.tv = error ? { hits: [], error: true } : got;
-    res.tv = { top: pal.tv.hits, total: pal.tv.hits.length, more: pal.tv.more, error };
+    res.tv = { top: pal.tv.hits, total: pal.tv.hits.length, more: pal.tv.more, mine: pal.tv.mine, error, s: guide ? s : title };
     palPaint();
   })().catch((e) => { clearTimeout(busy); palBusy(false); console.error(e); });
 }
@@ -591,7 +634,7 @@ const ITEM = {
 function palItem(r, s) {
   s.lit = r.kind === 'tv' ? s.air.words : ['cmd', 'set', 'cat', 'rec'].includes(r.kind) ? (s.named.words.length ? s.named.words : s.all.words) : s.filters ? [...s.rest.words, ...(palGrade(norm(r.x.name), s.all.phrase, s.all.words) ? s.all.words : [])] : s.rest.words;
   const it = ITEM[r.kind](r, s);
-  it.kind = r.kind; it.hit = r;
+  it.kind = r.kind; it.hit = r; it.spec = s;
   return it;
 }
 // Rows that stay from one key press to the next keep their element, so their pictures do not blink.
@@ -613,35 +656,38 @@ function palRow(it, cls = '') {
 function palPaint() {
   const { s, few } = pal.res, res = pal.res, keep = pal.items[pal.cur], out = [], items = [...palChipItems()];
   const firstRow = items.length;
-  const kinds = s.kinds.filter((k) => res[k] && (res[k].total || res[k].wait || res[k].error));
+  const kinds = res.kinds.filter((k) => res[k] && (res[k].total || res[k].wait || res[k].error));
   // The one you most likely mean, on top.
   let best = null;
   if (s.toks.length && !pal.scope) {
     for (const k of kinds) for (const r of (res[k].top || []).slice(0, 3)) if (!(k === 'tv' && r.x.state === 'past') && (!best || r.score > best.score)) best = r;
     if (best && best.score < (s.rest.words.length ? 40 : 90)) best = null; // with only filters every hit is as good as the next
     // the guide answers last: do not take the row away under somebody who has already started to move
-    if (pal.moved && res.best !== undefined) best = res.best; else res.best = best;
-    if (best) { const it = palItem(best, s); if (PAL_ONE[best.kind]) it.sub = palDots([palT(PAL_ONE[best.kind])]) + (it.sub ? '<i class="sep"></i>' + it.sub : ''); items.push(it); out.push(palHeadEl('Best match'), palRow(it, 'best')); }
+    // or is about to press Enter on it
+    if (res.best !== undefined && (pal.moved || (res.best && performance.now() - res.at > 450))) best = res.best; else res.best = best;
+    if (best) { const it = palItem(best, (res[best.kind] || {}).s || s); if (PAL_ONE[best.kind]) it.sub = palDots([palT(PAL_ONE[best.kind])]) + (it.sub ? '<i class="sep"></i>' + it.sub : ''); items.push(it); out.push(palHeadEl('Best match'), palRow(it, 'best')); }
   }
   // The group with the best answer first, the others in their usual order; the guide keeps one place so nothing jumps.
   const weight = (k) => (k === 'tv' ? 79 : Math.round(((res[k].top[0] || {}).score || 0) / 10) * 10);
-  const order = kinds.slice().sort((a, b) => (s.kinds.length > 1 ? weight(b) - weight(a) : 0) || PAL_KINDS.indexOf(a) - PAL_KINDS.indexOf(b));
+  const order = kinds.slice().sort((a, b) => (kinds.length > 1 ? weight(b) - weight(a) : 0) || PAL_KINDS.indexOf(a) - PAL_KINDS.indexOf(b));
   for (const k of order) {
     const r = res[k], rows = r.top.filter((x) => x !== best).slice(0, few + (['cmd', 'set', 'cat'].includes(k) && s.kinds.length === 1 ? 80 : 0));
     const total = r.total + (r.more ? '+' : ''), left = r.total - rows.length - (best && best.kind === k ? 1 : 0);
     if (!rows.length && !r.wait && !r.error && left <= 0) continue;
-    out.push(palHeadEl(PAL_HEAD[k], r.total ? palNum(r.total) + (r.more ? '+' : '') : '', palOrderNote(k, s)));
-    for (const x of rows) { const it = palItem(x, s); items.push(it); out.push(palRow(it)); }
-    if (r.wait && !r.top.length) out.push(...[0, 1].map((i) => h(`<div class="pal-row wait" aria-hidden="true"><span class="pal-art skel"></span><span class="pal-tx"><i class="skel" style="width:${i ? 150 : 210}px"></i><i class="skel" style="width:${i ? 210 : 130}px"></i></span></div>`)));
+    out.push(palHeadEl(PAL_HEAD[k], r.total ? palNum(r.total) + (r.more ? '+' : '') : '', r.mine ? 'On your channels' : palOrderNote(k, r.s || s)));
+    for (const x of rows) { const it = palItem(x, r.s || s); items.push(it); out.push(palRow(it)); }
+    if (r.wait && !r.top.length) out.push(...palWaitRows());
     if (r.error) { const it = { key: 'retry', kind: 'retry', name: palLit(palT('The TV guide could not be searched right now.')), sub: palT('It may still be loading, or your provider does not answer.'), art: palGlyph(I.info), main: { label: 'Try again', stay: true, run: () => { pal.tv = null; look(); } } }; items.push(it); out.push(palRow(it)); }
-    if (left > 0) { const it = palMoreItem(k, r, s); items.push(it); out.push(palRow(it, 'more')); }
+    if (left > 0) { const it = palMoreItem(k, r, r.s || s); items.push(it); out.push(palRow(it, 'more')); }
   }
-  const rowsNow = items.length - firstRow, none = !rowsNow && !kinds.some((k) => res[k].wait);
+  if (items.length === firstRow && res.waiting && !out.length) out.push(...palWaitRows());
+  const rowsNow = items.length - firstRow, none = !rowsNow && !kinds.some((k) => res[k].wait) && !res.waiting;
   palBox.classList.toggle('solo', none);
   if (none) { const e = palNothing(s); items.push(...e.items); out.push(...e.els); }
   palShow(items, out, firstRow, keep);
   palFillNow();
 }
+const palWaitRows = () => [0, 1].map((i) => h(`<div class="pal-row wait" aria-hidden="true"><span class="pal-art skel"></span><span class="pal-tx"><i class="skel" style="width:${i ? 150 : 210}px"></i><i class="skel" style="width:${i ? 210 : 130}px"></i></span></div>`));
 const palHeadEl = (title, count = '', note = '') => h(`<div class="pal-h"><span>${esc(palT(title))}</span>${count ? `<i>${count}</i>` : ''}${note ? `<em>${esc(palT(note))}</em>` : ''}</div>`);
 const palOrderNote = (k, s) => ((k === 'vod' || k === 'series') && !s.rest.words.length && s.chips.length ? (s.rating || (s.from || s.to) && s.from !== s.to ? 'Best rated first' : 'Newest first') : '');
 function palMoreItem(k, r, s) {
@@ -655,7 +701,7 @@ function palNothing(s) {
   const num = s.kind === 'live' && /^\d+$/.test(s.rest.phrase);
   const why = num ? `No channel has number ${s.rest.phrase}` : s.when ? 'Nothing in the TV guide for that' : 'Nothing found';
   const tip = s.filters || s.kind || s.mode || pal.scope ? 'Take away one of the marks under the field, or look for only the words.' : 'Check the spelling, or try one word of the title.';
-  const typed = norm(s.text).trim(), off = COMMANDS.find((c) => { try { return c.arg && c.off && c.when && !c.when() && c.arg(typed); } catch { return false; } }); // an order that makes no sense right now
+  const typed = norm(s.text).trim(), off = COMMANDS.find((c) => { try { return c.off && c.when && !c.when() && ((c.arg && c.arg(typed)) || palWordsOf(c).some((k) => palGrade(k, typed, typed.split(/\s+/)) >= 100) || palWordsAll(c.keywords, typed)); } catch { return false; } }); // an order that makes no sense right now
   const items = [];
   if (s.chips.length) items.push({ key: 'x:words', kind: 'pill', icon: PAL_I.text, label: palT('Look for only the words'), main: { label: 'Look', stay: true, run: () => { pal.literal = true; pal.scope = null; look(); } } });
   items.push({ key: 'x:clear', kind: 'pill', icon: I.x, label: palT('Start again'), main: { label: 'Clear', stay: true, run: palClear } });
@@ -667,13 +713,14 @@ const palPill = (it) => { const el = h(`<button class="pal-pill" tabindex="-1" r
 
 // Puts the rows on screen and the cursor where it was, or on the first one.
 function palShow(items, els, first, keep) {
-  pal.items = items;
+  pal.items = items; pal.drawn = pal.seq;
   palList.replaceChildren(...els);
   if (pal.rows.size > 400) { const on = new Set(items.map((i) => i.key)); for (const k of pal.rows.keys()) if (!on.has(k)) pal.rows.delete(k); }
   let i = pal.moved && keep ? items.findIndex((x) => x.key === keep.key) : -1;
   if (i < 0) { i = first < items.length ? first : -1; palList.scrollTop = 0; }
   items.forEach((it, n) => { const el = palElOf(it); if (el) { el.dataset.i = n; el.id = 'pal-i-' + n; } });
   palMoveTo(i, { still: true });
+  if (pal.enter && pal.enter.seq === pal.seq && i >= 0) { const { which } = pal.enter; pal.enter = null; const it = items[i]; if (it.kind !== 'pill') queueMicrotask(() => palDo(it, which === 'second' && it.second ? 'second' : 'main')); }
 }
 const palElOf = (it) => palBox.querySelector(`[data-key="${CSS.escape(it.key)}"]`);
 
@@ -723,6 +770,7 @@ function palExamples() {
   const nl = PAL_NL, f = palFacts(), out = [];
   const topic = (k) => PAL_TOPICS.find((t) => palTopic(t)[k].any), word = (t) => { const w = [...t.words]; return nl ? { Sport: 'sport', Kids: 'kinderen', News: 'nieuws', Music: 'muziek', Documentary: 'documentaire', Comedy: 'komedie', Crime: 'misdaad', Action: 'actie' }[t.label] || w[0] : w[0]; };
   if (S.playing) out.push(nl ? 'slaap 45' : 'sleep 45');
+  if (S.lists.live.length) { const st = topic('live'); out.push(nl ? 'vanavond op tv' : "what's on tonight"); if (st) out.push(`${word(st)} ${nl ? 'morgen' : 'tomorrow'}`); }
   if (S.lists.vod.length) {
     let y = 0; for (let i = 0; i < Math.min(4000, S.lists.vod.length); i++) y = Math.max(y, palYear(String(S.lists.vod[i].year)));
     if (y) out.push(`films ${y}`);
@@ -730,7 +778,6 @@ function palExamples() {
   }
   const st = topic('series'); if (st) out.push(`series ${word(st)}`);
   if (f.cats.vod.some((c) => qualityOf(c.c.name) === '4K') || S.lists.live.slice(0, 3000).some((c) => palHasQuality('live', c, '4K'))) out.push('4K');
-  const lt = topic('live'); if (lt) out.push(word(lt));
   const c = S.lists.live.find((x) => x.num); if (c) out.push(`${nl ? 'zender' : 'channel'} ${c.num}`);
   return [...new Set(out)].slice(0, 6);
 }
@@ -743,7 +790,7 @@ function palStart() {
   const chans = chansOf(S.user.recent).filter((c) => String(c.id) !== playing).slice(0, 4);
   if (chans.length) { out.push(palHeadEl('Watched last')); for (const c of chans) { const it = palItem({ kind: 'live', x: c, score: 0 }, s); items.push(it); out.push(palRow(it)); } }
   if (!pal.scope) {
-    const recent = palRecent().filter((r) => palStill(r.key));
+    const recent = palRecent().filter((r) => palStill(r.key)).slice(0, 5);
     const type = (q, icon, kind) => ({ key: kind + q, kind: 'pill', icon, label: q, type: q, main: { label: 'Search', stay: true, run: () => { palIn.value = q; look(); } } });
     if (recent.length) {
       const clear = h(`<button class="pal-clear" tabindex="-1" data-key="recent:clear">${esc(palT('Clear'))}</button>`);
@@ -772,7 +819,7 @@ function palFillNow() {
 // Draws one row again after something about it changed.
 function palFresh(key) {
   const i = pal.items.findIndex((x) => x.key === key); if (i < 0 || !pal.items[i].hit) return;
-  const it = pal.items[i] = palItem(pal.items[i].hit, pal.spec), el = palElOf(it);
+  const it = pal.items[i] = palItem(pal.items[i].hit, pal.items[i].spec), el = palElOf(it);
   if (el) palRow(it, el.className.replace('pal-row', '').trim());
   if (i === pal.cur) { palDrawView(it); palDrawFoot(it); }
 }
@@ -928,7 +975,7 @@ async function palShowAll(k, r, s) {
   }
   if (S.view !== view) go(view);
   const what = s.chips.map((c) => `<span>${c.icon || ''}${esc(c.label)}</span>`).join('');
-  const typed = (k === 'tv' ? s.air : s.rest).phrase;
+  const typed = s.rest.phrase;
   const page = openPage(`<div class="palp" translate="no"><header><button class="btn icon" data-back title="${esc(palT('Back'))}">${I.back}</button><h1>${esc(palT(PAL_HEAD[k]))}</h1><i></i>${typed ? `<em>“${esc(typed)}”</em>` : ''}<div class="palp-chips">${what}</div><span class="grow"></span><button class="btn small" data-again>${I.search}<span>${esc(palT('Change this search'))}</span></button></header><div class="palp-body"></div></div>`);
   const body = $('.palp-body', page), text = s.text;
   $('[data-back]', page).onclick = () => closePage(page);
@@ -1035,6 +1082,7 @@ window.addEventListener('keydown', (e) => {
   else if (e.key === 'PageDown') move(() => { for (let i = 0; i < 6; i++) palStep('down'); });
   else if (e.key === 'PageUp') move(() => { for (let i = 0; i < 6; i++) palStep('up'); });
   else if (e.key === 'Tab') move(() => palGroup(e.shiftKey ? -1 : 1));
+  else if (e.key === 'Enter' && !e.repeat && (pal.drawn !== pal.seq || (!it && pal.res && (pal.res.waiting)))) { mine(); pal.enter = { seq: pal.seq, which: e.ctrlKey ? 'second' : 'main' }; } // typed faster than we can look: do it for what you typed, not for the row of a moment ago
   else if (e.key === 'Enter') { mine(); if (!e.repeat) palDo(it, e.ctrlKey && it && it.second ? 'second' : 'main'); }
   else if (e.key === 'ContextMenu') { mine(); palMenu(it); }
   else if (e.key === 'Escape' || (e.key === 'Backspace' && soft)) { mine(); palEsc(); }
@@ -1062,12 +1110,12 @@ document.addEventListener('keydown', (e) => {
 // ---------- the commands every Orbyt has ----------
 (() => {
   const nowLive = () => { const p = S.playing; if (!p || p.mode !== 'live') return null; const id = String(p.key).split(':')[1]; return S.byId.live.get(id) || S.byId.live.get(+id) || null; };
-  const one = (id, title, hint, icon, keywords, run, when, act) => addCommand({ id, title, hint, icon, keywords, run, when, act });
+  const one = (id, title, hint, icon, keywords, run, when, act, off) => addCommand({ id, title, hint, icon, keywords, run, when, act, off });
   const sleep = async (min) => { await orbyt.x('palette.sleep', min); toast(min ? `Orbyt stops playing at ${clock(Date.now() + min * 60000)}.` : 'Sleep timer off'); };
 
-  one('record', 'Record what is on', 'The channel you are watching, until this programme ends', I.rec, 'record recording rec opnemen opname', () => recordNow(nowLive()), () => !!nowLive() && !recOn(nowLive().id));
+  one('record', 'Record what is on', 'The channel you are watching, until this programme ends', I.rec, 'record recording rec opnemen opname', () => recordNow(nowLive()), () => !!nowLive() && !recOn(nowLive().id), undefined, ['You are not watching a channel right now', 'Start one first, or type “record” and the name of a channel or a programme.']);
   one('record.stop', 'Stop recording', 'What has been recorded so far is kept', I.stop, 'record rec opname stoppen', () => recordNow(nowLive()), () => !!nowLive() && !!recOn(nowLive().id));
-  one('stop', 'Stop playing', 'Closes the picture', I.stop, 'stop close quit player end stoppen afsluiten sluiten', () => orbyt.stop(), () => !!S.playing);
+  one('stop', 'Stop playing', 'Closes the picture', I.stop, 'stop close quit player end stoppen afsluiten sluiten', () => orbyt.stop(), () => !!S.playing, undefined, ['Nothing is playing right now', 'There is nothing to stop.']);
   one('full', 'Watch full screen', 'Makes the picture big', I.expand, 'full screen fullscreen big large groot volledig scherm', () => Stage.expand(), () => !!S.playing && S.playing.mode !== 'multi' && Stage.shape !== 'full');
   for (const m of [15, 30, 60, 90]) addCommand({ id: 'sleep.' + m, title: `Sleep in ${m} minutes`, hint: 'Stops playing by itself', icon: I.moon, keywords: 'sleep timer slaap slaaptimer slapen stop later', when: () => !!S.playing, run: () => sleep(m), off: ['Nothing is playing right now', 'The sleep timer stops what you are watching. Start something first.'],
     // "sleep 45", "slaap 2 uur"

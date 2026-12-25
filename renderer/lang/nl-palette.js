@@ -11,6 +11,10 @@ ORBYT_NL_ADD({ exact: {
   'Best rated first': 'Hoogste cijfer eerst',
   'until': 'tot',
   'Your own list': 'Eigen lijst',
+  'On your channels': 'Op jouw zenders',
+  'There is nothing to stop.': 'Er valt niets te stoppen.',
+  'You are not watching a channel right now': 'Je kijkt nu geen zender',
+  'Start one first, or type “record” and the name of a channel or a programme.': 'Zet er eerst een aan, of typ “opnemen” met de naam van een zender of programma.',
   'On now': 'Nu op tv',
   'Yesterday': 'Gisteren',
 

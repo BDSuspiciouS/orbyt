@@ -90,12 +90,16 @@ exports.register = (ctx) => {
   // The list of channels is long, so it is sent once and not with every key press.
   ctx.handle('palette.scope', (token, ids) => { scope = { token: String(token), ids: new Set((Array.isArray(ids) ? ids : []).map(String)) }; return true; });
 
-  // -> { hits: [{ id, title, desc, start, end, place }], more } | { need: true } | null when a newer search took over
-  ctx.handle('palette.guide', async ({ phrase, words, token, from, to } = {}) => {
+  // phrase + words: in the title, between from and to. title: a whole title, whenever it is on. about: { ids, phrase, words },
+  // everything on these channels between from and to (with phrase in the title, if there is one).
+  // -> { hits: [{ id, title, desc, start, end, place, titled }], more } | { need: true } | null when a newer search took over
+  ctx.handle('palette.guide', async ({ phrase, words, token, from, to, title, about } = {}) => {
     const my = ++seq;
-    phrase = norm(phrase).trim();
-    words = (Array.isArray(words) ? words : []).map((w) => norm(w).trim()).filter(Boolean).slice(0, 8);
-    if (phrase.length < 2) return { hits: [], more: false };
+    const tidy = (list) => (Array.isArray(list) ? list : []).map((w) => norm(w).trim()).filter(Boolean).slice(0, 8);
+    phrase = norm(phrase).trim(); title = norm(title).trim();
+    words = tidy(words);
+    const on = about && Array.isArray(about.ids) ? new Set(about.ids.map(String)) : null, onPhrase = on ? norm(about.phrase).trim() : '', onWords = on ? tidy(about.words) : [];
+    if (phrase.length < 2 && title.length < 2 && !on) return { hits: [], more: false };
     if (!scope || scope.token !== String(token)) return { need: true };
     const { titles } = await ready();
     if (my !== seq) return null;
@@ -103,15 +107,22 @@ exports.register = (ctx) => {
     const begin = Number.isFinite(from) ? from : now - PAST, end = Number.isFinite(to) ? to : Infinity;
     let t = Date.now();
     for (let i = 0; i < titles.length; i++) {
-      const p = placeAll(titles[i][0], phrase, words);
-      if (p) for (const [id, prog] of titles[i][1]) if (prog.end > begin && prog.start < end && allowed.has(String(id))) out.push({ id, prog, place: p });
+      const k = titles[i][0];
+      const p = phrase.length > 1 ? placeAll(k, phrase, words) : 0;
+      const whole = title.length > 1 && place(k, title) >= 2;
+      const near = on ? (onPhrase ? placeAll(k, onPhrase, onWords) : 1) : 0;
+      if (p || whole || near) for (const [id, prog] of titles[i][1]) {
+        const key = String(id); if (!allowed.has(key)) continue;
+        if (prog.end > begin && prog.start < end && (p || (near && on.has(key)))) out.push({ id, prog, place: p || near, titled: whole });
+        else if (whole && prog.end > now - PAST) out.push({ id, prog, place: 3, titled: true });
+      }
       if ((i & 255) === 255 && Date.now() - t > SLICE) { await breathe(); if (my !== seq) return null; t = Date.now(); }
     }
     // what is on now, then what is still to come, then what has been
     const rank = ({ prog }) => (prog.end <= now ? 2 : prog.start > now ? 1 : 0);
     out.sort((a, b) => rank(a) - rank(b) || (rank(a) === 0 ? b.place - a.place : 0) || (rank(a) === 2 ? b.prog.start - a.prog.start : a.prog.start - b.prog.start) || b.place - a.place);
     return {
-      hits: out.slice(0, MAX_HITS).map(({ id, prog, place: at }) => ({ id, title: String(prog.title), desc: String(prog.desc || '').slice(0, 600), start: prog.start, end: prog.end, place: at })),
+      hits: out.slice(0, MAX_HITS).map(({ id, prog, place: at, titled }) => ({ id, titled, title: String(prog.title), desc: String(prog.desc || '').slice(0, 600), start: prog.start, end: prog.end, place: at })),
       more: out.length > MAX_HITS,
     };
   });
