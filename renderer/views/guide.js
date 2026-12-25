@@ -557,7 +557,7 @@ function Guide() {
       let end = 0;
       for (const id of ids) {
         const e = keep(id, f, t, data ? data[id] : []);
-        e.err = !data;
+        e.err = !data || guideFailed.has(String(id));
         if (e.err) e.due = Date.now() + 20000;
         if (e.list.length) end = Math.max(end, e.list[e.list.length - 1].end);
         const row = rowById.get(id);
@@ -732,7 +732,11 @@ function Guide() {
     setSel(row, it, clampT(e.isTrusted ? tOfPointer(e) : curT, it));
     const s = sel, p = it.p || null;
     const items = guideActs(b, p).map((q) => ({ label: q.tip || q.label, icon: q.icon, run: () => runAct(q.a, s) }));
-    if (p) items.push({ sep: true }, { label: 'Details', icon: I.info, run: () => progModal(b, p, chans) });
+    if (p) {
+      const more = progActions(p, b);
+      if (more.length) items.push({ sep: true }, ...more.map((x) => ({ label: x.label, icon: x.icon, run: x.run })));
+      items.push({ sep: true }, { label: 'Details', icon: I.info, run: () => progModal(b, p, chans) });
+    }
     items.push({ sep: true }, { label: 'More for this channel…', icon: I.dots, run: chMenu });
     const menu = openMenu(at, [{ head: p ? p.title || 'No title' : c.name }, ...items]);
     const head = $('.head', menu);
@@ -1152,7 +1156,7 @@ function Guide() {
 function progModal(c, p, chans) {
   if (!c || !p) return;
   c = guideBase(c);
-  let timer = 0, state = '';
+  let timer = 0, state = '', extra = [];
   const card = openModal(`<button class="m-close" title="Close">${I.x}</button><div class="pm"></div>`, { size: 'prog', onClose: () => { clearInterval(timer); if (G.live) G.live.back(); } });
   const box = $('.pm', card);
   tintEl(box, c.logo, c.name);
@@ -1168,11 +1172,21 @@ function progModal(c, p, chans) {
         <div class="pm-ch"><b translate="no" title="${guideTip(c.name)}">${esc(c.name)}</b><span class="pm-when">${state === 'now' ? '<span class="live">On now</span><i>·</i>' : ''}${guideDayHtml(p.start)}<i>·</i><span>${clock(p.start)} – ${clock(p.end)}</span>${len ? `<i>·</i><span>${len}</span>` : ''}</span></div></header>
       <h2 class="pm-title"${p.title ? ' translate="no"' : ''}>${esc(p.title) || 'No title'}</h2>${note}
       ${p.desc ? `<p class="pm-desc" translate="no">${esc(p.desc)}</p>` : '<p class="pm-desc q">No description for this programme.</p>'}
-      <div class="pm-acts">${guideActHtml(guideActs(c, p, now))}</div>`;
+      <div class="pm-acts">${guideActHtml(guideActs(c, p, now))}</div>${(extra = progActions(p, c)).length
+        ? `<div class="pm-acts pm-more">${extra.map((x, i) => `<button class="btn" data-x="${i}">${x.icon || ''}<span>${esc(x.label)}</span></button>`).join('')}</div>` : ''}`;
   }
   draw();
   $('.m-close', card).onclick = closeModal;
   box.addEventListener('click', async (e) => {
+    const xb = e.target.closest('[data-x]');
+    if (xb) { // something a feature added
+      const act = extra[+xb.dataset.x], i = xb.dataset.x;
+      if (!act) return;
+      xb.disabled = true;
+      try { await act.run(); } catch (err) { toast(err.message || String(err), true); }
+      if (card.isConnected) { draw(); const same = $(`[data-x="${i}"]`, box); if (same) same.focus(); }
+      return;
+    }
     const b = e.target.closest('[data-a]');
     if (!b) return;
     const a = b.dataset.a;

@@ -301,6 +301,6 @@
 :root[data-lite="1"] .guide .g-nl, :root[data-lite="1"] .guide .g-dot { box-shadow: none; }
 :root[data-lite="1"] .g-top::before { display: none; }
 
-/* ---- not the guide: two rules for Live TV that have always lived in this file (they belong in live.css) ---- */
-.ch-list:focus, .ch-list:focus-visible { outline: none; }
-.epg-day { box-shadow: 0 -14px 0 var(--bg2); }
+
+/* what features add to a programme sits on a row of its own under the main actions */
+.pm-acts.pm-more { margin-top: 8px; }

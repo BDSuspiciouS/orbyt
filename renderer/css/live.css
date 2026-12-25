@@ -263,3 +263,7 @@ body.tv .lv-rows > .ch.tv-focus { background: rgb(from var(--c) r g b / .26); }
   .lv-guide > .lv-now + .lv-day { margin-top: 4px; }
 }
 :root[data-lite="1"] .lv-rows.arrive > *, :root[data-lite="1"] .lv-empty, :root[data-lite="1"] .lv-info, :root[data-lite="1"] .lv-actions { animation: none; }
+
+/* two rules that used to live in guide.css */
+.ch-list:focus, .ch-list:focus-visible { outline: none; }
+.epg-day { box-shadow: 0 -14px 0 var(--bg2); }

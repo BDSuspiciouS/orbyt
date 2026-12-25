@@ -486,7 +486,7 @@ function Live() {
     }
     if (!list.length) {
       guideSig = 'none';
-      box.innerHTML = `<div class="lv-empty in-stage">${emptyHtml(I.calendar, 'There is no guide information for this channel.', ['retry', 'Try again'])}</div>`;
+      box.innerHTML = `<div class="lv-empty in-stage">${emptyHtml(I.calendar, guideFailed.has(String(c.id)) ? 'The guide did not answer for this channel.' : 'There is no guide information for this channel.', ['retry', 'Try again'])}</div>`;
       return;
     }
     const cur = nowOf(list, t);

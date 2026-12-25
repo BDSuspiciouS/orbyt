@@ -39,7 +39,7 @@ function buildMenu() {
 // subtitles from OpenSubtitles
 const LANGS = [['en', 'English'], ['nl', 'Dutch'], ['de', 'German'], ['fr', 'French'], ['es', 'Spanish'], ['it', 'Italian'], ['pt-PT', 'Portuguese'], ['pl', 'Polish'], ['tr', 'Turkish'], ['ar', 'Arabic'], ['sv', 'Swedish'], ['da', 'Danish'], ['no', 'Norwegian'], ['fi', 'Finnish'], ['ro', 'Romanian'], ['el', 'Greek'], ['ru', 'Russian']];
 async function subsOnline(lang) {
-  if (!st.onlineSubs) return osd('Add your free OpenSubtitles key in Orbyt: Settings, Online extras.', 3500);
+  if (!st.onlineSubs) return osd('Add your free OpenSubtitles key in Orbyt: Settings, Film information and subtitles online.', 3500);
   subsPage = lang || '';
   const box = $('#menu');
   box.innerHTML = `<div class="m-col wide"><h4>Subtitles online</h4><div class="os-head"><select id="os-lang" aria-label="Language">${LANGS.map(([v, n]) => `<option value="${v}" ${lang === v ? 'selected' : ''}>${n}</option>`).join('')}</select><button class="m-item back" id="os-back">Back</button></div>

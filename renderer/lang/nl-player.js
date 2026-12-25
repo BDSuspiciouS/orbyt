@@ -12,5 +12,6 @@ ORBYT_NL_ADD({ exact: {
   "Float above other programs": "Laat het beeld boven andere programma's zweven",
   "Float above other programs (O)": "Laat het beeld boven andere programma's zweven (O)",
   "Nothing in this list has that name.": "Niets in deze lijst heet zo.",
+  "Add your free OpenSubtitles key in Orbyt: Settings, Film information and subtitles online.": "Voeg je gratis OpenSubtitles-sleutel toe in Orbyt: Instellingen, Filminformatie en ondertitels online.",
 }, patterns: [
 ] });

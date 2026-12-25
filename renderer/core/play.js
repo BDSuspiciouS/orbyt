@@ -41,7 +41,8 @@ function playEpisode(info, ep, fromStart) {
 const isFav = (kind, id) => S.user.favorites[kind].includes(id);
 async function toggleFav(kind, id) {
   S.user.favorites[kind] = await orbyt.toggleFav(kind, id);
-  toast(isFav(kind, id) ? 'Added to My list' : 'Removed from My list');
+  // channels are "favorites" everywhere, films and series are on "My list": the message uses the same word as the button
+  toast(kind === 'live' ? (isFav(kind, id) ? 'Added to your favorites' : 'Removed from your favorites') : isFav(kind, id) ? 'Added to My list' : 'Removed from My list');
   return isFav(kind, id);
 }
 

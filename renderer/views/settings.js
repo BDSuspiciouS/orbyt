@@ -412,7 +412,7 @@ const settingsParts = (() => {
       group(
         switchRow('Keep the picture when Orbyt is minimised', 'The picture floats in a small window above your other programs while Orbyt sits in the taskbar.', { on: pref('float.onMinimize', true) !== false,
           keys: 'float floating pip picture in picture taskbar minimize always on top zwevend zweven taakbalk klein venster', save: (v) => setPref('float.onMinimize', v) })),
-      cap('Keys in the player'), keyTable(PLAYER_KEYS, 'key keys shortcut keyboard hotkey toets toetsen sneltoets toetsenbord'),
+      Object.assign(cap('Keys in the player'), { id: 'set-keys' }), keyTable(PLAYER_KEYS, 'key keys shortcut keyboard hotkey toets toetsen sneltoets toetsenbord'),
       cap('Keys anywhere in Orbyt'), keyTable(APP_KEYS, 'key keys shortcut keyboard hotkey toets toetsen sneltoets toetsenbord'),
     );
   }
@@ -795,7 +795,7 @@ const settingsParts = (() => {
 
     // one tab and one pane per section, in the order the registry gives
     const seen = new Set();
-    const secs = [...SETTINGS].filter((d) => d && d.id && typeof d.render === 'function' && !seen.has(d.id) && seen.add(d.id))
+    const secs = [...SETTINGS].filter((d) => d && d.id && typeof d.render === 'function' && may('settings', d.id) && !seen.has(d.id) && seen.add(d.id))
       .sort((a, b) => (a.order ?? 50) - (b.order ?? 50)).map((def, i) => {
         const icon = def.icon || I.sliders, title = String(def.title || def.id);
         const tab = h(`<button class="set-tab" type="button" role="tab" id="set-tab-${i}" aria-controls="set-sec-${i}" aria-selected="false">${icon}<span class="t"></span><span class="n" aria-hidden="true"></span></button>`);
@@ -819,6 +819,14 @@ const settingsParts = (() => {
       catch (e) {
         console.error(e);
         s.body.replaceChildren(alertBox('This section could not be shown', 'Go to another screen and come back. If it keeps happening, report it under About and updates.'));
+      }
+      // Rows that features add to this section (addSettingsRows in core/ui.js) come after its own, built with the same parts.
+      const ui = { row, switchRow, choiceRow, textRow, pickRow, group, cap, note };
+      // In Playback they go above the long lists of keys, which stay at the end.
+      const before = s.body.querySelector('#set-keys');
+      for (const r of SETTINGS_ROWS.filter((x) => x.section === s.def.id).sort((a, b) => a.order - b.order)) {
+        try { for (const part of [].concat(r.build(ui) || [])) if (part) { if (before) before.before(part); else s.body.append(part); } }
+        catch (e) { console.error('settings rows for ' + s.def.id, e); }
       }
     };
     // In TV mode every tab can be reached from the rail; with a keyboard, Tab stops once at the list and the arrows do the rest.
