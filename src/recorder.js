@@ -102,7 +102,20 @@ class Recorder extends EventEmitter {
     return x;
   }
 
+  // A file that was made elsewhere (a clip saved from the live buffer) joins the list of recordings.
+  // info: { channelId, channelName, title, start, end, clip }
+  adopt(info, file) {
+    let size = 0; try { size = fs.statSync(file).size; } catch {}
+    if (!size) return null;
+    const now = Date.now();
+    const rec = { ...info, id: `${info.channelId || 'clip'}-${now}`, file, start: info.start || now, end: info.end || now, size, ok: true };
+    this.index.unshift(rec);
+    this.saveIndex();
+    this.emit('change');
+    return rec;
+  }
+
   isRecording(channelId) { for (const r of this.active.values()) if (r.info.channelId === channelId) return r.info; return null; }
 }
 
-module.exports = { Recorder };
+module.exports = { Recorder, cleanName: clean, stampName: stamp };

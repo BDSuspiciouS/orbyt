@@ -10,6 +10,16 @@ function addCommand(c) { COMMANDS.push(c); }
 // Settings are built from sections, so a feature brings its own: { id, title, icon, order, keywords, render(box) }.
 const SETTINGS = [];
 function addSettings(section) { SETTINGS.push({ order: 50, ...section }); }
+// Home is built from rows, so a feature brings its own: { id, order, build() }. build returns an element (rowEl from
+// core/shared.js makes a shelf), nothing, or a promise of either. Lower order comes first; Home's own rows are
+// continue watching 10, on now 20, starting soon 30, new 40 and 50, your list 60 and 70, highly rated 80 and 90.
+const HOME_ROWS = [];
+function addHomeRow(row) { HOME_ROWS.push({ order: 55, ...row }); }
+// A feature can forbid things (a child's profile does): addGuard((what, id) => false) refuses. what is 'view',
+// 'command' or 'settings'; id is the name of the screen, the command or the settings section. Ask with may(what, id).
+const GUARDS = [];
+function addGuard(fn) { GUARDS.push(fn); }
+function may(what, id) { for (const g of GUARDS) { try { if (g(what, id) === false) return false; } catch {} } return true; }
 // A screen calls onLeave() for anything it starts (timers, observers); it runs when you go somewhere else.
 const leaveFns = [];
 function onLeave(fn) { leaveFns.push(fn); }

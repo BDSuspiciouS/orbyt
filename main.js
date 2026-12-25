@@ -132,11 +132,30 @@ function openAccount(acc) {
   guideIndex = null;
   scheduleReminders();
   scheduleRecordings();
+  for (const fn of accountFns) { try { fn(user, acc.id); } catch {} }
 }
 async function connect(acc) {
   openAccount(acc);
   try { return { account: { ...(await xt.auth()), name: accountName(acc) }, offline: false, caps: xt.caps }; }
   catch (e) { return { account: { ...xt.accountInfo(), name: accountName(acc) }, offline: true, error: e.message, caps: xt.caps }; }
+}
+
+// ---------- notifications ----------
+// One place raises Windows notifications, so a feature can dress them up: featureCtx.setNotifier(fn) gets every
+// { kind, title, body, data, click } first and returns false to leave it to the plain one below.
+let notifier = null;
+function showWindow(view) {
+  if (!win) return;
+  if (win.isMinimized()) win.restore();
+  win.show(); win.focus();
+  if (view) send('nav:go', view);
+}
+function notify(o) {
+  if (notifier) { try { if (notifier(o) !== false) return; } catch {} }
+  if (QUIET || !Notification.isSupported()) return;
+  const n = new Notification({ title: o.title, body: o.body || '', icon: path.join(__dirname, 'build', 'icon.png'), silent: !!o.silent });
+  if (o.click) n.on('click', o.click);
+  n.show();
 }
 
 // ---------- player ----------
@@ -704,11 +723,8 @@ function fireReminder(r) {
   const when = r.start > Date.now() ? 'starts in a minute' : 'has started';
   send('reminder', r);
   sendCtrl('pl:osd', { text: `${r.title} ${when} on ${r.channelName}`, ms: 8000 });
-  if (Notification.isSupported()) {
-    const n = new Notification({ title: r.title, body: `${when[0].toUpperCase() + when.slice(1)} on ${r.channelName}. Click to watch.`, icon: path.join(__dirname, 'build', 'icon.png'), silent: false });
-    n.on('click', () => { if (win) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); } send('reminder:open', r); });
-    n.show();
-  }
+  notify({ kind: 'reminder', title: r.title, body: `${when[0].toUpperCase() + when.slice(1)} on ${r.channelName}. Click to watch.`, data: r,
+    click: () => { showWindow(); send('reminder:open', r); } });
 }
 handle('reminders:list', () => user.reminders);
 handle('reminders:toggle', (r) => {
@@ -877,11 +893,9 @@ const recorder = new Recorder({
 });
 recorder.on('change', () => { send('rec:change'); sendCtrl('pl:rec', currentRecording()); });
 recorder.on('done', (r) => {
-  if (Notification.isSupported()) {
-    const n = new Notification({ title: 'Recording finished', body: `${r.title} (${r.channelName}) is ready to watch.`, icon: path.join(__dirname, 'build', 'icon.png') });
-    n.on('click', () => { if (win) { win.show(); win.focus(); } send('rec:open'); });
-    n.show();
-  }
+  if (r.quiet) return; // a clip the user just saved themselves needs no announcement
+  notify({ kind: 'rec-done', title: 'Recording finished', body: `${r.title} (${r.channelName}) is ready to watch.`, data: r,
+    click: () => { showWindow(); send('rec:open'); } });
 });
 recorder.on('failed', (r) => send('rec:failed', r));
 function currentRecording() { const it = mpv.current(); return it && it.chId ? recorder.isRecording(it.chId) : null; }
@@ -1520,7 +1534,7 @@ function serveImages() {
 // Newer parts of Orbyt live in src/features/*.js. Each file exports register(ctx) and adds its own
 // commands; the window reaches them with orbyt.x('name', ...) and listens with orbyt.on('x:name', ...).
 const xHandlers = new Map();
-const readyFns = [], windowFns = [];
+const readyFns = [], windowFns = [], accountFns = [], argFns = [], quitFns = [];
 ipcMain.handle('x', async (e, name, ...a) => {
   if (!win || e.sender !== win.webContents) return { ok: false, error: 'Not allowed here.' };
   const fn = xHandlers.get(String(name));
@@ -1542,6 +1556,27 @@ const featureCtx = {
   get activeId() { return activeId; },
   get recorder() { return recorder; },
   readJson, writeJson,
+  onAccount: (fn) => accountFns.push(fn),   // (user, accountId) after an account opened and its data is loaded
+  onArgs: (fn) => argFns.push(fn),          // (argv, fromSecondStart) when Orbyt starts and when it is started again
+  onQuit: (fn) => quitFns.push(fn),
+  get tray() { return tray; },
+  show: (view) => showWindow(view),         // bring the window forward, and go to a screen
+  notify: (o) => notify(o),
+  setNotifier: (fn) => { notifier = fn; },
+  // The TV guide, for features that plan around programmes.
+  guide: {
+    now: (id, limit) => xt.shortEpg(id, limit),
+    range: (ids, from, to) => (xt && xt.epgRange ? xt.epgRange(ids, from, to) : {}),
+    whole: () => wholeGuide(),
+  },
+  // Recording: start one now, see what records, and re-plan after changing user.schedule.
+  rec: {
+    start: (o) => startRecording(o),
+    current: () => currentRecording(),
+    list: () => ({ ...recorder.list(), scheduled: user ? user.schedule : [] }),
+    plan: () => { scheduleRecordings(); send('rec:change'); },
+  },
+  headers: (type, id) => hdrs(type, id),
 };
 // A feature can also serve the controls over the video (renderer/player/): featureCtx.player.handle('name', fn) answers
 // Player.x('name', ...) there, and featureCtx.player.send('name', data) reaches pl.on('pl:x.name', fn).
@@ -1553,6 +1588,7 @@ featureCtx.player = {
   props: () => props,
   shape: () => (playerOpen() ? shape : null),
   look: lookNow,
+  close: () => closePlayer(),
 };
 // The stage: the page says where the picture may dock and when something lies over it (renderer/core/stage.js).
 featureCtx.handle('stage.slot', (r) => {
@@ -1713,7 +1749,13 @@ function createWindow() {
 Menu.setApplicationMenu(null);
 // One Orbyt at a time: starting it again brings the open one (maybe hidden in the tray) to the front.
 if (!app.requestSingleInstanceLock()) app.quit();
-app.on('second-instance', () => { if (win) { win.show(); if (win.isMinimized()) win.restore(); win.focus(); } });
-app.on('before-quit', () => { quitting = true; });
-app.whenReady().then(() => { serveImages(); for (const fn of readyFns) fn(); createWindow(); initUpdater(); applyRemote(); applyStartup(); });
+app.on('second-instance', (_e, argv) => {
+  if (win) { win.show(); if (win.isMinimized()) win.restore(); win.focus(); }
+  for (const fn of argFns) { try { fn(argv || [], true); } catch {} }
+});
+app.on('before-quit', () => { quitting = true; for (const fn of quitFns) { try { fn(); } catch {} } });
+app.whenReady().then(() => {
+  serveImages(); for (const fn of readyFns) fn(); createWindow(); initUpdater(); applyRemote(); applyStartup();
+  for (const fn of argFns) { try { fn(process.argv, false); } catch {} }
+});
 app.on('window-all-closed', () => { stopRemote(); mpv.stop(); closeMulti(); recorder.stopAll(); app.quit(); });

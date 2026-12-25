@@ -51,7 +51,7 @@ Every file starts with `'use strict';`.
 |---|---|
 | `util.js` | `$`, `$$`, `h(html)` (one element from a string), `esc`, `norm`, `debounce`, `clock`, `hms`, `dur`, `minsLeft`, `imgOk`, icons `I.*`, `toast(text, isError)` |
 | `state.js` | `S`: account, settings, the lists, what is playing. `S.raw` is what the provider sent, `S.lists` what the user may see, `S.byId.live/vod/series` look-ups of the same. `pref(key, fallback)` and `setPref(key, value)` for small choices Orbyt remembers |
-| `ui.js` | `addView`, `addCommand`, `addSettings`, `onLeave`, `openModal`/`closeModal`, `openPage`/`closePage`, `openMenu`, `setAmbient`, `setRoom` |
+| `ui.js` | `addView`, `addCommand`, `addSettings`, `addHomeRow`, `addGuard`/`may`, `onLeave`, `openModal`/`closeModal`, `openPage`/`closePage`, `openMenu`, `setAmbient`, `setRoom` |
 | `stage.js` | `Stage.mount(el)`: where the live picture sits while you browse; `Stage.expand()`, `Stage.docked` |
 | `tint.js` | `tintOf(url, name)`, `tintEl(el, url, name)`, `ambientFrom(rgb)`: colour taken from artwork |
 | `nav.js` | the rail, `go(view)` |
@@ -74,6 +74,31 @@ function Sport() {
 
 `go(view)` empties `#view` and builds the screen again. Anything that must survive (a filter, a scroll
 position) lives in `S`. A page opened with `openPage()` lies over the screen, which keeps its place underneath.
+
+### A feature
+
+A feature never edits a shared file; it has files of its own, which are already loaded by `index.html` and
+`player.html` (an empty file is fine, a feature without a part in one of the windows leaves that file as it is):
+
+| File | For |
+|---|---|
+| `src/features/<name>.js` | the main process, see "Main-process features" |
+| `renderer/features/<name>.js`, `renderer/css/<name>.css` | the main window: screens, commands, settings, Home rows |
+| `renderer/player/<name>.js`, `renderer/player/<name>.css` | over the video, see "The controls over the video" |
+| `renderer/lang/nl-<name>.js` | its Dutch, loaded in both windows |
+
+In the main window it adds itself with the registries of `core/ui.js`:
+
+```js
+addView('sport', () => Sport(), { label: 'Sport', icon: I.ball, order: 40, show: () => hasKind('live') });
+addCommand({ id: 'sport.now', title: 'Sport that is on now', keywords: 'match football live', when: () => hasKind('live'), run: () => go('sport') });
+addSettings({ id: 'sport', title: 'Sport', icon: I.ball, order: 60, keywords: 'match kick-off', render(box) { } });
+addHomeRow({ id: 'sport', order: 25, build: async () => rowEl('Sport on now', tiles) });   // nothing to show: return nothing
+addGuard((what, id) => !(kid && what === 'view' && id === 'settings'));                    // refuse a screen, command or section
+```
+
+Home's own rows sit at 10 (continue watching), 20 (on now), 30 (starting soon), 40 and 50 (new), 60 and 70 (your
+list), 80 and 90 (highly rated). `may('view' | 'command' | 'settings', id)` asks the guards before something is offered.
 
 ### Things Orbyt remembers
 
@@ -231,6 +256,16 @@ exports.register = (ctx) => {
   //   ctx.mpv.addArgs((settings) => ['--some-option=yes'])  more options for when the engine starts
   //   ctx.mpv.beforeLoad(async (item, queue) => {})     set what one item needs right before it opens
   //   ctx.mpv.cmd([...]), ctx.mpv.set(prop, value), ctx.mpv.get(prop), ctx.mpv.current(), ctx.mpv.queue
+  // ctx.onAccount((user, accountId) => {})   an account opened and its data is loaded (also after switching)
+  // ctx.onArgs((argv, again) => {})          Orbyt was started, or started again while it runs (jump list, links)
+  // ctx.onQuit(() => {})
+  // ctx.guide.now(channelId, limit), ctx.guide.range(ids, from, to), ctx.guide.whole()   the TV guide
+  // ctx.rec.start({ channelId, channelName, title, end }), ctx.rec.current(), ctx.rec.list(), ctx.rec.plan()
+  // ctx.recorder.adopt(info, file)           a file made elsewhere (a clip) joins the recordings
+  // ctx.headers('live', id)                  what the provider wants sent along with a stream
+  // ctx.notify({ kind, title, body, data, click }), ctx.setNotifier(fn), ctx.show(view), ctx.tray, ctx.win
+  // ctx.player.close()                       stops playing
+  // ctx.DATA (the profile folder), ctx.readJson(file, fallback), ctx.writeJson(file, data), ctx.activeId (the account)
 };
 ```
 

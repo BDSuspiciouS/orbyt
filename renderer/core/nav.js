@@ -23,7 +23,7 @@ addView('settings', () => Settings(), { label: 'Settings', icon: RAIL_ICON.setti
 function drawRail() {
   const rail = $('#rail');
   rail.innerHTML = '<div class="ind"></div>';
-  const items = RAIL.filter((r) => !r.show || r.show()).sort((a, b) => a.order - b.order);
+  const items = RAIL.filter((r) => (!r.show || r.show()) && may('view', r.view)).sort((a, b) => a.order - b.order);
   const add = (r) => rail.appendChild(h(`<button data-view="${r.view}" title="${esc(r.label)}">${r.icon}<span>${esc(r.label)}</span></button>`));
   items.filter((r) => !r.bottom).forEach(add);
   rail.appendChild(h('<div class="spacer"></div>'));
@@ -42,7 +42,7 @@ $('#rail').addEventListener('click', (e) => { const b = e.target.closest('[data-
 window.addEventListener('resize', debounce(markRail, 80));
 
 function go(view) {
-  if (!VIEWS[view] || (RAIL.find((r) => r.view === view && r.show && !r.show()))) view = 'home';
+  if (!VIEWS[view] || (RAIL.find((r) => r.view === view && r.show && !r.show())) || !may('view', view)) view = 'home';
   closeAllPages();
   for (const fn of leaveFns.splice(0)) { try { fn(); } catch {} }
   if (guideTimer) { clearInterval(guideTimer); guideTimer = null; }

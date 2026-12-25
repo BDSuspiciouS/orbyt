@@ -210,8 +210,15 @@ function Home() {
   if (playingId() != null) followPlayer(); else show(0);
 
   // ----- rows -----
-  const add = (el) => { if (el) root.appendChild(el); return el; };
-  const contRow = add(rowEl('Continue watching', cont.map((p) => contCard(p, () => { if (contRow && !$('.cont', contRow)) contRow.remove(); }))));
+  // Every row has a place in the order; rows that features bring (addHomeRow) slot in between Home's own.
+  const add = (el, order = 99) => {
+    if (!el) return el;
+    el.dataset.order = order;
+    const after = [...root.children].find((x) => x.dataset.order && +x.dataset.order > order);
+    if (after) root.insertBefore(el, after); else root.appendChild(el);
+    return el;
+  };
+  const contRow = add(rowEl('Continue watching', cont.map((p) => contCard(p, () => { if (contRow && !$('.cont', contRow)) contRow.remove(); }))), 10);
 
   // what is on now on your channels; each tile asks the guide when it comes into view
   const tiles = yours.slice(0, 16).map((c) => liveTile(c, yours));
@@ -251,17 +258,20 @@ function Home() {
     }
   }, { rootMargin: '0px 400px' });
   tiles.forEach((t) => io.observe(t));
-  add(rowEl(mine.length ? 'On now on your channels' : 'On now', tiles, { more: () => { S.live.cat = mine.length && S.user.favorites.live.length ? 'fav' : 'all'; go('live'); }, moreLabel: 'All channels' }));
-  root.appendChild(soonSlot);
+  add(rowEl(mine.length ? 'On now on your channels' : 'On now', tiles, { more: () => { S.live.cat = mine.length && S.user.favorites.live.length ? 'fav' : 'all'; go('live'); }, moreLabel: 'All channels' }), 20);
+  add(soonSlot, 30);
 
-  add(rowEl('New movies', nv.newest.map((m) => posterCard('vod', m)), { more: () => { S.vod.cat = 'all'; S.vod.sort = 'added'; go('vod'); } }));
-  add(rowEl('New series', ns.newest.map((m) => posterCard('series', m)), { more: () => { S.series.cat = 'all'; S.series.sort = 'added'; go('series'); } }));
+  add(rowEl('New movies', nv.newest.map((m) => posterCard('vod', m)), { more: () => { S.vod.cat = 'all'; S.vod.sort = 'added'; go('vod'); } }), 40);
+  add(rowEl('New series', ns.newest.map((m) => posterCard('series', m)), { more: () => { S.series.cat = 'all'; S.series.sort = 'added'; go('series'); } }), 50);
   const favV = S.user.favorites.vod.map((id) => S.byId.vod.get(id)).filter(Boolean);
   const favS = S.user.favorites.series.map((id) => S.byId.series.get(id)).filter(Boolean);
-  add(rowEl('Movies on your list', favV.slice(0, 24).map((m) => posterCard('vod', m)), { more: () => { S.vod.cat = 'fav'; go('vod'); } }));
-  add(rowEl('Series on your list', favS.slice(0, 24).map((m) => posterCard('series', m)), { more: () => { S.series.cat = 'fav'; go('series'); } }));
-  add(rowEl('Highly rated movies', nv.top.map((m) => posterCard('vod', m)), { more: () => { S.vod.cat = 'all'; S.vod.sort = 'rating'; go('vod'); } }));
-  add(rowEl('Highly rated series', ns.top.map((m) => posterCard('series', m)), { more: () => { S.series.cat = 'all'; S.series.sort = 'rating'; go('series'); } }));
+  add(rowEl('Movies on your list', favV.slice(0, 24).map((m) => posterCard('vod', m)), { more: () => { S.vod.cat = 'fav'; go('vod'); } }), 60);
+  add(rowEl('Series on your list', favS.slice(0, 24).map((m) => posterCard('series', m)), { more: () => { S.series.cat = 'fav'; go('series'); } }), 70);
+  add(rowEl('Highly rated movies', nv.top.map((m) => posterCard('vod', m)), { more: () => { S.vod.cat = 'all'; S.vod.sort = 'rating'; go('vod'); } }), 80);
+  add(rowEl('Highly rated series', ns.top.map((m) => posterCard('series', m)), { more: () => { S.series.cat = 'all'; S.series.sort = 'rating'; go('series'); } }), 90);
+  for (const r of HOME_ROWS) {
+    Promise.resolve().then(() => r.build()).then((el) => { if (el && root.isConnected) add(el, r.order); }).catch((e) => console.error('home row ' + r.id, e));
+  }
 
   // keep the clock-bound bits honest: time left, progress, and the next programme when one ends
   const tick = setInterval(() => {
