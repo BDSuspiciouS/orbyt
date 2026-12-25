@@ -1,32 +1,193 @@
-/* Signing in, the first start and the loading screen. */
-/* starting up: the mark with a small moon circling it */
-#loading { display: grid; place-items: center; }
-.loader-wrap { display: grid; justify-items: center; gap: 26px; color: var(--ink-3); font-size: 13.5px; }
-.orbit { position: relative; width: 132px; height: 132px; display: grid; place-items: center; }
-.orbit::before { content: ""; position: absolute; inset: 0; border-radius: 50%; border: 1px solid var(--stroke-2); mask-image: linear-gradient(120deg, #000, transparent 70%); }
-.orbit i { position: absolute; inset: 0; animation: spin 2.4s cubic-bezier(.6, .1, .4, .9) infinite; }
-.orbit i::after { content: ""; position: absolute; left: 50%; top: -4px; width: 8px; height: 8px; margin-left: -4px; border-radius: 50%; background: #fff; box-shadow: 0 0 18px 4px rgb(from var(--accent-3) r g b / .8); }
+/* Signing in, the first start, the loading screen and your accounts. */
 
-/* signing in */
-#login { display: grid; place-items: center; overflow-y: auto; padding: 60px 20px 30px; }
-.login-card { position: relative; width: 440px; padding: 38px 36px 30px; border-radius: var(--r-xl); display: grid; gap: 16px;
-  background: var(--glass); border: 1px solid var(--stroke-2); backdrop-filter: var(--blur);
-  box-shadow: var(--hi), 0 40px 100px -30px rgba(0, 0, 0, .8), 0 30px 120px -40px rgb(from var(--amb-1) r g b / .5); animation: rise .6s var(--ease-out); }
-.login-head { display: grid; justify-items: center; text-align: center; gap: 10px; margin-bottom: 6px; }
-.login-head h1 { font-size: var(--fs-6); letter-spacing: -.03em; margin-top: 12px; }
-.login-head p { color: var(--ink-3); }
-.login-card label { display: grid; gap: 7px; font-size: var(--fs-2); color: var(--ink-3); font-weight: 600; }
-.login-card label em { font-style: normal; font-weight: 500; color: var(--ink-4); margin-left: 4px; }
-.src-tabs { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; padding: 4px; border-radius: var(--r-md); background: rgba(0, 0, 0, .28); border: 1px solid var(--stroke); }
-.src-tabs button { height: 34px; border-radius: var(--r-sm); font-size: 13px; font-weight: 600; color: var(--ink-3); transition: background var(--t-2), color var(--t-2); }
-.src-tabs button:hover { color: var(--ink); }
-.src-tabs button.active { background: var(--fill-3); color: #fff; box-shadow: var(--hi); }
-.src-pane { display: grid; gap: 14px; }
-.with-btn { display: flex; gap: 8px; }
-.with-btn input { flex: 1; min-width: 0; }
-.with-btn .btn { height: 44px; }
-.file-chip { display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 13px; border-radius: var(--r-sm); background: rgb(from var(--accent) r g b / .14); border: 1px solid rgb(from var(--accent) r g b / .34); font-size: 13px; }
-.file-chip span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.file-chip button { width: 26px; height: 26px; border-radius: 8px; display: grid; place-items: center; color: var(--ink-3); }
-.file-chip button:hover { background: var(--fill-2); color: #fff; }
-.file-chip svg { width: 15px; height: 15px; }
+/* ---------- the sky: the mark with what it brings you circling around it ----------
+   One picture behind both screens. It sits at the left while you sign in and glides to the middle while your lists load.
+   The planets drift as slowly as the light in the room does, in small steps, and rest when nobody sees them. */
+@property --turn { syntax: '<angle>'; inherits: true; initial-value: 0deg; }
+@property --at { syntax: '<angle>'; inherits: true; initial-value: 0deg; }
+@property --drift { syntax: '<angle>'; inherits: true; initial-value: 0deg; }
+body { --sky-R: min(33vh, 21vw); --sky-y: 43vh; --sky-m: 88px; }
+#sky { --tilt: 62deg; --roll: -15deg; --R: var(--sky-R); --turn: 0deg; --drift: 0deg;
+  position: fixed; left: 50vw; top: var(--sky-y); width: 0; height: 0; z-index: 9; pointer-events: none; perspective: 1500px; visibility: hidden; opacity: 0;
+  transition: transform .95s var(--ease-out), opacity var(--t-4) var(--ease), visibility 0s .5s, --turn 1.1s var(--ease-out); }
+body:has(#login:not(.hidden)) #sky, body:has(#loading:not(.hidden)) #sky { visibility: visible; opacity: 1; transition-delay: 0s; animation: sky-drift 900s steps(3600) infinite; }
+body:has(#login:not(.hidden)) #sky { transform: translate(-27vw, 8vh) scale(.95); }
+/* the app appears: the sky opens up and is gone */
+body:has(#shell:not(.hidden)) #sky { transform: scale(1.25); }
+@keyframes sky-drift { to { --drift: 360deg; } }
+.sky-sys { position: absolute; transform-style: preserve-3d; transform: rotateZ(var(--roll)) rotateX(var(--tilt)); }
+.sky-glow { position: absolute; left: calc(var(--R) * -1.5); top: calc(var(--R) * -1.1); width: calc(var(--R) * 3); height: calc(var(--R) * 2.2); border-radius: 50%;
+  background: radial-gradient(closest-side, rgb(from var(--amb-1) r g b / .34), rgb(from var(--amb-2) r g b / .1) 52%, transparent); }
+.sky-ring { --r: var(--R); --a: calc(var(--at) + (var(--turn) + var(--drift)) * var(--sp, 1)); position: absolute; left: calc(var(--r) * -1); top: calc(var(--r) * -1); width: calc(var(--r) * 2); height: calc(var(--r) * 2);
+  border-radius: 50%; transform-style: preserve-3d; transform: rotateZ(var(--a)); }
+.sky-ring::before { content: ""; position: absolute; inset: 0; border-radius: 50%; border: 1px solid rgba(255, 255, 255, .1); }
+.sky-ring.b::before { border-color: transparent; }
+/* the trail of light a planet draws behind it */
+.sky-ring[data-k]::after { content: ""; position: absolute; inset: -1px; border-radius: 50%; background: conic-gradient(from -50deg, transparent, rgb(from var(--p) r g b / .95) 140deg, transparent 140.2deg);
+  mask: radial-gradient(closest-side, transparent calc(100% - 3px), #000 calc(100% - 2px)); transition: opacity var(--t-4); }
+.sky-ring.r0 { --r: calc(var(--R) * .42); --at: 210deg; }
+.sky-ring.r1 { --r: calc(var(--R) * .78); --at: 212deg; --sp: 2; --p: var(--accent-3); }
+.sky-ring.r2 { --r: calc(var(--R) * 1.14); --at: 62deg; --p: var(--accent); }
+.sky-ring.r2.b { --at: 282deg; --p: var(--warn); }
+.sky-ring.r3 { --r: calc(var(--R) * 1.5); --at: 352deg; --p: var(--live); }
+/* everything on a ring turns back towards you, so it always stands upright */
+.planet, .moon { position: absolute; left: 100%; top: 50%; width: 0; height: 0; transform: rotateZ(calc(var(--a) * -1)) rotateX(calc(var(--tilt) * -1)) rotateZ(calc(var(--roll) * -1)) translateZ(26px); }
+.ball { position: absolute; left: -25px; top: -25px; width: 50px; height: 50px; border-radius: 50%; display: grid; place-items: center; color: #fff;
+  background: radial-gradient(circle at 32% 24%, rgba(255, 255, 255, .75), transparent 34%), radial-gradient(circle at 36% 30%, rgb(from var(--p) r g b / 1), rgb(from var(--p) calc(r * .5) calc(g * .5) calc(b * .62)) 62%, rgb(from var(--p) calc(r * .2) calc(g * .2) calc(b * .3)) 100%);
+  box-shadow: 0 0 44px rgb(from var(--p) r g b / .5), inset 0 -8px 16px rgba(0, 0, 0, .35), inset 0 0 0 1px rgba(255, 255, 255, .16); transition: transform .7s var(--spring), filter var(--t-4), opacity var(--t-4), box-shadow var(--t-4); }
+.ball svg { width: 21px; height: 21px; filter: drop-shadow(0 1px 3px rgba(0, 0, 0, .55)); }
+.cap { position: absolute; top: 33px; left: -70px; width: 140px; display: grid; justify-items: center; line-height: 1.2; opacity: 0; transition: opacity var(--t-4); text-shadow: 0 1px 10px var(--bg), 0 0 4px var(--bg); }
+.b .cap { top: auto; bottom: 31px; }
+.cap b { font: 700 var(--fs-5) var(--display); letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.cap b:empty { display: none; }
+.cap small { font-size: var(--fs-2); color: var(--ink-2); }
+.cap small::first-letter { text-transform: uppercase; }
+.sky-mark { position: absolute; width: 0; height: 0; transform: rotateX(calc(var(--tilt) * -1)) rotateZ(calc(var(--roll) * -1)); }
+.sky-mark .logo { position: absolute; left: calc(var(--sky-m) / -2); top: calc(var(--sky-m) / -2); width: var(--sky-m); height: var(--sky-m); border-radius: calc(var(--sky-m) * .32); box-shadow: 0 0 90px rgb(from var(--accent) r g b / .7), inset 0 1px 0 rgba(255, 255, 255, .45), inset 0 -10px 24px rgba(0, 0, 0, .18); }
+.moon::after { content: ""; position: absolute; left: -5px; top: -5px; width: 10px; height: 10px; border-radius: 50%; background: #fff; box-shadow: 0 0 18px 4px rgb(from var(--accent-3) r g b / .8); }
+
+/* loading: planets are dark until their list is in */
+body:has(#loading:not(.hidden)) #sky .cap { opacity: 1; }
+body:has(#loading:not(.hidden)) #sky [data-k]:not([data-state="done"]) .ball { transform: scale(.72); filter: saturate(.25) brightness(.5); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .3); }
+body:has(#loading:not(.hidden)) #sky [data-k]:not([data-state="done"]) .cap { opacity: .62; }
+body:has(#loading:not(.hidden)) #sky [data-k]:not([data-state="done"])::after { opacity: 0; }
+body:has(#loading:not(.hidden)) #sky [data-state="none"] :is(.ball, .cap) { opacity: .22; }
+/* the moon runs its rounds while there is something to wait for (30 steps a second, and only then) */
+body:has(#loading:not(.hidden)) #sky:not([data-end]) .r0, body:has(#login:not(.hidden)) #sky:is([data-busy="try"], [data-busy="in"]) .r0 { animation: moon 2.2s steps(66) infinite; }
+@keyframes moon { from { --at: 210deg; } to { --at: 570deg; } }
+#sky[data-end="bad"] .sky-mark .logo { filter: saturate(.2) brightness(.7); }
+#sky[data-end="bad"] .sky-glow { opacity: .35; }
+
+/* The bar at the top rests on these screens: only the name and the clock. */
+body:not(:has(#shell:not(.hidden))) :is(#cmd-btn, #acct-btn, #top-extras, #now-playing) { visibility: hidden; }
+
+/* ---------- loading ---------- */
+/* index.html shows this before any script runs: the mark stands exactly where the sky puts it. */
+.loader-wrap .orbit { position: absolute; left: 50vw; top: var(--sky-y); }
+.loader-wrap .orbit .logo { position: absolute; left: calc(var(--sky-m) / -2); top: calc(var(--sky-m) / -2); width: var(--sky-m); height: var(--sky-m); border-radius: calc(var(--sky-m) * .32); }
+#loading-text, #loading-sub { position: absolute; left: 50%; transform: translateX(-50%); width: min(620px, 86vw); text-align: center; }
+#loading-text { top: calc(var(--sky-y) + var(--sky-R) * .93 + 34px); font: 650 var(--fs-6)/1.2 var(--display); letter-spacing: -.03em; }
+#loading-sub { top: calc(var(--sky-y) + var(--sky-R) * .93 + 76px); color: var(--ink-2); font-size: var(--fs-3); }
+#loading-act { position: absolute; left: 50%; transform: translateX(-50%); top: calc(var(--sky-y) + var(--sky-R) * .93 + 120px); display: flex; gap: 10px; white-space: nowrap; }
+#loading-act .btn { animation: rise var(--t-4) var(--ease-out) backwards; }
+#loading-act .btn + .btn { animation-delay: 60ms; }
+
+/* ---------- signing in ---------- */
+#login { overflow: hidden auto; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); padding: calc(var(--top-h) + 16px) 0 24px;
+  mask-image: linear-gradient(transparent 40px, #000 62px); }
+.si { grid-column: 2; align-self: safe center; justify-self: center; width: min(468px, calc(100% - 56px)); display: grid; gap: 20px; margin-right: 4vw; }
+.si > * { animation: rise .42s var(--ease-out) backwards; }
+.si > :nth-child(2), .si > :nth-child(3) { animation-delay: 50ms; }
+.si > :nth-child(n+4) { animation-delay: 100ms; }
+.si-head h1 { font-size: var(--fs-7); line-height: 1.08; font-weight: 700; letter-spacing: -.04em; }
+.si-head p { color: var(--ink-2); font-size: var(--fs-4); margin-top: 10px; text-wrap: pretty; }
+.si-smart, .si-hand, .si-fields { display: grid; gap: 14px; }
+.si-fields:not(:has(.si-f:not(.hidden))) { display: none; }
+.si-f { display: grid; gap: 7px; min-width: 0; }
+.si-f.in { animation: rise var(--t-3) var(--ease-out); }
+.si-f label, .si-lab { font-size: 13px; font-weight: 600; color: var(--ink-2); }
+.si-f em { font-style: normal; font-weight: 500; color: var(--ink-3); margin-left: 5px; }
+.si-in { position: relative; display: flex; gap: 8px; }
+.si-in .input { flex: 1; width: 100%; font-size: var(--fs-3); }
+.si-in .btn { height: 44px; border-radius: var(--r-sm); }
+.si-in:has(.si-eye) .input { padding-right: 50px; }
+.si-eye { position: absolute; right: 5px; top: 5px; width: 36px; height: 34px; border-radius: 9px; display: grid; place-items: center; color: var(--ink-3); transition: color var(--t-2), background var(--t-2); }
+.si-eye:hover { color: var(--ink); background: var(--fill-2); }
+.si-eye:focus-visible { outline-offset: -2px; }
+/* the one field that starts it all */
+.si-in.big .input { height: 62px; min-height: 62px; resize: none; padding: 19px 104px 19px 19px; border-radius: var(--r-md); font-size: var(--fs-4); line-height: 1.4; overflow: hidden auto; scrollbar-width: none; overflow-wrap: anywhere;
+  background: rgba(8, 10, 18, .55); box-shadow: var(--hi), 0 24px 60px -30px rgb(from var(--amb-1) r g b / .9); }
+.si-in.big .input:focus { box-shadow: var(--hi), 0 0 0 4px rgb(from var(--accent) r g b / .26), 0 24px 60px -30px rgb(from var(--amb-1) r g b / .9); }
+.si-in.big .btn { position: absolute; right: 13px; top: 15px; height: 32px; border-radius: 16px; }
+.si-err { color: #ff9aa9; font-size: 13px; line-height: 1.45; text-wrap: pretty; }
+.si-f.bad .input { border-color: rgb(from var(--bad) r g b / .75); }
+.si-f.bad .input:focus { box-shadow: 0 0 0 4px rgb(from var(--bad) r g b / .24); }
+.si-problem { display: flex; gap: 11px; padding: 13px 15px; border-radius: var(--r-md); background: rgb(from var(--bad) r g b / .12); box-shadow: inset 0 0 0 1px rgb(from var(--bad) r g b / .3); font-size: var(--fs-3); line-height: 1.45; }
+.si-problem svg { color: #ff9aa9; width: 19px; height: 19px; margin-top: 1px; }
+/* what Orbyt made of it */
+.si-found { display: flex; gap: 13px; padding: 15px 16px; border-radius: var(--r-md); background: linear-gradient(120deg, rgb(from var(--amb-1) r g b / .2), rgba(255, 255, 255, .035) 70%); box-shadow: var(--hi), inset 0 0 0 1px var(--stroke); animation: rise var(--t-3) var(--ease-out); }
+.si-found .ic { width: 34px; height: 34px; border-radius: 11px; display: grid; place-items: center; flex: none; color: #06070b; background: var(--ok); }
+.si-found:has(+ *) .ic, .si-found .ic:not(:has([d^="m5 12.5"])) { color: #fff; background: rgb(from var(--amb-1) r g b / .55); }
+.si-found .ic svg { width: 18px; height: 18px; stroke-width: 2.2; }
+.si-found > div { flex: 1; min-width: 0; }
+.si-found b { font: 650 15px var(--display); letter-spacing: -.01em; }
+.si-found p { color: var(--ink-2); font-size: 13px; line-height: 1.45; margin-top: 1px; }
+.si-found dl { margin: 11px 0 0; display: grid; gap: 5px; }
+.si-found dl div { display: flex; gap: 12px; font-size: 13px; }
+.si-found dt { width: 92px; flex: none; color: var(--ink-3); }
+.si-found dd { margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; user-select: text; }
+.si-found.unsure { background: var(--fill); }
+.si-found.unsure .ic { background: var(--fill-3); }
+.si-kinds { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; padding: 4px; border-radius: 23px; background: rgba(0, 0, 0, .3); box-shadow: inset 0 0 0 1px var(--stroke-2); }
+.si-kinds button { height: 38px; border-radius: 19px; text-align: center; font-weight: 600; color: var(--ink-2); transition: background var(--t-2), color var(--t-2); }
+.si-kinds button:hover { color: var(--ink); }
+.si-kinds button.active { background: var(--fill-3); color: #fff; box-shadow: var(--hi); }
+.si-about { color: var(--ink-2); font-size: 13.5px; min-height: 3em; text-wrap: pretty; }
+.si-chip { display: flex; align-items: center; gap: 11px; height: 50px; padding: 0 8px 0 15px; border-radius: var(--r-sm); background: rgb(from var(--accent-3) r g b / .12); box-shadow: inset 0 0 0 1px rgb(from var(--accent-3) r g b / .32); }
+.si-chip > svg { color: var(--accent-3); }
+.si-chip span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.si-chip button { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; color: var(--ink-2); }
+.si-chip button:hover { background: var(--fill-2); color: #fff; }
+.si-chip button svg { width: 16px; height: 16px; }
+.si-go { display: flex; gap: 10px; }
+.si-go .primary { flex: 1; }
+.si.busy .si-go .primary { background: var(--fill-3); border-color: var(--stroke-2); color: var(--ink); box-shadow: none; pointer-events: none; }
+.si.busy :is(.si-smart, .si-hand, .si-fields, .si-foot) { opacity: .5; transition: opacity var(--t-3); }
+.si-foot { display: flex; flex-wrap: wrap; gap: 10px 22px; font-size: 13px; }
+.si-link { font-weight: 600; color: var(--ink-2); text-decoration: underline; text-decoration-color: var(--stroke-3); text-underline-offset: 4px; border-radius: 4px; transition: color var(--t-2), text-decoration-color var(--t-2); }
+.si-link:hover { color: #fff; text-decoration-color: currentColor; }
+.si-foot p { flex-basis: 100%; display: flex; align-items: center; gap: 7px; color: var(--ink-3); font-size: var(--fs-2); }
+.si-foot p svg { width: 14px; height: 14px; }
+.si-lang { position: fixed; left: 24px; bottom: 20px; display: flex; gap: 4px; font-size: 13px; z-index: 2; }
+.si-lang button { height: 32px; padding: 0 12px; border-radius: 16px; color: var(--ink-3); font-weight: 600; transition: color var(--t-2), background var(--t-2); }
+.si-lang button:hover { color: var(--ink); }
+.si-lang button.active { color: var(--ink); background: var(--fill-2); }
+@media (max-width: 1320px) { body:has(#login:not(.hidden)) #sky { transform: translate(-28vw, 8vh) scale(.78); } }
+@media (max-height: 760px) { .si { gap: 16px; } .si-head h1 { font-size: 34px; } .si-head p { margin-top: 6px; font-size: 15px; } .si-about { min-height: 0; } }
+@media (max-width: 960px) { #login { grid-template-columns: minmax(0, .72fr) minmax(0, 1fr); } .si { margin-right: 0; } body:has(#login:not(.hidden)) #sky { transform: translate(-33vw, 9vh) scale(.72); } }
+
+/* ---------- your accounts ---------- */
+.modal-card.ac-card { width: min(620px, calc(100vw - 64px)); }
+.ac { padding: 30px 26px 26px; }
+.ac h2 { font-size: 24px; font-weight: 700; letter-spacing: -.03em; padding: 0 48px 0 8px; }
+.ac .sub { color: var(--ink-3); font-size: 13.5px; padding: 4px 48px 18px 8px; }
+.ac-list { display: grid; gap: 4px; }
+.ac-row { position: relative; display: flex; align-items: center; gap: 2px; padding-right: 10px; border-radius: 18px; transition: background var(--t-2); }
+.ac-row:hover, .ac-row:focus-within { background: var(--fill); }
+.ac-row.on { background: linear-gradient(100deg, rgb(from var(--c) r g b / .26), rgb(from var(--c) r g b / .05) 75%); box-shadow: var(--hi), inset 0 0 0 1px rgb(from var(--c) r g b / .3); }
+.ac-main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 14px; padding: 12px 10px 12px 12px; border-radius: 18px; text-align: left; }
+.ac-main:focus-visible, .ac-add:focus-visible { outline-offset: -2px; }
+.ac-i { width: 46px; height: 46px; border-radius: 50%; flex: none; display: grid; place-items: center; font: 700 18px var(--display); color: #fff;
+  background: radial-gradient(circle at 34% 26%, rgba(255, 255, 255, .5), transparent 42%), linear-gradient(150deg, rgb(from var(--c) r g b), rgb(from var(--c) calc(r * .45) calc(g * .45) calc(b * .55))); box-shadow: 0 10px 26px -10px rgb(from var(--c) r g b / .9), var(--hi); text-shadow: 0 1px 4px rgba(0, 0, 0, .4); }
+.ac-t { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.ac-t b { font: 650 15.5px var(--display); letter-spacing: -.01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ac-m { display: flex; min-width: 0; color: var(--ink-3); font-size: 12.5px; white-space: nowrap; }
+.ac-m > span { flex: none; }
+.ac-m > .at { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; }
+.ac-m > span + span::before { content: "·"; margin: 0 6px; color: var(--ink-3); }
+.ac-s { flex: none; height: 30px; padding: 0 13px; border-radius: 15px; display: grid; place-items: center; font-size: 12.5px; font-weight: 650; background: var(--fill-2); transition: background var(--t-2), color var(--t-2); }
+.ac-row.on .ac-s { background: none; color: var(--ink-2); padding: 0 6px; }
+.ac-row:not(.on) .ac-main:is(:hover, :focus-visible, .tv-focus) .ac-s { background: #fff; color: #07080d; }
+.ac-b { width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; flex: none; color: var(--ink-3); transition: color var(--t-2), background var(--t-2); }
+.ac-b svg { width: 18px; height: 18px; }
+.ac-b:hover, .ac-b:focus-visible { background: var(--fill-2); color: var(--ink); }
+.ac-b.del:hover, .ac-b.del:focus-visible { background: rgb(from var(--bad) r g b / .16); color: #ffb3c1; }
+.ac-row.editing .ac-b { display: none; }
+.ac-main.edit .input { flex: 1; font-weight: 600; }
+.ac-add { display: flex; align-items: center; gap: 14px; padding: 12px; margin-top: 4px; border-radius: 18px; font: 650 var(--fs-3) var(--display); color: var(--ink-2); transition: background var(--t-2), color var(--t-2); }
+.ac-add .ac-i { background: var(--fill-2); box-shadow: var(--hi); }
+.ac-add:hover { background: var(--fill); color: var(--ink); }
+
+/* you are looking at saved lists */
+#offline-btn { display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 12px 0 10px; border-radius: 15px; font-size: 12.5px; font-weight: 600; color: var(--ink-2); background: rgb(from var(--warn) r g b / .12); box-shadow: inset 0 0 0 1px rgb(from var(--warn) r g b / .28); white-space: nowrap; transition: background var(--t-2), color var(--t-2); }
+#offline-btn svg { width: 16px; height: 16px; color: var(--warn); }
+#offline-btn:hover { background: rgb(from var(--warn) r g b / .2); color: var(--ink); }
+#offline-btn.busy { opacity: .6; pointer-events: none; }
+
+/* calm versions: nothing travels, everything is simply where it belongs */
+:root[data-lite="1"] #sky { animation: none !important; transition: opacity var(--t-3); }
+:root[data-lite="1"] #sky .r0 { animation: none !important; }
+:root[data-lite="1"] .sky-glow { display: none; }
+@media (prefers-reduced-motion: reduce) { body #sky, body #sky .r0 { animation: none !important; } }
+/* little height (a small window in TV mode): the picture makes room for the words */
+@media (max-height: 620px) { body { --sky-R: min(26vh, 21vw); --sky-y: 37vh; --sky-m: 68px; } body:has(#login:not(.hidden)) #sky { transform: translate(-33vw, 13vh) scale(.95); } #loading-act { margin-top: -8px; } }
