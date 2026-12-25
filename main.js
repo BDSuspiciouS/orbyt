@@ -474,7 +474,7 @@ mpv.on('progress', ({ item, pos, dur }) => {
 
 let volTimer = null;
 const plHandlers = {
-  snapshot: () => ({ queue: publicQueue, props, fullscreen: win.isFullScreen(), loading: mpv.loading, mini: shape !== 'full', shape, look: lookNow(), recording: currentRecording(), onlineSubs: !!String(settings.osKey || '').trim() }),
+  snapshot: () => ({ queue: publicQueue, props, fullscreen: win.isFullScreen(), loading: mpv.loading, mini: shape !== 'full', shape, look: lookNow(), recording: currentRecording(), onlineSubs: !!String(settings.osKey || '').trim(), prefs: settings.ui || {} }),
   // Leaving the full player keeps the stream: the picture docks in the screen behind it, or shrinks to the corner.
   mini: (v) => { const small = v == null ? shape === 'full' : !!v; setShape(small ? dockShape() : 'full'); return shape !== 'full'; },
   dock: () => { if (shape === 'float') backToApp(); return setShape(dockShape()); },
@@ -1577,7 +1577,28 @@ const featureCtx = {
     plan: () => { scheduleRecordings(); send('rec:change'); },
   },
   headers: (type, id) => hdrs(type, id),
+  // Small choices (see pref/setPref in renderer/core/state.js): every side reads and writes the same ones.
+  pref: (key, fallback) => { const u = settings.ui || {}; return key in u ? u[key] : fallback; },
+  setPrefs: (patch) => setPrefs(patch),
 };
+// Only plain values under tidy names, so a broken or hostile page cannot store something odd. Both windows hear the result.
+function setPrefs(patch) {
+  const ui = { ...(settings.ui || {}) };
+  const keys = [];
+  for (const [k, v] of Object.entries(patch && typeof patch === 'object' ? patch : {})) {
+    if (!/^[a-z][\w.-]{0,47}$/i.test(k)) continue;
+    keys.push(k);
+    if (v === null || v === undefined) { delete ui[k]; continue; }
+    if (typeof v === 'boolean' || (typeof v === 'number' && Number.isFinite(v)) || (typeof v === 'string' && v.length <= 300)) ui[k] = v;
+  }
+  if (Object.keys(ui).length > 300) throw new Error('Too many preferences.');
+  settings.ui = ui;
+  writeJson(SETTINGS_FILE, settings);
+  send('x:prefs', ui);
+  sendCtrl('pl:x.prefs', ui);
+  if (keys.some((k) => k.startsWith('look.'))) sendCtrl('pl:x.look', lookNow()); // the controls over the video follow the theme
+  return ui;
+}
 // A feature can also serve the controls over the video (renderer/player/): featureCtx.player.handle('name', fn) answers
 // Player.x('name', ...) there, and featureCtx.player.send('name', data) reaches pl.on('pl:x.name', fn).
 featureCtx.player = {

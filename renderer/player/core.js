@@ -59,6 +59,9 @@ const bus = {}, buttons = [], keys = {}, sections = { opts: [], tracks: [] }, ho
 const P = window.Player = {
   st, I, live, cur, small, call, hms, clock, esc,
   x: (name, ...args) => pl.x(name, ...args),
+  // The same small choices the main window keeps with pref/setPref: Player.pref('av.mode', 'off'), Player.setPref('av.mode', 'night').
+  pref: (key, fallback) => (st.prefs && key in st.prefs ? st.prefs[key] : fallback),
+  setPref: (key, value) => { st.prefs = { ...(st.prefs || {}), [key]: value }; return pl.x('prefs.set', { [key]: value }).catch(() => {}); },
   on(name, fn) { (bus[name] || (bus[name] = [])).push(fn); },
   emit(name, ...a) { for (const fn of bus[name] || []) { try { fn(...a); } catch (e) { console.error(e); } } },
   button(def) {
@@ -328,3 +331,4 @@ pl.on('pl:shape', setShape);
 pl.on('pl:moving', (v) => document.body.classList.toggle('moving', !!v));
 pl.on('pl:rec', (r) => { st.rec = r; renderRec(); P.emit('rec', r); });
 pl.on('pl:x.look', applyLook);
+pl.on('pl:x.prefs', (ui) => { st.prefs = ui || {}; P.emit('prefs', st.prefs); });

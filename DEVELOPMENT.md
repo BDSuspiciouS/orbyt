@@ -107,6 +107,10 @@ list), 80 and 90 (highly rated). `may('view' | 'command' | 'settings', id)` asks
 Appearance lives in `look.theme`, `look.black`, `look.lite` and `look.tint` and is applied by `applyLook()`.
 A setting the main process needs (buffer size, hardware decoding) is not a pref: it goes through `orbyt.setSettings`.
 
+Every side reads and writes the same prefs, and hears when another side changed one: over the video
+`Player.pref(key, fallback)`, `Player.setPref(key, value)` and `Player.on('prefs', fn)`; in the main process
+`ctx.pref(key, fallback)` and `ctx.setPrefs({ key: value })`.
+
 Settings are built from sections, so every part brings its own:
 
 ```js

@@ -4,7 +4,7 @@
 (async () => {
   const s = await pl.call('snapshot').catch(() => null);
   if (s) {
-    st.props = s.props || {}; st.fullscreen = s.fullscreen; st.loading = s.loading; st.rec = s.recording || null; st.onlineSubs = !!s.onlineSubs;
+    st.props = s.props || {}; st.fullscreen = s.fullscreen; st.loading = s.loading; st.rec = s.recording || null; st.onlineSubs = !!s.onlineSubs; st.prefs = s.prefs || {};
     applyLook(s.look);
     setShape(s.shape || 'full');
     if (s.queue) { st.queue = s.queue; P.emit('queue', s.queue); loadEpg(); }

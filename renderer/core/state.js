@@ -18,5 +18,8 @@ async function setPref(key, value) {
   try { S.settings.ui = await orbyt.x('prefs.set', { [key]: value }); } catch (e) { toast(e.message, true); }
 }
 
+// Another side changed a choice (the controls over the video, a feature in the main process): keep up.
+orbyt.on('x:prefs', (ui) => { if (S.settings) S.settings.ui = ui; if (typeof applyLook === 'function' && S.account) applyLook(); });
+
 function show(id) { for (const s of ['login', 'loading', 'shell']) $('#' + s).classList.toggle('hidden', s !== id); }
 
