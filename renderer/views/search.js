@@ -235,7 +235,7 @@ function understand(text, scope, literal) {
       if (!s.when && toks.length > 1) {
         const day = (d, hh = 0) => { const x = new Date(); x.setDate(x.getDate() + d); x.setHours(hh, 0, 0, 0); return x.getTime(); };
         if (/^(tonight|vanavond)$/.test(w)) { s.when = { from: Math.max(Date.now(), day(0, 18)), to: day(1, 2) }; take('when', 'Tonight', [i], I.moon); continue; }
-        if (/^(tomorrow|morgen)$/.test(w)) { s.when = { from: day(1), to: day(2) }; take('when', 'Tomorrow', [i], I.calendar); continue; }
+        if (/^(tomorrow|morgen)$/.test(w)) { s.when = { from: day(1), to: day(2), starts: true }; take('when', 'Tomorrow', [i], I.calendar); continue; }
         if (/^(today|vandaag)$/.test(w)) { s.when = { from: Date.now(), to: day(1) }; take('when', 'Today', [i], I.calendar); continue; }
       }
     }
@@ -436,7 +436,9 @@ async function palGuide(s) {
   const ask = () => orbyt.x('palette.guide', { phrase: s.air.phrase, words: s.air.words, token: palTokenOf(), ...(s.when || {}) });
   let r = await ask();
   if (r && r.need) { await orbyt.x('palette.scope', palTokenOf(), [...S.byId.live.keys()]); r = await ask(); }
-  return r && r.hits ? { hits: palTidyHits(r.hits), more: r.more } : null;
+  if (!r || !r.hits) return null;
+  const hits = palTidyHits(r.hits);
+  return { hits: s.when && s.when.starts ? hits.filter((x) => x.x.p.start >= s.when.from) : hits, more: r.more };
 }
 // One row for a programme that several versions of a channel show at the same time; only channels you may see.
 function palTidyHits(hits) {
