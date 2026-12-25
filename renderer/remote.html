@@ -3,206 +3,337 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
-<meta name="theme-color" content="#07080c">
+<meta name="theme-color" content="#05060b">
+<meta name="referrer" content="no-referrer">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<title>Orbyt remote</title>
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Orbyt</title>
 <style>
-  :root { --bg: #07080c; --s1: #10131c; --s2: #171b27; --s3: #20263a; --line: #ffffff14; --text: #eef1f8; --muted: #8d95a8; --a: #7c6cff; --b: #36c4ff; --red: #ff4d6d; }
+  /* The page a phone opens. It stands on its own: nothing here comes from outside this file. */
+  :root { color-scheme: dark; --bg: #05060b; --ink: #f5f7fc; --ink-2: rgba(245, 247, 252, .76); --ink-3: rgba(245, 247, 252, .58); --fill: rgba(255, 255, 255, .06); --fill-2: rgba(255, 255, 255, .1); --fill-3: rgba(255, 255, 255, .17);
+    --hi: inset 0 1px 0 rgba(255, 255, 255, .09); --accent: #8f7dff; --grad: linear-gradient(135deg, #8f7dff, #4f8bff 52%, #32d6f0); --live: #ff3d5e; --spring: cubic-bezier(.3, 1.5, .5, 1); --gap: clamp(10px, 1.9vh, 18px); }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-  html, body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.35 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-  body { padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); min-height: 100vh; user-select: none; -webkit-user-select: none; }
-  button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
-  svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-  header { display: flex; align-items: center; gap: 10px; padding: 14px 18px 6px; }
-  .logo { width: 26px; height: 26px; border-radius: 8px; background: linear-gradient(135deg, var(--a), var(--b)); display: grid; place-items: center; }
-  .logo svg { width: 14px; height: 14px; fill: #fff; stroke: none; }
-  header b { font-size: 17px; letter-spacing: -.01em; }
-  .tabs { margin-left: auto; display: flex; background: var(--s1); border-radius: 12px; padding: 3px; }
-  .tabs button { padding: 7px 13px; border-radius: 9px; font-size: 13.5px; color: var(--muted); font-weight: 600; }
-  .tabs button.on { background: var(--s3); color: var(--text); }
-  main { padding: 8px 18px 28px; max-width: 520px; margin: 0 auto; }
-  .now { display: flex; gap: 14px; align-items: center; padding: 14px; border-radius: 18px; background: linear-gradient(135deg, #7c6cff22, #36c4ff12), var(--s1); border: 1px solid var(--line); min-height: 78px; }
-  .now .img { width: 56px; height: 42px; border-radius: 10px; background: #ffffff12 center/contain no-repeat; flex: none; }
-  .now div { min-width: 0; }
-  .now b { display: block; font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .now span { display: block; color: var(--muted); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .now .rec { color: var(--red); font-weight: 700; }
-  .pad { margin: 22px auto 8px; width: 236px; height: 236px; border-radius: 50%; background: var(--s1); border: 1px solid var(--line); position: relative; }
-  .pad button { position: absolute; width: 76px; height: 76px; display: grid; place-items: center; border-radius: 50%; color: var(--muted); }
-  .pad button:active { color: var(--text); background: #ffffff10; }
-  .pad .u { top: 4px; left: 80px; } .pad .d { bottom: 4px; left: 80px; } .pad .l { left: 4px; top: 80px; } .pad .r { right: 4px; top: 80px; }
-  .pad .ok { top: 64px; left: 64px; width: 108px; height: 108px; background: var(--s3); color: var(--text); font-weight: 700; font-size: 15px; letter-spacing: .04em; }
-  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 16px; }
-  .key { height: 60px; border-radius: 16px; background: var(--s1); border: 1px solid var(--line); display: flex; align-items: center; justify-content: center; gap: 8px; font-weight: 600; font-size: 14px; }
-  .key:active { background: var(--s3); transform: scale(.97); }
-  .key.big { height: 72px; }
-  .key.main { background: linear-gradient(135deg, var(--a), var(--b)); border: 0; color: #fff; }
-  .key.red { color: var(--red); }
-  .key small { display: block; font-size: 11px; color: var(--muted); font-weight: 500; }
-  .stack { display: grid; place-items: center; line-height: 1.1; }
-  .nums { display: none; }
-  .nums.on { display: block; }
-  .numline { margin: 14px 0 0; height: 54px; border-radius: 14px; background: var(--s2); display: flex; align-items: center; justify-content: center; font-size: 28px; font-weight: 700; letter-spacing: .12em; }
-  .search { width: 100%; padding: 13px 15px; border-radius: 14px; border: 1px solid var(--line); background: var(--s1); color: var(--text); font: inherit; outline: none; margin-bottom: 12px; }
-  .group h3 { font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 18px 4px 8px; }
-  .ch { display: flex; align-items: center; gap: 12px; width: 100%; padding: 9px 10px; border-radius: 14px; text-align: left; }
-  .ch:active { background: var(--s2); }
-  .ch .n { width: 34px; color: var(--muted); font-variant-numeric: tabular-nums; font-size: 13px; text-align: right; }
-  .ch .img { width: 46px; height: 34px; border-radius: 8px; background: #ffffff10 center/contain no-repeat; flex: none; }
-  .ch b { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .more { width: 100%; padding: 10px; color: var(--b); font-weight: 600; }
-  .off { text-align: center; color: var(--muted); padding: 40px 10px; }
+  html, body { height: 100%; margin: 0; overflow: hidden; overscroll-behavior: none; background: var(--bg); color: var(--ink); font: 16px/1.35 system-ui, -apple-system, "Segoe UI Variable Text", "Segoe UI", Roboto, sans-serif; -webkit-font-smoothing: antialiased; }
+  body { height: 100dvh; display: flex; flex-direction: column; user-select: none; -webkit-user-select: none; touch-action: manipulation;
+    background: radial-gradient(90% 46% at 12% 0, rgba(110, 92, 255, .3), transparent 70%), radial-gradient(80% 40% at 100% 4%, rgba(40, 170, 240, .2), transparent 70%), var(--bg); }
+  button, input { font: inherit; color: inherit; background: none; border: 0; padding: 0; }
+  button { cursor: pointer; touch-action: manipulation; }
+  button:focus-visible, input:focus-visible { outline: 2.5px solid #fff; outline-offset: 2px; }
+  svg { width: 25px; height: 25px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; display: block; }
   .hidden { display: none !important; }
-  .toast { position: fixed; left: 50%; bottom: calc(22px + env(safe-area-inset-bottom)); transform: translateX(-50%); background: var(--s3); padding: 10px 16px; border-radius: 12px; font-size: 13.5px; opacity: 0; transition: opacity .2s; pointer-events: none; }
-  .toast.on { opacity: 1; }
+  main { flex: 1; min-height: 0; width: 100%; max-width: 480px; margin: 0 auto; padding: calc(env(safe-area-inset-top) + 14px) 16px 0; display: flex; flex-direction: column; }
+  section { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+
+  /* what is playing */
+  .now { display: flex; align-items: center; gap: 14px; padding: 12px; border-radius: 24px; background: var(--fill); box-shadow: var(--hi); flex: none; margin-bottom: var(--gap); }
+  .art { width: 58px; height: 58px; border-radius: 17px; flex: none; display: grid; place-items: center; overflow: hidden; background: var(--fill-2); font-weight: 700; font-size: 17px; color: var(--ink-2); position: relative; }
+  .art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; padding: 6px; background: #1b1f2e; }
+  .now .t { flex: 1; min-width: 0; }
+  .now b { display: block; font-size: 18px; font-weight: 700; letter-spacing: -.02em; line-height: 1.2; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  .now span { display: block; margin-top: 3px; color: var(--ink-3); font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .now.idle span { white-space: normal; }
+  .now .rec { color: #ff8fa0; font-weight: 600; }
+  .now .rec::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-right: 7px; border-radius: 50%; background: var(--live); }
+
+  /* arrows in the middle, volume left, channel right */
+  .deck { flex: 1; min-height: 212px; display: grid; grid-template-columns: 64px 1fr 64px; gap: 12px; align-items: center; }
+  .rock { height: 100%; max-height: 250px; border-radius: 32px; background: var(--fill); box-shadow: var(--hi); display: flex; flex-direction: column; align-items: stretch; overflow: hidden; }
+  .rock button { flex: 1; display: grid; place-items: center; }
+  .rock span { text-align: center; font-size: 12px; font-weight: 600; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+  .rock span b { display: block; color: var(--ink); font-size: 16px; }
+  .pad { position: relative; justify-self: center; height: 100%; max-height: min(100%, calc(100vw - 184px)); aspect-ratio: 1; max-width: 100%; border-radius: 50%; background: radial-gradient(circle at 50% 0, rgba(255, 255, 255, .16), rgba(255, 255, 255, .05) 60%); box-shadow: var(--hi), 0 30px 60px -30px rgba(120, 100, 255, .8); }
+  .pad button { position: absolute; display: grid; place-items: center; color: var(--ink-2); border-radius: 40px; }
+  .pad .u, .pad .d { left: 24%; right: 24%; height: 29%; } .pad .u { top: 0; } .pad .d { bottom: 0; }
+  .pad .l, .pad .r { top: 24%; bottom: 24%; width: 29%; } .pad .l { left: 0; } .pad .r { right: 0; }
+  .pad .ok { inset: 29%; border-radius: 50%; color: #fff; font-weight: 700; font-size: 19px; background: var(--grad); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .4), 0 14px 34px -10px rgba(100, 110, 255, .95); }
+
+  .row { display: grid; gap: 10px; margin-top: var(--gap); flex: none; }
+  .row.three { grid-template-columns: 1fr 1fr 1fr; } .row.four { grid-template-columns: repeat(4, 1fr); }
+  .key { height: clamp(52px, 8.6vh, 66px); border-radius: 22px; background: var(--fill-2); box-shadow: var(--hi); display: flex; align-items: center; justify-content: center; gap: 9px; font-weight: 600; font-size: 15px; }
+  .key.play { background: #fff; color: #0a0c14; }
+  .small { flex-direction: column; gap: 4px; height: 58px; background: none; box-shadow: none; font-size: 12px; color: var(--ink-3); }
+  .small svg { width: 23px; height: 23px; color: var(--ink); }
+  .small.on, .small.on svg { color: #ff8fa0; }
+  :is(.key, .rock button, .pad button, .num, nav button) { transition: transform .35s var(--spring), background .2s; }
+  :is(.key, .num, .pad .ok).down { transform: scale(.94); transition-duration: .06s; }
+  :is(.rock button, .pad button:not(.ok), .small).down { background: var(--fill-3); }
+  .key:not(.play, .small).down, .num.down { background: var(--fill-3); }
+  .off > * { opacity: .36; }
+
+  /* numbers */
+  .said { flex: 1; min-height: 80px; display: grid; place-content: center; text-align: center; }
+  .said b { font-size: 62px; line-height: 1; font-weight: 700; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+  .said b:empty::before { content: '–'; color: var(--ink-3); }
+  .said span { margin-top: 10px; min-height: 22px; color: var(--ink-3); font-size: 15px; }
+  .nums { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; padding-bottom: 14px; }
+  .num { height: clamp(56px, 10.4vh, 78px); border-radius: 26px; background: var(--fill-2); box-shadow: var(--hi); font-size: 28px; font-weight: 600; display: grid; place-items: center; }
+  .num.go { background: var(--grad); color: #fff; font-size: 18px; font-weight: 700; } .num.go[disabled] { opacity: .4; } .num.del { background: none; box-shadow: none; }
+
+  /* channels */
+  .find { position: relative; flex: none; }
+  .find svg { position: absolute; left: 16px; top: 13px; width: 22px; height: 22px; color: var(--ink-3); }
+  .find input { width: 100%; height: 48px; padding: 0 48px; border-radius: 24px; background: var(--fill-2); box-shadow: var(--hi); font-size: 16px; user-select: text; -webkit-user-select: text; outline-offset: -2px; -webkit-appearance: none; appearance: none; }
+  .find input::placeholder { color: var(--ink-3); } .find input::-webkit-search-cancel-button { display: none; }
+  .find button { position: absolute; right: 2px; top: 2px; width: 44px; height: 44px; display: grid; place-items: center; color: var(--ink-3); } .find button svg { position: static; width: 18px; height: 18px; }
+  .chips { display: flex; gap: 8px; overflow: auto hidden; scrollbar-width: none; margin: 12px -16px 0; padding: 0 16px 12px; flex: none; }
+  .chips::-webkit-scrollbar, .list::-webkit-scrollbar { display: none; }
+  .chips button { flex: none; height: 42px; max-width: 220px; padding: 0 17px; border-radius: 21px; background: var(--fill); font-size: 14.5px; font-weight: 600; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .chips button.on { background: #fff; color: #0a0c14; }
+  .chips i { font-style: normal; opacity: .6; margin-right: 7px; font-size: 12px; }
+  .list { flex: 1; min-height: 0; overflow: hidden auto; scrollbar-width: none; margin: 0 -16px; padding: 0 16px 20px; -webkit-overflow-scrolling: touch; }
+  .ch { width: 100%; min-height: 64px; display: flex; align-items: center; gap: 13px; padding: 7px 10px; border-radius: 19px; text-align: left; content-visibility: auto; contain-intrinsic-size: auto 64px; }
+  .ch.down { background: var(--fill-2); }
+  .ch .art { width: 50px; height: 50px; border-radius: 15px; font-size: 14px; }
+  .ch b { flex: 1; min-width: 0; font-weight: 600; font-size: 16px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  .ch .n { color: var(--ink-3); font-size: 13.5px; font-variant-numeric: tabular-nums; }
+  .ch.on { background: linear-gradient(90deg, rgba(143, 125, 255, .3), var(--fill)); } .ch.on .n { color: var(--ink); }
+  .note { padding: 9px 10px; color: var(--ink-3); font-size: 13.5px; }
+
+  .msg { flex: 1; display: grid; place-content: center; justify-items: center; text-align: center; padding: 20px 24px 40px; }
+  .msg i { width: 74px; height: 74px; margin-bottom: 18px; border-radius: 25px; display: grid; place-items: center; background: linear-gradient(160deg, rgba(143, 125, 255, .45), rgba(143, 125, 255, .12)); box-shadow: var(--hi); } .msg i svg { width: 34px; height: 34px; }
+  .msg b { font-size: 21px; font-weight: 700; letter-spacing: -.02em; } .msg p { margin: 7px 0 0; max-width: 30ch; color: var(--ink-3); font-size: 15.5px; }
+
+  nav { flex: none; width: 100%; max-width: 480px; margin: 0 auto; padding: 8px 16px calc(env(safe-area-inset-bottom) + 10px); display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  nav button { height: 56px; border-radius: 20px; display: grid; place-content: center; justify-items: center; gap: 3px; color: var(--ink-3); font-size: 12px; font-weight: 600; }
+  nav button.on { color: #fff; background: var(--fill-2); box-shadow: var(--hi); }
+  #toast { position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 90px); transform: translate(-50%, 14px); max-width: calc(100% - 40px); padding: 12px 20px; border-radius: 24px; background: #2a2f45; box-shadow: var(--hi), 0 20px 50px -14px #000; font-weight: 600; font-size: 14.5px; opacity: 0; pointer-events: none; transition: opacity .2s, transform .3s var(--spring); }
+  #toast.on { opacity: 1; transform: translate(-50%, 0); }
+  @media (min-aspect-ratio: 1/1) and (max-height: 520px) { .now { display: none; } .deck { min-height: 150px; } .said { min-height: 50px; } .said b { font-size: 36px; } .num { height: 42px; border-radius: 16px; } .key { height: 42px; } .small { height: 46px; } nav button { height: 44px; } }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
 </head>
 <body>
-<header>
-  <span class="logo"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></span><b>Orbyt</b>
-  <div class="tabs"><button class="on" data-tab="remote">Remote</button><button data-tab="channels">Channels</button></div>
-</header>
 <main>
-  <section id="remote">
-    <div class="now"><div class="img" id="n-img"></div><div><b id="n-title">Orbyt</b><span id="n-sub">Connecting…</span></div></div>
-
-    <div class="pad">
-      <button class="u" data-k="ArrowUp" aria-label="Up"><svg viewBox="0 0 24 24"><path d="m6 15 6-6 6 6"/></svg></button>
-      <button class="l" data-k="ArrowLeft" aria-label="Left"><svg viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></svg></button>
-      <button class="ok" data-k="Enter">OK</button>
-      <button class="r" data-k="ArrowRight" aria-label="Right"><svg viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></button>
-      <button class="d" data-k="ArrowDown" aria-label="Down"><svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
-    </div>
-
-    <div class="grid">
-      <button class="key" data-k="Escape"><svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg>Back</button>
-      <button class="key" data-k="ContextMenu"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg>Menu</button>
-      <button class="key" id="numbtn"><span class="stack">123<small>Number</small></span></button>
-
-      <button class="key big" data-c="down"><span class="stack"><svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg><small>Channel</small></span></button>
-      <button class="key big main" data-c="pp" id="pp"><svg viewBox="0 0 24 24" id="pp-ico"><path d="M8 5v14l11-7z" fill="currentColor" stroke="none"/></svg></button>
-      <button class="key big" data-c="up"><span class="stack"><svg viewBox="0 0 24 24"><path d="m6 15 6-6 6 6"/></svg><small>Channel</small></span></button>
-
-      <button class="key" data-c="vol-"><svg viewBox="0 0 24 24"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M16 12h5"/></svg></button>
-      <button class="key" data-c="mute" id="mute"><span class="stack"><span id="vol">100</span><small>Mute</small></span></button>
-      <button class="key" data-c="vol+"><svg viewBox="0 0 24 24"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M16 12h5M18.5 9.5v5"/></svg></button>
-
-      <button class="key red" data-c="rec"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="3" fill="currentColor" stroke="none"/></svg>Record</button>
-      <button class="key" data-k="v">Multiview</button>
-      <button class="key" data-c="stop"><svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>Stop</button>
-    </div>
-
-    <div class="nums" id="nums">
-      <div class="numline" id="numline">&nbsp;</div>
-      <div class="grid">
-        <button class="key big" data-n="1">1</button><button class="key big" data-n="2">2</button><button class="key big" data-n="3">3</button>
-        <button class="key big" data-n="4">4</button><button class="key big" data-n="5">5</button><button class="key big" data-n="6">6</button>
-        <button class="key big" data-n="7">7</button><button class="key big" data-n="8">8</button><button class="key big" data-n="9">9</button>
-        <button class="key big" data-n="del">⌫</button><button class="key big" data-n="0">0</button><button class="key big main" data-n="go">Go</button>
+  <section data-page="remote">
+    <div class="now idle" id="now"><div class="art" id="n-art"></div><div class="t"><b id="n-title" translate="no">Orbyt</b><span id="n-sub"></span></div></div>
+    <div class="deck">
+      <div class="rock" id="r-vol">
+        <button data-c="vol+" data-rep data-la="Volume up"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+        <span><b id="vol">–</b><em data-l="Volume" style="font-style:normal"></em></span>
+        <button data-c="vol-" data-rep data-la="Volume down"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+      </div>
+      <div class="pad">
+        <button class="u" data-k="ArrowUp" data-rep data-la="Up"><svg viewBox="0 0 24 24"><path d="m6 15 6-6 6 6"/></svg></button>
+        <button class="l" data-k="ArrowLeft" data-rep data-la="Left"><svg viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></svg></button>
+        <button class="r" data-k="ArrowRight" data-rep data-la="Right"><svg viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></button>
+        <button class="d" data-k="ArrowDown" data-rep data-la="Down"><svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
+        <button class="ok" data-k="Enter">OK</button>
+      </div>
+      <div class="rock" id="r-ch">
+        <button data-c="up" data-la="Previous channel"><svg viewBox="0 0 24 24"><path d="m6 15 6-6 6 6"/></svg></button>
+        <span data-l="Channel"></span>
+        <button data-c="down" data-la="Next channel"><svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
       </div>
     </div>
+    <div class="row three">
+      <button class="key" data-k="Escape"><svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg><span data-l="Back"></span></button>
+      <button class="key play" data-c="pp" id="pp" data-la="Play or pause"></button>
+      <button class="key" data-k="ContextMenu"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg><span data-l="Menu"></span></button>
+    </div>
+    <div class="row four" style="padding-bottom:4px">
+      <button class="key small" data-c="mute" id="mute"><svg viewBox="0 0 24 24"><path d="M11 5 6 9H3v6h3l5 4zM16 9.5l5 5M21 9.5l-5 5"/></svg><span></span></button>
+      <button class="key small" data-c="rec" id="rec"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.5" fill="currentColor" stroke="none"/></svg><span></span></button>
+      <button class="key small" data-k="v"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="8" height="7" rx="2"/><rect x="13" y="4" width="8" height="7" rx="2"/><rect x="3" y="13" width="8" height="7" rx="2"/><rect x="13" y="13" width="8" height="7" rx="2"/></svg><span data-l="Multiview"></span></button>
+      <button class="key small" data-c="stop" id="stop"><svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2.5"/></svg><span data-l="Stop"></span></button>
+    </div>
   </section>
 
-  <section id="channels" class="hidden">
-    <input class="search" id="q" placeholder="Search channels" autocomplete="off">
-    <div id="groups"><div class="off">Loading channels…</div></div>
+  <section data-page="channels" class="hidden">
+    <div class="find"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><input id="q" type="search" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="search"><button id="q-x" class="hidden" data-la="Clear"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+    <div class="chips" id="chips"></div>
+    <div class="list" id="list"></div>
   </section>
+
+  <section data-page="numbers" class="hidden">
+    <div class="said"><b id="n-num" translate="no"></b><span id="n-name"></span></div>
+    <div class="nums" id="nums"></div>
+  </section>
+
+  <section id="gone" class="hidden"><div class="msg"><i><svg viewBox="0 0 24 24"><path d="M3 9a14 14 0 0 1 18 0M6.5 12.8a9 9 0 0 1 11 0M10 16.4a4 4 0 0 1 4 0M12 20h.01"/></svg></i><b></b><p></p></div></section>
 </main>
-<div class="toast" id="toast"></div>
+<nav>
+  <button class="on" data-tab="remote"><svg viewBox="0 0 24 24"><rect x="7" y="2.5" width="10" height="19" rx="4"/><circle cx="12" cy="8.5" r="2.2"/><path d="M12 14.5h.01M12 17.5h.01"/></svg><span data-l="Remote"></span></button>
+  <button data-tab="channels"><svg viewBox="0 0 24 24"><rect x="3" y="6.5" width="18" height="13" rx="3.5"/><path d="m8 2.5 4 4 4-4"/></svg><span data-l="Channels"></span></button>
+  <button data-tab="numbers"><svg viewBox="0 0 24 24"><path d="M9 4 7.5 20M16.5 4 15 20M4.5 9h16M3.5 15h16"/></svg><span data-l="Numbers"></span></button>
+</nav>
+<div id="toast" role="status"></div>
 <script>
+  'use strict';
   const KEY = new URLSearchParams(location.search).get('k') || '';
-  const $ = (s) => document.querySelector(s);
+  const $ = (s) => document.querySelector(s), $$ = (s) => [...document.querySelectorAll(s)];
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  let state = {}, groups = [], toastT;
-  const toast = (t) => { const el = $('#toast'); el.textContent = t; el.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('on'), 1800); };
-  const buzz = () => { try { navigator.vibrate && navigator.vibrate(12); } catch {} };
+  const fold = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const NL = { 'Remote': 'Bediening', 'Channels': 'Zenders', 'Numbers': 'Cijfers', 'Channel': 'Zender', 'Volume': 'Volume', 'Back': 'Terug', 'Menu': 'Menu', 'Mute': 'Dempen', 'Unmute': 'Geluid aan', 'Muted': 'Uit',
+    'Record': 'Opnemen', 'Stop recording': 'Stop opname', 'Recording': 'Neemt op', 'Multiview': 'Multiview', 'Stop': 'Stop', 'Go': 'Kijk', 'Clear': 'Wissen', 'Play or pause': 'Afspelen of pauzeren',
+    'Volume up': 'Harder', 'Volume down': 'Zachter', 'Up': 'Omhoog', 'Down': 'Omlaag', 'Left': 'Links', 'Right': 'Rechts', 'Previous channel': 'Vorige zender', 'Next channel': 'Volgende zender', 'Erase': 'Wis cijfer',
+    'Connecting…': 'Verbinden…', 'Nothing playing': 'Er speelt niets', 'Pick a channel, or move through Orbyt with the arrows.': 'Kies een zender, of loop met de pijlen door Orbyt.', 'Live TV': 'Live tv', 'Paused': 'Gepauzeerd',
+    'Search all channels': 'Zoek in alle zenders', 'Loading channels…': 'Zenders laden…', 'My list': 'Mijn lijst', 'Recently watched': 'Laatst bekeken', 'Type a channel number': 'Typ een zendernummer', 'No channel with this number': 'Geen zender met dit nummer',
+    'No channel found': 'Geen zender gevonden', 'Try part of the name, or the number.': 'Probeer een deel van de naam, of het nummer.', 'No channels yet': 'Nog geen zenders', 'Open Orbyt on your PC and sign in first.': 'Open Orbyt op je pc en log eerst in.',
+    'Orbyt is out of reach': 'Orbyt is niet bereikbaar', 'Is it open on your PC, and is your phone on the same Wi-Fi? This page connects again by itself.': 'Staat het aan op je pc, en zit je telefoon op dezelfde wifi? Deze pagina verbindt vanzelf weer.',
+    'This link no longer works': 'Deze link werkt niet meer', 'Scan the code in Orbyt again. You find it in Settings, under Phone remote.': 'Scan de code in Orbyt opnieuw. Je vindt hem in Instellingen, bij de telefoonbediening.', 'That did not work. Try again.': 'Dat lukte niet. Probeer het nog eens.',
+    'Search for the other channels': 'Zoek om de andere zenders te vinden' };
+  let lang = (navigator.language || '').startsWith('nl') ? 'nl' : 'en', state = null, page = 'remote', lost = '', misses = 0, toastT;
+  const L = (t) => (lang === 'nl' && NL[t]) || t;
+  const toast = (t) => { const el = $('#toast'); el.textContent = t; el.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('on'), 1900); };
+  const buzz = () => { try { if (navigator.vibrate) navigator.vibrate(10); } catch {} };
+  const initials = (n) => { const w = String(n || '').replace(/[^\p{L}\p{N} ]/gu, ' ').trim().split(/\s+/); return (w.length > 1 ? w[0][0] + w[1][0] : (w[0] || '').slice(0, 2)).toUpperCase(); };
+  // a logo that fails to load gives way to the initials below it
+  const art = (name, logo) => `${esc(initials(name))}${/^(https?:|data:image\/)/i.test(logo || '') ? `<img src="${esc(logo)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}`;
+  document.addEventListener('error', (e) => { if (e.target.tagName === 'IMG') e.target.remove(); }, true);
 
   async function api(path, body) {
-    const r = await fetch(path + (path.includes('?') ? '&' : '?') + 'k=' + encodeURIComponent(KEY), body ? { method: 'POST', body: JSON.stringify(body) } : {});
-    if (r.status === 403) throw new Error('This link no longer works. Scan the QR code in Orbyt again.');
-    return r.json();
+    const stop = new AbortController(), t = setTimeout(() => stop.abort(), 8000);
+    try {
+      const r = await fetch(path + '?k=' + encodeURIComponent(KEY), { signal: stop.signal, ...(body ? { method: 'POST', body: JSON.stringify(body) } : {}) });
+      if (r.status === 403) throw Object.assign(new Error('key'), { key: true });
+      const d = await r.json();
+      if (!r.ok || !d || d.error) throw Object.assign(new Error('answer'), { answered: true });
+      return d;
+    } finally { clearTimeout(t); }
   }
-  // Dutch when Orbyt is set to Dutch
-  const NL = { 'Remote': 'Bediening', 'Channels': 'Zenders', 'Connecting…': 'Verbinden…', 'Back': 'Terug', 'Menu': 'Menu', 'Number': 'Nummer', 'Channel': 'Zender',
-    'Mute': 'Dempen', 'Muted': 'Gedempt', 'Record': 'Opnemen', 'Stop': 'Stop', 'Go': 'Ga', 'Search channels': 'Zenders zoeken', 'Loading channels…': 'Zenders laden…',
-    'Nothing playing': 'Er speelt niets', 'Live TV': 'Live tv', '● Recording': '● Opname', 'Pick a channel, or use the arrows to move through Orbyt': 'Kies een zender, of gebruik de pijlen om door Orbyt te bewegen',
-    'Favorites': 'Favorieten', 'Recently watched': 'Laatst bekeken', 'No channel found.': 'Geen zender gevonden.', 'No channels yet. Open Orbyt and log in first.': 'Nog geen zenders. Open Orbyt en log eerst in.',
-    "Can't reach Orbyt. Is it open, and are you on the same Wi-Fi?": 'Orbyt is niet bereikbaar. Staat het aan, en zit je op dezelfde wifi?',
-    'This link no longer works. Scan the QR code in Orbyt again.': 'Deze link werkt niet meer. Scan de QR-code in Orbyt opnieuw.' };
-  let lang = 'en';
-  const L = (t) => (lang === 'nl' && NL[t]) || t;
-  function translatePage() {
-    const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-    let n; while ((n = w.nextNode())) { const t = n.nodeValue.trim(); if (t && NL[t]) n.nodeValue = n.nodeValue.replace(t, NL[t]); }
-    const q = document.querySelector('#q'); if (q) q.placeholder = L('Search channels');
-    document.documentElement.lang = 'nl';
+  function words() {
+    document.documentElement.lang = lang;
+    for (const el of $$('[data-l]')) el.textContent = L(el.dataset.l);
+    for (const el of $$('[data-la]')) el.setAttribute('aria-label', L(el.dataset.la));
+    $('#q').placeholder = L('Search all channels');
+    $('#nums').innerHTML = [1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `<button class="num" data-n="${n}">${n}</button>`).join('') + `<button class="num del" data-n="del" aria-label="${L('Erase')}"><svg viewBox="0 0 24 24"><path d="M21 5H9l-6 7 6 7h12zM17 9.5l-5 5M12 9.5l5 5"/></svg></button><button class="num" data-n="0">0</button><button class="num go" data-n="go">${L('Go')}</button>`;
+    drawNum();
   }
+
+  // ----- what is playing -----
   function render(s) {
-    state = s || {};
-    if (state.lang === 'nl' && lang !== 'nl') { lang = 'nl'; translatePage(); }
-    $('#n-title').textContent = state.title || L('Nothing playing');
-    $('#n-sub').innerHTML = state.recording ? `<span class="rec">${L('● Recording')}</span>` : esc(state.open ? (state.sub || (state.mode === 'live' ? L('Live TV') : '')) : L('Pick a channel, or use the arrows to move through Orbyt'));
-    $('#n-img').style.backgroundImage = state.logo ? `url("${state.logo.replace(/"/g, '')}")` : '';
-    $('#vol').textContent = state.mute ? L('Muted') : (state.volume ?? 100) + '%';
-    $('#pp-ico').innerHTML = state.open && !state.paused ? '<path d="M8 5v14M16 5v14" stroke-width="3"/>' : '<path d="M8 5v14l11-7z" fill="currentColor" stroke="none"/>';
+    const before = state;
+    state = s; misses = 0; setLost('');
+    if ((s.lang === 'nl' ? 'nl' : 'en') !== lang) { lang = s.lang === 'nl' ? 'nl' : 'en'; words(); if (groups) drawChips(), drawList(); }
+    const live = s.mode === 'live';
+    $('#now').classList.toggle('idle', !s.open);
+    $('#n-title').textContent = s.open ? s.title || 'Orbyt' : L('Nothing playing');
+    const sub = $('#n-sub');
+    sub.className = s.open && s.recording ? 'rec' : '';
+    sub.textContent = !s.open ? L('Pick a channel, or move through Orbyt with the arrows.') : s.recording ? L('Recording') : s.paused ? L('Paused') : s.sub || (live ? L('Live TV') : '');
+    const mark = s.open ? `${s.title}|${s.logo}` : '';
+    if ($('#n-art').dataset.of !== mark) { $('#n-art').dataset.of = mark; $('#n-art').innerHTML = s.open ? art(s.title, s.logo) : '<svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z" fill="currentColor"/></svg>'; }
+    $('#vol').textContent = s.mute ? L('Muted') : Math.round(+s.volume || 0);
+    $('#pp').innerHTML = s.open && !s.paused ? '<svg viewBox="0 0 24 24" stroke-width="3.4"><path d="M8.5 6v12M15.5 6v12"/></svg>' : '<svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z" fill="currentColor"/></svg>';
+    $('#mute').classList.toggle('on', !!s.mute); $('#mute span').textContent = L(s.mute ? 'Unmute' : 'Mute');
+    $('#rec').classList.toggle('on', !!s.recording); $('#rec span').textContent = L(s.recording ? 'Stop recording' : 'Record');
+    for (const id of ['#r-vol', '#rec', '#mute', '#stop']) $(id).classList.toggle('off', !s.open);
+    $('#pp').style.opacity = s.open ? '' : .4;
+    if (!before || before.title !== s.title) markPlaying();
   }
-  async function cmd(body) { buzz(); try { render(await api('/api/cmd', body)); } catch (e) { toast(e.message); } }
-  async function poll() {
-    if (document.hidden) return;
-    try { render(await api('/api/state')); } catch (e) { $('#n-sub').textContent = e.message.includes('QR') ? L(e.message) : L("Can't reach Orbyt. Is it open, and are you on the same Wi-Fi?"); }
+  function setLost(why) {
+    if (lost === why) return;
+    lost = why;
+    $('#gone').classList.toggle('hidden', !why);
+    for (const el of $$('[data-page]')) el.classList.toggle('hidden', !!why || el.dataset.page !== page);
+    $('nav').style.visibility = why ? 'hidden' : '';
+    if (!why) return;
+    $('#gone b').textContent = L(why === 'key' ? 'This link no longer works' : 'Orbyt is out of reach');
+    $('#gone p').textContent = L(why === 'key' ? 'Scan the code in Orbyt again. You find it in Settings, under Phone remote.' : 'Is it open on your PC, and is your phone on the same Wi-Fi? This page connects again by itself.');
   }
-  setInterval(poll, 2000); poll();
+  const failed = (e) => { if (e.key) setLost('key'); else if (e.answered) { misses = 0; return true; } else if (++misses > 1 || !state) setLost('net'); return false; };
+  // one command after the other, so a held button never floods the PC
+  let busy = false;
+  async function cmd(body, held) {
+    if (held && busy) return;
+    if (!held) buzz();
+    busy = true;
+    try { render(await api('/api/cmd', body)); } catch (e) { if (failed(e)) toast(L('That did not work. Try again.')); }
+    busy = false;
+  }
+  async function poll() { if (document.hidden || busy) return; try { const s = await api('/api/state'); if (!busy) render(s); } catch (e) { failed(e); } }
+  setInterval(poll, 2000);
   document.addEventListener('visibilitychange', poll);
 
-  document.body.addEventListener('click', (e) => {
+  // ----- buttons: they react the moment you touch them; arrows and volume repeat while held -----
+  let hold = null, held = false;
+  const send = (b, rep) => cmd(b.dataset.k ? { c: 'key', k: b.dataset.k } : { c: b.dataset.c }, rep);
+  const letGo = () => { clearInterval(hold); clearTimeout(hold); hold = null; $$('.down').forEach((x) => x.classList.remove('down')); };
+  document.addEventListener('pointerdown', (e) => {
     const b = e.target.closest('button'); if (!b) return;
-    if (b.dataset.k) return cmd({ c: 'key', k: b.dataset.k });
-    if (b.dataset.c) return cmd({ c: b.dataset.c });
+    b.classList.add('down'); held = false;
+    if ('rep' in b.dataset) hold = setTimeout(() => { held = true; hold = setInterval(() => send(b, true), 150); }, 420);
   });
-  // number pad
+  for (const ev of ['pointerup', 'pointercancel', 'blur']) addEventListener(ev, letGo);
+  document.addEventListener('contextmenu', (e) => { if (!e.target.closest('input')) e.preventDefault(); });
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.tab) return open(b.dataset.tab);
+    if (b.dataset.n) return press(b.dataset.n);
+    if ((b.dataset.k || b.dataset.c) && !held) send(b);
+  });
+  function open(p) {
+    page = p; buzz();
+    $$('nav button').forEach((x) => x.classList.toggle('on', x.dataset.tab === p));
+    $$('[data-page]').forEach((x) => x.classList.toggle('hidden', x.dataset.page !== p));
+    if (p !== 'remote') loadChannels();
+  }
+
+  // ----- numbers -----
   let num = '';
-  $('#numbtn').onclick = () => { $('#nums').classList.toggle('on'); $('#nums').scrollIntoView({ behavior: 'smooth' }); };
-  $('#nums').addEventListener('click', (e) => {
-    const b = e.target.closest('[data-n]'); if (!b) return;
-    buzz();
-    const n = b.dataset.n;
-    if (n === 'del') num = num.slice(0, -1);
-    else if (n === 'go') { if (num) { cmd({ c: 'num', n: num }); toast('Channel ' + num); } num = ''; }
-    else if (num.length < 5) num += n;
-    $('#numline').innerHTML = num || '&nbsp;';
-  });
-  // tabs
-  document.querySelector('.tabs').onclick = (e) => {
-    const b = e.target.closest('[data-tab]'); if (!b) return;
-    document.querySelectorAll('.tabs button').forEach((x) => x.classList.toggle('on', x === b));
-    $('#remote').classList.toggle('hidden', b.dataset.tab !== 'remote');
-    $('#channels').classList.toggle('hidden', b.dataset.tab !== 'channels');
-    if (b.dataset.tab === 'channels') loadChannels();
-  };
+  const byNum = () => (num && groups ? (all().find((c) => String(c.num) === num) || null) : undefined);
+  function drawNum() {
+    $('#n-num').textContent = num;
+    const c = byNum();
+    $('#n-name').textContent = !num ? L('Type a channel number') : c ? c.name : c === null ? L('No channel with this number') : '';
+    $('[data-n="go"]').disabled = !num || c === null;
+  }
+  function press(n) {
+    if (n === 'go') { const c = byNum(); cmd({ c: 'num', n: num }); toast(c ? c.name : `${L('Channel')} ${num}`); num = ''; }
+    else { buzz(); if (n === 'del') num = num.slice(0, -1); else if (num.length < 5) num += n; }
+    drawNum();
+  }
+
+  // ----- channels -----
+  let groups = null, everything = [], at = 0, loaded = 0, loading = false, limit = 100;
+  const all = () => everything;
   async function loadChannels() {
-    try { groups = await api('/api/channels'); } catch (e) { $('#groups').innerHTML = `<div class="off">${esc(e.message)}</div>`; return; }
-    drawChannels();
+    if (loading || (groups && groups.length && Date.now() - loaded < 60e3)) return;
+    loading = true;
+    if (!groups) $('#list').innerHTML = `<div class="note">${L('Loading channels…')}</div>`;
+    try {
+      const d = await api('/api/channels'), logos = new Map();
+      groups = (Array.isArray(d) ? d : []).filter((g) => !g.all);
+      for (const g of groups) for (const c of g.items) if (c.logo) logos.set(c.id, c.logo);
+      const rest = (Array.isArray(d) ? d : []).find((g) => g.all);
+      const list = rest ? rest.items.map(([id, name, n]) => ({ id, name, num: n || null, logo: logos.get(id) || '' })) : [...new Map(groups.flatMap((g) => g.items).map((c) => [c.id, c])).values()];
+      everything = list.map((c) => ({ ...c, key: fold(c.name) }));
+      loaded = Date.now(); if (at >= groups.length) at = 0;
+      drawChips(); drawList(); drawNum();
+    } catch (e) { if (failed(e)) { groups = []; drawList(); } }
+    loading = false;
   }
-  const row = (c) => `<button class="ch" data-id="${c.id}"><span class="n">${c.num || ''}</span><span class="img" style="${c.logo ? `background-image:url('${esc(c.logo).replace(/'/g, '')}')` : ''}"></span><b>${esc(c.name)}</b></button>`;
-  function drawChannels() {
-    const q = $('#q').value.trim().toLowerCase();
-    if (!groups.length) { $('#groups').innerHTML = `<div class="off">${L('No channels yet. Open Orbyt and log in first.')}</div>`; return; }
+  const row = (c) => `<button class="ch" data-id="${esc(c.id)}"><span class="art" translate="no">${art(c.name, c.logo)}</span><b translate="no">${esc(c.name)}</b><span class="n">${c.num ? esc(c.num) : ''}</span></button>`;
+  function drawChips() {
+    $('#chips').innerHTML = groups.map((g, i) => `<button data-g="${i}" class="${i === at ? 'on' : ''}"${g.own ? '' : ' translate="no"'}>${g.cc ? `<i>${esc(g.cc)}</i>` : ''}${esc(g.own ? L(g.name) : g.name)}</button>`).join('');
+  }
+  const msg = (b, p) => `<div class="msg"><i><svg viewBox="0 0 24 24"><rect x="3" y="6.5" width="18" height="13" rx="3.5"/><path d="m8 2.5 4 4 4-4"/></svg></i><b>${L(b)}</b><p>${L(p)}</p></div>`;
+  function drawList() {
+    const q = fold($('#q').value.trim());
+    $('#q-x').classList.toggle('hidden', !q); $('#chips').classList.toggle('hidden', !!q || !groups || !groups.length);
+    if (!groups || !groups.length) { $('#list').innerHTML = msg('No channels yet', 'Open Orbyt on your PC and sign in first.'); return; }
+    let items, more = '';
     if (q) {
-      const seen = new Set(), hits = [];
-      for (const g of groups) for (const c of g.items) if (!seen.has(c.id) && (c.name.toLowerCase().includes(q) || String(c.num) === q)) { seen.add(c.id); hits.push(c); }
-      $('#groups').innerHTML = hits.length ? `<div class="group">${hits.slice(0, 80).map(row).join('')}</div>` : `<div class="off">${L('No channel found.')}</div>`;
-      return;
-    }
-    $('#groups').innerHTML = groups.map((g, i) => `<div class="group"><h3>${esc(L(g.name))}</h3>${g.items.slice(0, 12).map(row).join('')}${g.items.length > 12 ? `<button class="more" data-more="${i}">${lang === "nl" ? "Alle" : "Show all"} ${g.items.length}</button>` : ''}</div>`).join('');
+      const hits = everything.filter((c) => c.key.includes(q) || String(c.num) === q);
+      hits.sort((a, b) => (String(b.num) === q) - (String(a.num) === q) || b.key.startsWith(q) - a.key.startsWith(q));
+      items = hits.slice(0, limit);
+      if (!items.length) { $('#list').innerHTML = msg('No channel found', 'Try part of the name, or the number.'); return; }
+    } else { const g = groups[at]; items = g.items; if (g.total > items.length) more = `<div class="note">${L('Search for the other channels')}</div>`; }
+    $('#list').innerHTML = items.map(row).join('') + more;
+    $('#list').scrollTop = 0;
+    markPlaying();
   }
-  $('#q').oninput = drawChannels;
-  $('#groups').addEventListener('click', (e) => {
-    const m = e.target.closest('[data-more]');
-    if (m) { const g = groups[+m.dataset.more]; m.parentNode.innerHTML = `<h3>${esc(g.name)}</h3>${g.items.map(row).join('')}`; return; }
-    const c = e.target.closest('[data-id]'); if (!c) return;
-    cmd({ c: 'play', id: +c.dataset.id });
-    toast(c.querySelector('b').textContent);
-  });
+  function markPlaying() { const t = state && state.open ? state.title : null; $$('.ch').forEach((x) => x.classList.toggle('on', !!t && x.querySelector('b').textContent === t)); }
+  let typeT; $('#q').oninput = () => { clearTimeout(typeT); typeT = setTimeout(drawList, 120); };
+  $('#q').onkeydown = (e) => { if (e.key === 'Enter') $('#q').blur(); };
+  $('#q-x').onclick = () => { $('#q').value = ''; drawList(); $('#q').focus(); };
+  $('#chips').addEventListener('click', (e) => { const b = e.target.closest('[data-g]'); if (!b) return; buzz(); at = +b.dataset.g; $$('#chips button').forEach((x) => x.classList.toggle('on', x === b)); b.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' }); drawList(); });
+  $('#list').addEventListener('click', (e) => { const c = e.target.closest('[data-id]'); if (!c) return; cmd({ c: 'play', id: +c.dataset.id }); toast(c.querySelector('b').textContent); setTimeout(poll, 700); });
+
+  words();
+  $('#n-sub').textContent = L('Connecting…');
+  poll();
 </script>
 </body>
 </html>
