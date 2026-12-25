@@ -3,8 +3,6 @@
 // A guide can hold half a million programmes, but only a fraction of that in different titles. The index keeps every
 // title once, already lower case and without accents, with the places it is on. A search walks those titles in small
 // slices, so pictures, recordings and the remote never wait for it, and it stops as soon as a newer search arrives.
-const { BrowserWindow } = require('electron');
-
 const MAX_AGE = 20 * 60000;
 const PAST = 864e5, AHEAD = 4 * 864e5;
 const SLICE = 6;      // milliseconds of work at a time
@@ -127,17 +125,12 @@ exports.register = (ctx) => {
     };
   });
 
-  // The sleep timer belongs to the controls over the video, which also show it. Ask them, so there is only one.
-  const controls = () => BrowserWindow.getAllWindows().find((w) => !w.isDestroyed() && /\/player\.html(?:$|[?#])/.test(w.webContents.getURL()));
-  ctx.handle('palette.sleep', async (min) => {
-    const w = ctx.player && ctx.player.open() ? controls() : null;
-    if (!w) throw new Error('Nothing is playing right now.');
+  // One sleep timer for the whole app (setSleep in main.js); the controls over the video show it.
+  ctx.handle('palette.sleep', (min) => {
+    if (!ctx.player.open()) throw new Error('Nothing is playing right now.');
     const m = Math.max(0, Math.min(600, Math.round(+min || 0)));
-    await w.webContents.executeJavaScript(`Player.setSleep(${m})`);
+    ctx.player.sleep(m);
     return m;
   });
-  ctx.handle('palette.sleepAt', async () => {
-    const w = ctx.player && ctx.player.open() ? controls() : null;
-    return w ? +(await w.webContents.executeJavaScript('Player.st.sleepAt || 0').catch(() => 0)) || 0 : 0;
-  });
+  ctx.handle('palette.sleepAt', () => (ctx.player.open() ? ctx.player.sleepAt() : 0));
 };

@@ -31,6 +31,7 @@
       "Remove": "Verwijderen",
       "Portal": "Portaal",
       "Live TV": "Live tv",
+      "Search channels, movies and programmes": "Zoek zenders, films en programma's",
       "TV guide": "Tv-gids",
       "Guide": "Gids",
       "Movies": "Films",
