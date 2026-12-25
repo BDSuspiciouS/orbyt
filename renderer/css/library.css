@@ -1,24 +1,158 @@
-/* ---- carried over from 1.x: restyle in the new look, then remove this banner ---- */
-/* ---------- poster grid ---------- */
-.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(158px, 1fr)); gap: 22px 18px; padding: 4px 24px 32px; }
-.card { cursor: pointer; content-visibility: auto; contain-intrinsic-size: 300px; }
-.poster { position: relative; aspect-ratio: 2 / 3; border-radius: 13px; overflow: hidden; background: linear-gradient(160deg, #1d2232, #11141c);
-  box-shadow: 0 6px 20px rgba(0,0,0,.35); transition: transform .22s var(--ease), box-shadow .22s; }
-.poster img { width: 100%; height: 100%; object-fit: cover; display: block; opacity: 0; transition: opacity .3s; }
-.poster img.ok { opacity: 1; }
-.poster .ph { position: absolute; inset: 0; display: grid; place-items: center; padding: 14px; text-align: center; font-weight: 650; color: #7f889c; font-size: 13px; }
-.poster::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px rgba(255,255,255,.07); pointer-events: none; }
-.card:hover .poster { transform: translateY(-4px) scale(1.025); box-shadow: 0 16px 40px rgba(0,0,0,.55), 0 0 0 2px rgba(124,108,255,.7); }
-.poster .badge { position: absolute; top: 8px; left: 8px; background: rgba(7,8,12,.75); backdrop-filter: blur(8px); font-size: 11.5px; font-weight: 700; padding: 3px 7px; border-radius: 7px; display: flex; align-items: center; gap: 4px; }
-.poster .badge svg { width: 12px; height: 12px; fill: #fbbf24; stroke: none; }
-.poster .heart { position: absolute; top: 8px; right: 8px; width: 26px; height: 26px; border-radius: 8px; background: rgba(7,8,12,.7); display: grid; place-items: center; color: #ff6b8b; }
-.poster .heart svg { width: 14px; height: 14px; fill: currentColor; }
-.poster .prog { position: absolute; left: 8px; right: 8px; bottom: 8px; height: 4px; border-radius: 4px; background: rgba(255,255,255,.2); overflow: hidden; }
-.poster .prog i { display: block; height: 100%; background: var(--grad); }
-.poster .play-hover { position: absolute; inset: 0; display: grid; place-items: center; background: linear-gradient(180deg, transparent 40%, rgba(0,0,0,.6)); opacity: 0; transition: opacity .2s; }
-.poster .play-hover span { width: 48px; height: 48px; border-radius: 50%; background: rgba(255,255,255,.95); display: grid; place-items: center; color: #000; transform: scale(.85); transition: transform .2s var(--ease); }
-.poster .play-hover svg { fill: currentColor; stroke: none; margin-left: 3px; }
-.card:hover .play-hover { opacity: 1; }
-.card:hover .play-hover span { transform: none; }
-.card-title { margin-top: 9px; font-weight: 600; font-size: 13.4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.card-meta { color: var(--dim); font-size: 12px; margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Movies and Series. Browsing: a featured title on top, shelves under it. Looking for something: the grid. */
+
+.lib-mid { container: lib / inline-size; }
+
+/* ---------- the header: where you are, the layout switch and the search ---------- */
+.lib-head { display: flex; align-items: center; gap: 10px; min-height: 64px; padding: 14px var(--pad) 12px 14px; }
+.lib-title { display: flex; align-items: baseline; gap: 10px; min-width: 0; font-size: var(--fs-5); font-weight: 650; letter-spacing: -.02em; }
+.lib-title .t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lib-title .count { flex: none; color: var(--ink-3); font: 500 var(--fs-2) var(--font); letter-spacing: 0; font-variant-numeric: tabular-nums; }
+.lib-head .grow { min-width: 4px; }
+.lib-back { margin-right: 2px; }
+.seg.lib-layout button { width: 32px; padding: 0; display: grid; place-items: center; }
+.seg.lib-layout svg { width: 15px; height: 15px; }
+/* the title gives way before the search field does: its hint has to stay readable */
+.lib-search { flex: 0 0 auto; width: 236px; }
+.lib-search input { width: 100%; padding-right: 36px; }
+.lib-search input:placeholder-shown { padding-right: 12px; }
+.lib-clear { position: absolute; right: 6px; top: 50%; width: 26px; height: 26px; margin-top: -13px; border-radius: 50%; display: grid; place-items: center; color: var(--ink-3); transition: background var(--t-2), color var(--t-2); }
+.lib-clear:hover { background: var(--fill-2); color: var(--ink); }
+.lib-clear.tv-focus { position: absolute; }
+.lib-search .lib-clear svg { position: static; transform: none; width: 13px; height: 13px; color: inherit; }
+
+/* ---------- quick filters and the order ---------- */
+.lib-tools { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; padding: 0 var(--pad) 2px 14px; }
+.lib-sort { gap: 7px; }
+.lib-sort svg:last-child { width: 13px; height: 13px; color: var(--ink-3); }
+
+/* ---------- the two faces of the screen ---------- */
+.lib-body { flex: 1; min-height: 0; position: relative; padding: 4px var(--pad) 56px 6px; scroll-padding: 30px 0 34px; }
+/* Room above the first row and around every card, so a poster that lifts (and its focus ring) is never cut off. */
+.lib-grid .grid { padding: 32px 8px 40px; }
+.lib-grid .card { overflow-clip-margin: 24px; }
+.lib-grid .card.in { animation: lib-rise .3s var(--ease-out) backwards; animation-delay: calc(var(--i) * 9ms); }
+@keyframes lib-rise { from { opacity: 0; transform: translateY(12px); } }
+/* a film you have watched */
+.lib-seen { position: absolute; z-index: 2; left: 9px; bottom: 9px; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; color: var(--ok);
+  background: rgb(from var(--bg) r g b / .72); border: 1px solid var(--stroke-2); }
+.lib-seen svg { width: 12px; height: 12px; stroke-width: 2.6; }
+
+/* ---------- nothing to show ---------- */
+.lib-none { display: grid; justify-items: center; gap: 6px; padding: clamp(36px, 11vh, 120px) 24px 40px; text-align: center; color: var(--ink-3); font-size: var(--fs-3); animation: lib-rise .3s var(--ease-out) backwards; }
+.lib-none .ic { width: 58px; height: 58px; margin-bottom: 10px; border-radius: var(--r-lg); display: grid; place-items: center; background: var(--fill); box-shadow: var(--hi); color: var(--ink-2); }
+.lib-none .ic svg { width: 26px; height: 26px; }
+.lib-none b { max-width: 34ch; color: var(--ink); font: 650 var(--fs-5)/1.25 var(--display); letter-spacing: -.02em; overflow-wrap: anywhere; }
+.lib-none p { max-width: 46ch; line-height: 1.5; }
+.lib-none .btn { margin-top: 14px; }
+
+/* ---------- the featured title ---------- */
+.lh { position: relative; isolation: isolate; min-height: clamp(300px, 44vh, 400px); margin: 0 0 4px 8px; display: flex; align-items: flex-end; --c: var(--accent); transition: --c 1s var(--ease); animation: lib-rise .34s var(--ease-out) backwards; }
+/* its light: the colour of the poster, the poster itself out of focus and, when there is one, a wide picture */
+.lh-bg { position: absolute; inset: -30px calc(-1 * var(--pad)) -70px -14px; z-index: -1; pointer-events: none; }
+.lh-bg::before { content: ""; position: absolute; inset: 0; background: radial-gradient(56% 68% at 74% 42%, rgb(from var(--c) r g b / .3), transparent 72%); }
+.lh-layer { position: absolute; inset: 0; transition: opacity .9s var(--ease); animation: lh-fade .9s var(--ease) backwards; }
+.lh-layer.out { opacity: 0; }
+@keyframes lh-fade { from { opacity: 0; } }
+.lh-layer img { position: absolute; opacity: 0; transition: opacity .9s var(--ease); }
+.lh-layer .glow { right: 3%; top: 50%; width: 60%; height: 128%; translate: 0 -50%; object-fit: cover; filter: blur(60px) saturate(1.5); mask-image: radial-gradient(closest-side, #000 38%, transparent 100%); }
+.lh-layer .glow.ok { opacity: .5; }
+.lh-layer .wide { right: 0; top: 0; width: 78%; height: calc(100% - 30px); object-fit: cover; object-position: 50% 24%;
+  mask-image: linear-gradient(90deg, transparent, #000 56%), linear-gradient(180deg, transparent 2%, #000 22%, #000 48%, transparent 96%); mask-composite: intersect; }
+.lh-layer.has-wide .wide { opacity: .78; }
+.lh-layer.has-wide .glow.ok { opacity: .26; }
+/* the posters of the titles that take turns: the one in front, the next two behind it */
+.lh-deck { position: absolute; right: clamp(120px, 17cqi, 214px); top: 49%; height: 86%; aspect-ratio: 2 / 3; translate: 0 -50%; perspective: 1300px; }
+.lh-card { position: absolute; inset: 0; border-radius: var(--r-lg); overflow: hidden; background: var(--bg-3); transform-origin: 50% 60%;
+  box-shadow: 0 0 0 1px var(--stroke-2), 0 30px 60px -26px rgba(0, 0, 0, .9);
+  transition: transform .9s var(--spring), opacity .6s var(--ease), filter .6s var(--ease), box-shadow var(--t-4); }
+.lh-card img { width: 100%; height: 100%; object-fit: cover; }
+.lh-card .ph { position: absolute; inset: 0; display: grid; place-items: center; padding: 18px; text-align: center; font: 650 var(--fs-4)/1.3 var(--display); color: var(--ink-3); overflow-wrap: anywhere; }
+.lh-card[data-pos="0"] { z-index: 3; transform: rotateY(-9deg) rotateX(2deg);
+  box-shadow: 0 0 0 1px var(--stroke-3), 0 44px 84px -34px rgba(0, 0, 0, .95), 0 30px 110px -18px rgb(from var(--c) r g b / .7); }
+.lh-card[data-pos="0"]:hover { transform: rotateY(-5deg) rotateX(1deg) scale(1.025); }
+.lh-card[data-pos="1"] { z-index: 2; transform: translateX(47%) scale(.82) rotateY(-18deg); filter: brightness(.58); }
+.lh-card[data-pos="2"] { z-index: 1; transform: translateX(86%) scale(.66) rotateY(-24deg); filter: brightness(.34); }
+.lh-card[data-pos="1"]:hover, .lh-card[data-pos="2"]:hover { filter: brightness(.9); }
+.lh-card[data-pos="wait"] { transform: translateX(112%) scale(.56) rotateY(-28deg); opacity: 0; pointer-events: none; }
+.lh-card[data-pos="gone"] { z-index: 4; transform: translateX(-44%) scale(1.05) rotateY(8deg); opacity: 0; pointer-events: none; }
+/* what it is and what you can do with it */
+.lh-info { position: relative; min-width: 0; width: min(54%, 620px); padding: 0 0 46px; }
+.lh-info > * { animation: lib-rise .3s var(--ease-out) backwards; }
+.lh-info > :nth-child(2) { animation-delay: .03s; }
+.lh-info > :nth-child(3) { animation-delay: .06s; }
+.lh-info > :nth-child(4) { animation-delay: .09s; }
+.lh-info > :nth-child(5) { animation-delay: .12s; }
+.lh-eyebrow, .dt-eyebrow { display: flex; align-items: center; gap: 9px; min-width: 0; font: 700 var(--fs-1) var(--font); letter-spacing: .14em; text-transform: uppercase; color: var(--ink-2); }
+.lh-eyebrow i, .dt-eyebrow i { font-style: normal; color: var(--ink-4); }
+.lh-title { margin: 12px 0 0; padding-bottom: .14em; font: 700 var(--fs-8)/1 var(--display); letter-spacing: -.035em; text-wrap: balance; overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+  background: linear-gradient(180deg, var(--ink) 30%, var(--ink-2)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.lh-title.len-m { font-size: var(--fs-7); line-height: 1.04; }
+.lh-title.len-l { font-size: calc((var(--fs-6) + var(--fs-7)) / 2); line-height: 1.08; -webkit-line-clamp: 3; }
+.lh-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; min-height: 21px; margin-top: 12px; font-size: var(--fs-3); color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.lh-meta .sep, .dt-facts .sep, .dt-ep .meta .sep { width: 3px; height: 3px; border-radius: 50%; background: var(--ink-4); }
+.lh-meta .rate, .dt-facts .rate { display: inline-flex; align-items: center; gap: 5px; font-weight: 700; color: var(--gold); }
+.lh-meta .rate svg, .dt-facts .rate svg { width: 13px; height: 13px; fill: currentColor; stroke: none; }
+.lh-plot { margin-top: 12px; max-width: 56ch; }
+.lh-plot p { color: var(--ink-2); font-size: var(--fs-3); line-height: 1.55; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; animation: lh-fade .4s var(--ease) backwards; }
+.lh-plot .skel { display: block; height: 10px; margin: 6px 0 11.7px; border-radius: 5px; }
+.lh-plot .skel.short { width: 58%; margin-bottom: 5.7px; }
+.lh-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 22px; }
+/* one line per title; the line of the title on screen fills up until the next one comes */
+.lh-dots { position: absolute; left: 0; bottom: 8px; display: flex; gap: 6px; }
+.lh-dot { width: 30px; height: 20px; display: grid; align-items: center; border-radius: 6px; }
+.lh-dot i { position: relative; display: block; height: 3px; border-radius: 3px; overflow: hidden; background: var(--fill-3); transition: background var(--t-2); }
+.lh-dot:hover i { background: var(--stroke-3); }
+.lh-dot.on i::after { content: ""; position: absolute; inset: 0; background: var(--ink); transform-origin: left; }
+.lh-dot.on.run i::after { animation: lh-run 9s linear forwards; }
+@keyframes lh-run { from { transform: scaleX(0); } }
+.lh.hold .lh-dot.run i::after, .lh.away .lh-dot.run i::after, body.has-page .lh-dot.run i::after { animation-play-state: paused; }
+
+/* ---------- shelves ---------- */
+.lib-slot:empty { display: none; }
+.lib-shelves > .shelf, .lib-slot > .shelf { animation: lib-rise .34s var(--ease-out) backwards; animation-delay: .08s; }
+.lib-shelves > .shelf.lib-in { animation: lh-fade .35s var(--ease) backwards; }
+/* a category whose shelf is built when it comes near: the same shape, so nothing jumps */
+.lib-shelves > .shelf.lib-wait { height: 375px; overflow: hidden; content-visibility: auto; contain-intrinsic-size: auto 375px; animation: none; }
+.lib-wait h2 { width: 150px; height: 20px; border-radius: var(--r-xs); }
+.lib-wait .strip { overflow: hidden; mask-image: none; }
+.lib-ph { width: 172px; aspect-ratio: 2 / 3; border-radius: var(--r-md); }
+.lib-shelves .shelf h2 { max-width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* the same room for a row of posters: the lift and the ring need 16px above the card */
+.lib-shelves .shelf > header, .dt-more .shelf > header { padding-bottom: 18px; }
+.lib-shelves .strip, .dt-more .strip { padding-top: 18px; margin-top: -18px; }
+
+/* ---------- less room ---------- */
+@container lib (max-width: 900px) {
+  .lib-search { width: 218px; }
+  .lh-deck { right: 30px; }
+  .lh-card[data-pos="1"], .lh-card[data-pos="2"] { opacity: 0; pointer-events: none; }
+  .lh-info { width: min(60%, 520px); }
+  .lh-title { font-size: var(--fs-7); line-height: 1.04; }
+  .lh-title.len-m { font-size: calc((var(--fs-6) + var(--fs-7)) / 2); }
+  .lh-title.len-l { font-size: var(--fs-6); }
+}
+@container lib (max-width: 620px) {
+  .lib-search { width: 208px; }
+  .lh-deck { display: none; }
+  .lh-info { width: 100%; }
+  .lh-layer .glow { right: -8%; width: 86%; }
+  /* three posters next to each other still, on a small window in TV mode */
+  .lib-grid .grid { grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: 22px 14px; }
+}
+@media (max-height: 760px) {
+  .lh-plot p { -webkit-line-clamp: 2; }
+  .lh-info { padding-bottom: 40px; }
+}
+@media (max-height: 560px) {
+  .lh { min-height: 250px; }
+  .lh-plot { display: none; }
+  .lh-actions { margin-top: 16px; }
+}
+
+/* ---------- quiet effects ---------- */
+:root[data-lite="1"] .lh-layer .glow { display: none; }
+:root[data-lite="1"] .lh-layer { animation: none; transition-duration: .2s; }
+:root[data-lite="1"] .lh-card { transition-duration: .25s; }
+:root[data-lite="1"] .lh, :root[data-lite="1"] .lh-info > *, :root[data-lite="1"] .lh-plot p, :root[data-lite="1"] .lib-grid .card.in, :root[data-lite="1"] .lib-none,
+:root[data-lite="1"] .lib-shelves > .shelf, :root[data-lite="1"] .lib-slot > .shelf { animation: none; }
