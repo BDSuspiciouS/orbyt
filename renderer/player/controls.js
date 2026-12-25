@@ -50,6 +50,7 @@ $('#t-right').onclick = () => { if (!live()) { st.remain = !st.remain; renderTim
 P.button({ id: 'rec', order: 10, cls: 'rec', icon: I.rec, title: () => (st.rec ? 'Stop recording (Ctrl+R)' : 'Record this programme (Ctrl+R)'), show: live, on: () => !!st.rec, run: record });
 P.button({ id: 'multiview', order: 20, icon: I.multi, title: 'Multiview: up to four channels at once (V)', show: live, run: multiview });
 P.button({ id: 'dock', order: 30, icon: I.dock, title: 'Keep watching while you browse (N)', run: () => call('dock') });
+P.button({ id: 'float', order: 32, icon: I.float, title: 'Float above other programs (O)', run: () => call('float') });
 P.button({ id: 'opts', order: 60, icon: I.sliders, title: 'Picture, sound and sleep timer (P)', on: () => st.open === 'opts', run: () => P.toggle('opts') });
 P.button({ id: 'tracks', order: 70, icon: I.subs, title: 'Audio and subtitles (A)', on: () => st.open === 'tracks', run: () => P.toggle('tracks') });
 P.button({ id: 'list', order: 80, icon: I.list, title: () => (live() ? 'Channels (L)' : 'Episodes (L)'), show: () => !!st.queue && st.queue.items.length > 1, on: () => st.open === 'list', run: () => P.toggle('list') });
@@ -63,9 +64,12 @@ $('#hit').addEventListener('click', () => {
   clearTimeout(clickTimer); clickTimer = setTimeout(togglePause, 220);
 });
 $('#hit').addEventListener('dblclick', () => { if (small()) return; clearTimeout(clickTimer); fullscreen(); });
-document.addEventListener('click', (e) => { if (small() && !e.target.closest('button')) call('expand'); });
+document.addEventListener('click', (e) => { if (small() && st.shape !== 'float' && !e.target.closest('button')) call('expand'); });
+// The floating picture is there to be dragged, so coming back takes a double click.
+document.addEventListener('dblclick', (e) => { if (st.shape === 'float' && !e.target.closest('button')) call('expand'); });
 // The wheel is the volume; over the small picture it scrolls the page underneath.
 document.addEventListener('wheel', (e) => {
+  if (st.shape === 'float') { e.preventDefault(); setVol((st.props.volume ?? 100) + (e.deltaY < 0 ? 5 : -5)); osd('Volume ' + st.props.volume + '%', 900); return; }
   if (small()) { e.preventDefault(); call('wheel', { x: e.clientX, y: e.clientY, dx: e.deltaX, dy: e.deltaY }); return; }
   if (e.target.closest('#panel, .sheet, .layer')) return;
   setVol((st.props.volume ?? 100) + (e.deltaY < 0 ? 5 : -5)); osd(`Volume ${st.props.volume}%`, 900);
@@ -75,6 +79,34 @@ $('#s-expand').onclick = () => call('expand');
 $('#s-close').onclick = close;
 $('#s-pp').onclick = togglePause;
 $('#s-mute').onclick = () => call('mute');
+$('#s-float').onclick = () => call('float');
+
+// ----- floating above other programs: drag the picture to move it, a corner to size it -----
+// The window itself moves, so the pointer is followed in screen coordinates and the main process moves both windows.
+let grab = null;
+document.addEventListener('pointerdown', (e) => {
+  if (st.shape !== 'float' || e.button !== 0 || e.target.closest('button')) return;
+  const edge = e.target.dataset.edge || '';
+  grab = { id: e.pointerId, moved: false, x: e.screenX, y: e.screenY, last: null, raf: 0 };
+  try { e.target.setPointerCapture(e.pointerId); } catch {}
+  call('floatDrag', { phase: 'start', x: e.screenX, y: e.screenY, edge });
+});
+document.addEventListener('pointermove', (e) => {
+  if (!grab || e.pointerId !== grab.id) return;
+  if (!grab.moved && Math.abs(e.screenX - grab.x) + Math.abs(e.screenY - grab.y) < 4) return;
+  grab.moved = true; document.body.classList.add('dragging');
+  grab.last = { x: e.screenX, y: e.screenY };
+  if (!grab.raf) grab.raf = requestAnimationFrame(() => { if (!grab) return; grab.raf = 0; call('floatDrag', { phase: 'move', x: grab.last.x, y: grab.last.y }); });
+});
+const dropFloat = (e) => {
+  if (!grab || e.pointerId !== grab.id) return;
+  const g = grab; grab = null;
+  cancelAnimationFrame(g.raf); document.body.classList.remove('dragging');
+  call('floatDrag', g.moved ? { phase: 'end', x: e.screenX, y: e.screenY } : { phase: 'cancel' });
+};
+document.addEventListener('pointerup', dropFloat);
+document.addEventListener('pointercancel', dropFloat);
+P.on('shape', () => { grab = null; document.body.classList.remove('dragging'); });
 
 // seek bar (movies, series, recordings)
 const seekEl = $('#seek');

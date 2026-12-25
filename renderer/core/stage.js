@@ -15,11 +15,13 @@
 // When something has to lie over the picture for a moment (a dialog, a menu) or the page scrolls, the box shows
 // a still of the last frame: data-stage="still" and an <img class="stage-still"> as its first child. Without
 // either attribute nothing is docked and the box shows whatever the screen put in it (artwork, a play button).
+// While the picture floats above other programs the box says so (data-stage="away", a <button class="stage-away">
+// over everything in it); a click brings the picture back.
 // A place only counts while it is completely in view. Anything else that floats above the page and is not a
 // dialog, a menu or a toast marks itself with the attribute data-covers, so the picture steps aside for it.
 const Stage = {
   slots: [],
-  shape: null,      // what the player is doing, says the main process: null, 'full', 'stage' or 'mini'
+  shape: null,      // what the player is doing, says the main process: null, 'full', 'stage', 'mini' or 'float'
   rect: null,       // where the picture is, in page pixels
   cur: null,        // the place the picture is docked in
   key: '', at: 0,   // the place we see now, and since when it has not moved
@@ -32,6 +34,7 @@ const Stage = {
       if (Stage.cur === slot) Stage.cur = null;
       el.classList.remove('stage-slot'); delete el.dataset.stage;
       const img = el.querySelector(':scope > .stage-still'); if (img) img.remove();
+      Stage.putAway(el, false);
       Stage.run();
     } };
     el.classList.add('stage-slot');
@@ -70,7 +73,7 @@ const Stage = {
   report(p, key) {
     const s = p ? p.s : null;
     // The same spot can be offered again by a new box (a screen that drew itself again): the picture is in that one now.
-    if (s !== Stage.cur) { Stage.cur = s; if (key === Stage.sentKey) Stage.mark(); }
+    if (s !== Stage.cur) { Stage.cur = s; if (key === Stage.sentKey || Stage.shape === 'float') Stage.mark(); }
     if (key === Stage.sentKey) return;
     Stage.sentKey = key;
     orbyt.x('stage.slot', p ? { x: Math.round(p.r.left), y: Math.round(p.r.top), width: Math.round(p.r.width), height: Math.round(p.r.height) } : null).catch(() => {});
@@ -146,16 +149,27 @@ const Stage = {
     try { await img.decode(); } catch {}
     el.dataset.stage = 'still';
   },
+  // The picture floats above other programs: the place it would dock in says so, and one click brings it back.
+  putAway(el, on) {
+    let b = el.querySelector(':scope > .stage-away');
+    if (!on) { if (b) b.remove(); return; }
+    if (b) return;
+    b = document.createElement('button'); b.type = 'button'; b.className = 'stage-away';
+    b.innerHTML = I.popout + '<b>The picture is floating</b><span>It plays in a small window above your other programs. Click to bring it back.</span>';
+    b.onclick = (e) => { e.stopPropagation(); Stage.dock(); };
+    el.append(b);
+  },
   mark() {
     for (const s of Stage.slots) {
-      const on = Stage.shape === 'stage' && Stage.cur === s;
+      const on = Stage.shape === 'stage' && Stage.cur === s, away = Stage.shape === 'float' && Stage.cur === s;
       if (on) {
         s.el.dataset.stage = Stage.veiled ? 'still' : 'live';
         if (Stage.veiled && Stage.stillUrl) Stage.putStill(s.el, Stage.stillUrl); // also in a box that was drawn again meanwhile
       } else {
-        delete s.el.dataset.stage;
+        if (away) s.el.dataset.stage = 'away'; else delete s.el.dataset.stage;
         const img = s.el.querySelector(':scope > .stage-still'); if (img) img.remove();
       }
+      Stage.putAway(s.el, away);
     }
     document.body.classList.toggle('has-mini', Stage.shape === 'mini');
     document.body.classList.toggle('has-stage', Stage.shape === 'stage');

@@ -9,6 +9,8 @@ ORBYT_NL_ADD({ exact: {
   "Stop": "Stoppen",
   "Keep watching while you browse (N)": "Blijf kijken terwijl je verder bladert (N)",
   "Earlier": "Eerder",
+  "Float above other programs": "Laat het beeld boven andere programma's zweven",
+  "Float above other programs (O)": "Laat het beeld boven andere programma's zweven (O)",
   "Nothing in this list has that name.": "Niets in deze lijst heet zo.",
 }, patterns: [
 ] });

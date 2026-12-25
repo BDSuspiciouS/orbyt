@@ -4,7 +4,7 @@ const fs = require('fs');
 const crypto = require('crypto');
 const { Xtream, parseM3uLink } = require('./src/xtream');
 const { Mpv } = require('./src/mpv');
-const { raiseVideo, setCorners, captureWindow, windowRect } = require('./src/win32');
+const { raiseVideo, setCorners, captureWindow, windowRect, setTopmost, isTopmost, toTop, isAbove, windowInfo, rawPos, rawShow, zOrder } = require('./src/win32');
 const { Recorder } = require('./src/recorder');
 const { wrapGuide, unwrapGuide } = require('./src/guidex');
 
@@ -149,6 +149,7 @@ const sendCtrl = (ch, data) => { if (ctrlWin && !ctrlWin.isDestroyed()) ctrlWin.
 //   full   covers the app below the title bar
 //   stage  docked in the place the current screen offers (see renderer/core/stage.js)
 //   mini   small, in the corner, on screens without a place
+//   float  a window of its own above other programs, where the user put it; Orbyt may be minimised
 // Going from one shape to another, the picture glides there; the stream never stops.
 let videoWin = null, ctrlWin = null, publicQueue = null, props = {}, lastTimeSent = 0;
 const TITLE_H = 48;
@@ -159,6 +160,8 @@ let slot = null;     // the place the current screen offers: { x, y, width, heig
 let veiled = false;  // hidden for a moment because something in the app lies over the picture, or the page scrolls
 let moving = null;   // the timer of a glide that is under way
 let lastStill = null, cornersOk = false;
+let floatBack = null; // the shape to return to when Orbyt comes back from the taskbar
+let floatGrab = null; // the floating picture is being moved or sized by hand
 // What plays, for the page; kept so a page that loads again can hear it too.
 let lastPlaying = null;
 function tellPlaying(s) { lastPlaying = s && s.playing ? s : null; send('player:state', s); }
@@ -168,7 +171,90 @@ const lookNow = () => { const u = (settings && settings.ui) || {}; return { them
 const liveNow = () => !!publicQueue && publicQueue.mode === 'live';
 const dockShape = () => (slot && liveNow() ? 'stage' : 'mini');
 
+// Floating: the screen the picture was left on (or the one Orbyt is on), and the spot there.
+function floatArea(near) {
+  const nb = win.isMinimized() ? win.getNormalBounds() : win.getBounds();
+  // test windows live off screen, and so does their floating picture
+  if (QUIET) return { x: nb.x - 300, y: nb.y - 200, width: nb.width + 600, height: nb.height + 400 };
+  return screen.getDisplayMatching(near || nb).workArea;
+}
+function fitFloat(b, snap) {
+  const a = floatArea(b), m = 24;
+  const w = Math.round(Math.max(280, Math.min(a.width * 0.8, b.width))), h = Math.round(w * 9 / 16);
+  let x = Math.max(a.x, Math.min(a.x + a.width - w, Math.round(b.x))), y = Math.max(a.y, Math.min(a.y + a.height - h, Math.round(b.y)));
+  if (snap) {   // let go near an edge: it settles at a neat distance from it
+    if (x - a.x < 56) x = a.x + m; else if (a.x + a.width - (x + w) < 56) x = a.x + a.width - w - m;
+    if (y - a.y < 56) y = a.y + m; else if (a.y + a.height - (y + h) < 56) y = a.y + a.height - h - m;
+  }
+  return { x, y, width: w, height: h };
+}
+function floatBounds() {
+  const u = settings.ui || {}, w = +u['float.w'] || 480, h = Math.round(w * 9 / 16);
+  if (Number.isFinite(u['float.x']) && Number.isFinite(u['float.y'])) return fitFloat({ x: u['float.x'], y: u['float.y'], width: w, height: h });
+  const a = floatArea();
+  return fitFloat({ x: a.x + a.width - w - 24, y: a.y + a.height - h - 24, width: w, height: h });
+}
+// Floating, the picture is a window of its own: it stays when Orbyt is minimised and lies above everything else.
+let floatErr = '';
+function floatLayer(on) {
+  floatErr = '';
+  const step = (name, fn) => { try { fn(); } catch (e) { floatErr += name + ': ' + e.message + '; '; } };
+  if (on) {
+    step('parent', () => videoWin.setParentWindow(null));
+    step('show', () => { videoWin.showInactive(); ctrlWin.showInactive(); });
+    liftFloat();
+  } else {
+    step('ctrlTop', () => ctrlWin.setAlwaysOnTop(false));
+    step('top', () => videoWin.setAlwaysOnTop(false));
+    step('native', () => { if (isTopmost(wid())) setTopmost(wid(), false); });
+    step('parent', () => videoWin.setParentWindow(win));
+  }
+  guardFloat();
+}
+// Above every other program. Windows only lifts a window when nothing that belongs to it is up there already, and to
+// the video window belong our controls and a helper for typing that Windows adds by itself. That helper can end up
+// on top alone, and then the video stays down whatever we ask. The way out: take the controls up and down once, which
+// brings the whole family down, and then lift the video, which takes the family along.
+// 'screen-saver' and not 'floating': the latter is tucked in behind the taskbar and then drops out of the top layer.
+function liftFloat() {
+  try {
+    const up = () => { videoWin.setAlwaysOnTop(true, 'screen-saver'); if (isTopmost(wid()) === false) setTopmost(wid(), true); return isTopmost(wid()) !== false; };
+    if (isTopmost(wid()) !== true) {
+      if (ctrlWin.isAlwaysOnTop()) ctrlWin.setAlwaysOnTop(false);
+      if (!up()) { floatKicks++; ctrlWin.setAlwaysOnTop(true, 'screen-saver'); ctrlWin.setAlwaysOnTop(false); up(); }
+    }
+    if (isTopmost(wid()) !== false && !ctrlWin.isAlwaysOnTop()) ctrlWin.setAlwaysOnTop(true, 'screen-saver');
+    ctrlOnTop();
+  } catch (e) { floatErr += 'lift: ' + e.message + '; '; }
+}
+// The controls are drawn over the picture they belong to. Windows keeps it that way by itself, except now and then
+// after the two have changed layer.
+function ctrlHwnd() { return hwndOf(ctrlWin); }
+function ctrlOnTop() {
+  try { if (playerOpen() && isAbove(ctrlHwnd(), wid()) === false) toTop(ctrlHwnd()); } catch {}
+}
+// Another program can push the picture down later. So while it floats we look once a second and put it back on top.
+let floatGuard = null, floatKicks = 0;
+function guardFloat() {
+  clearInterval(floatGuard); floatGuard = null;
+  if (!playerOpen() || shape !== 'float') return;
+  floatGuard = setInterval(() => {
+    if (!playerOpen() || shape !== 'float') { clearInterval(floatGuard); floatGuard = null; return; }
+    if (isTopmost(wid()) === false) liftFloat(); else ctrlOnTop();
+  }, 1000);
+}
+// Orbyt itself comes back to the front (from the taskbar if need be).
+function backToApp() {
+  floatBack = null;
+  if (!win || win.isDestroyed()) return;
+  if (QUIET) { win.showInactive(); return; }   // a test window never takes the keyboard
+  if (win.isMinimized()) win.restore();
+  if (!win.isVisible()) win.show();
+  win.focus();
+}
+
 function playerBounds(sh = shape) {
+  if (sh === 'float') return floatBounds();
   const b = win.getContentBounds();
   if (sh === 'stage' && slot) return { x: b.x + slot.x, y: b.y + slot.y, width: slot.width, height: slot.height };
   if (sh !== 'full') {
@@ -183,7 +269,7 @@ function placePlayer(b) {
   if (ctrlWin && !ctrlWin.isDestroyed()) ctrlWin.setBounds(b);
 }
 function syncPlayer() {
-  if (!playerOpen() || moving) return;
+  if (!playerOpen() || moving || shape === 'float') return;
   placePlayer(playerBounds());
   fixVideoLayer();
 }
@@ -192,7 +278,7 @@ function announceShape() {
   const open = playerOpen();
   sendCtrl('pl:shape', shape);
   let rect = null;
-  if (open && win && !win.isDestroyed()) {
+  if (open && shape !== 'float' && win && !win.isDestroyed()) {
     const b = win.getContentBounds(), p = playerBounds(), z = win.webContents.getZoomFactor() || 1;
     rect = { x: (p.x - b.x) / z, y: (p.y - b.y) / z, width: p.width / z, height: p.height / z };
   }
@@ -202,7 +288,7 @@ function announceShape() {
 function dressPlayer() {
   const small = shape !== 'full';
   // in the corner the picture floats over anything, so it gets a fine light edge; in a screen the screen frames it
-  try { cornersOk = setCorners(wid(), small, shape === 'mini' ? 0x005A504C : null); } catch { cornersOk = false; }
+  try { cornersOk = setCorners(wid(), small, shape === 'mini' || shape === 'float' ? 0x005A504C : null); } catch { cornersOk = false; }
   try { ctrlWin.setFocusable(!small); } catch {}
 }
 function glidePlayer(done) {
@@ -232,11 +318,14 @@ function setShape(next, opts = {}) {
   const was = shape;
   shape = next;
   if (!playerOpen()) return shape;
-  if (next !== 'full' && win.isFullScreen()) win.setFullScreen(false);
-  if (next === 'full' && veiled) setVeil(false);
+  if (next !== 'full' && win.isFullScreen() && !win.isMinimized()) win.setFullScreen(false);
+  if ((next === 'full' || next === 'float') && veiled) setVeil(false);
+  if ((was === 'float') !== (next === 'float')) floatLayer(next === 'float');
+  floatGrab = null;
   dressPlayer();
   announceShape();
-  const settle = () => { if (shape === 'full') { if (ctrlWin && !ctrlWin.isDestroyed()) ctrlWin.focus(); } else if (win && !win.isDestroyed()) win.focus(); announceShape(); };
+  // Floating, the keyboard stays with whatever program the user is in.
+  const settle = () => { if (shape === 'full') { if (ctrlWin && !ctrlWin.isDestroyed()) ctrlWin.focus(); } else if (shape !== 'float' && win && !win.isDestroyed()) win.focus(); ctrlOnTop(); announceShape(); };
   if (was !== next && opts.animate !== false && !veiled) glidePlayer(settle);
   else { clearInterval(moving); moving = null; sendCtrl('pl:moving', false); placePlayer(playerBounds()); fixVideoLayer(); settle(); }
   return shape;
@@ -244,7 +333,7 @@ function setShape(next, opts = {}) {
 // Something in the app has to lie over the picture for a moment (a dialog, a menu), or the page is scrolling:
 // the video steps aside and the page shows a still of the last frame in its place. Sound goes on.
 function setVeil(v) {
-  v = !!v && shape !== 'full';
+  v = !!v && shape !== 'full' && shape !== 'float';
   if (v === veiled) return veiled;
   veiled = v;
   if (!playerOpen()) return veiled;
@@ -305,17 +394,24 @@ function fixVideoLayer() {
 function closePlayer() {
   clearTimeout(sleepTimer); sleepAt = 0;
   clearInterval(moving); moving = null;
+  clearInterval(floatGuard); floatGuard = null;
   mpv.stop();
   for (const w of [ctrlWin, videoWin]) if (w && !w.isDestroyed()) w.destroy();
-  ctrlWin = videoWin = null; publicQueue = null; props = {}; shape = 'full'; veiled = false; lastStill = null;
+  const floated = shape === 'float';
+  ctrlWin = videoWin = null; publicQueue = null; props = {}; shape = 'full'; veiled = false; lastStill = null; floatBack = null; floatGrab = null;
   announceShape();
-  if (win && !win.isDestroyed()) { if (win.isFullScreen()) win.setFullScreen(false); win.focus(); }
+  if (!win || win.isDestroyed()) return;
+  // Closing the floating picture leaves Orbyt where it is: in the taskbar, or behind the program the user works in.
+  if (win.isMinimized()) { if (win.isFullScreen()) win.once('restore', () => { if (!playerOpen() && win.isFullScreen()) win.setFullScreen(false); }); return; }
+  if (win.isFullScreen()) win.setFullScreen(false);
+  if (!floated) win.focus();
 }
 
-function wid() {
-  const h = videoWin.getNativeWindowHandle();
+function hwndOf(w) {
+  const h = w.getNativeWindowHandle();
   return h.length >= 8 ? h.readBigUInt64LE(0).toString() : String(h.readUInt32LE(0));
 }
+function wid() { return hwndOf(videoWin); }
 
 async function startPlayback(queue, opts = {}) {
   publicQueue = {
@@ -325,6 +421,7 @@ async function startPlayback(queue, opts = {}) {
   // "Pick a channel while browsing" (dock) plays where the screen offers a place; anything else plays full.
   const want = opts.dock && dockShape() === 'stage' ? 'stage' : 'full';
   if (!playerOpen()) { shape = want; await openPlayer(); }
+  else if (shape === 'float') { /* the picture stays where the user put it; what is picked next plays there */ }
   else if (want === 'full' ? shape !== 'full' : shape === 'mini') setShape(want);
   if (!playerOpen()) return;
   sendCtrl('pl:queue', publicQueue);
@@ -361,11 +458,35 @@ const plHandlers = {
   snapshot: () => ({ queue: publicQueue, props, fullscreen: win.isFullScreen(), loading: mpv.loading, mini: shape !== 'full', shape, look: lookNow(), recording: currentRecording(), onlineSubs: !!String(settings.osKey || '').trim() }),
   // Leaving the full player keeps the stream: the picture docks in the screen behind it, or shrinks to the corner.
   mini: (v) => { const small = v == null ? shape === 'full' : !!v; setShape(small ? dockShape() : 'full'); return shape !== 'full'; },
-  dock: () => setShape(dockShape()),
-  expand: () => setShape('full'),
+  dock: () => { if (shape === 'float') backToApp(); return setShape(dockShape()); },
+  expand: () => { if (shape === 'float') backToApp(); return setShape('full'); },
+  float: () => { floatBack = null; return setShape('float'); },
+  // The floating picture is moved and sized by hand: the overlay reports where the pointer is on the screen.
+  floatDrag: ({ phase, x, y, edge } = {}) => {
+    if (phase === 'cancel') { floatGrab = null; return; }
+    if (shape !== 'float' || !playerOpen() || moving) return;
+    x = +x || 0; y = +y || 0;
+    if (phase === 'start') { floatGrab = { at: videoWin.getBounds(), x, y, edge: /^[ns][ew]$/.test(edge) ? edge : '' }; return; }
+    const g = floatGrab;
+    if (!g) return;
+    const dx = x - g.x, dy = y - g.y;
+    let b;
+    if (!g.edge) b = { ...g.at, x: g.at.x + dx, y: g.at.y + dy };
+    else {   // sized from a corner: always 16:9, and the opposite corner stays where it is
+      const a = floatArea(g.at), w = Math.round(Math.max(280, Math.min(a.width * 0.8, g.at.width + (g.edge[1] === 'e' ? dx : -dx)))), h = Math.round(w * 9 / 16);
+      b = { x: g.edge[1] === 'w' ? g.at.x + g.at.width - w : g.at.x, y: g.edge[0] === 'n' ? g.at.y + g.at.height - h : g.at.y, width: w, height: h };
+    }
+    if (phase === 'end') {
+      floatGrab = null;
+      b = fitFloat(b, true);
+      settings.ui = { ...(settings.ui || {}), 'float.x': b.x, 'float.y': b.y, 'float.w': b.width };
+      writeJson(SETTINGS_FILE, settings);
+    }
+    placePlayer(b);
+  },
   // The wheel over a docked picture scrolls the page under it.
   wheel: ({ x, y, dx, dy }) => {
-    if (shape === 'full' || !playerOpen()) return;
+    if (shape === 'full' || shape === 'float' || !playerOpen()) return;
     const b = win.getContentBounds(), p = videoWin.getBounds();
     win.webContents.sendInputEvent({ type: 'mouseWheel', x: Math.round(p.x - b.x + (+x || 0)), y: Math.round(p.y - b.y + (+y || 0)), deltaX: -(+dx || 0), deltaY: -(+dy || 0), canScroll: true });
   },
@@ -394,7 +515,7 @@ const plHandlers = {
   go: (i) => mpv.go(i),
   track: ({ kind, id }) => mpv.set(kind, id),
   subToggle: () => mpv.cmd(['cycle', 'sub-visibility']),
-  fullscreen: (v) => { if (shape !== 'full') setShape('full', { animate: false }); win.setFullScreen(v == null ? !win.isFullScreen() : !!v); },
+  fullscreen: (v) => { if (shape === 'float') backToApp(); if (shape !== 'full') setShape('full', { animate: false }); win.setFullScreen(v == null ? !win.isFullScreen() : !!v); },
   close: () => closePlayer(),
   epg: (id) => xt.shortEpg(id, 4),
   reloadLive: () => { const q = mpv.queue; if (q) mpv.go(q.index); },
@@ -1438,7 +1559,7 @@ featureCtx.handle('stage.slot', (r) => {
   const z = (win && win.webContents.getZoomFactor()) || 1;
   slot = r && r.width >= 120 && r.height >= 60
     ? { x: Math.round(r.x * z), y: Math.round(r.y * z), width: Math.round(r.width * z), height: Math.round(r.height * z) } : null;
-  if (!playerOpen() || shape === 'full') return shape;
+  if (!playerOpen() || shape === 'full' || shape === 'float') return shape;
   if (!slot && shape === 'stage') setShape('mini');
   else if (slot && shape === 'mini' && liveNow()) setShape('stage');
   else if (slot && shape === 'stage' && !moving && !veiled) {
@@ -1460,11 +1581,33 @@ featureCtx.handle('stage.hello', () => {
 });
 featureCtx.handle('stage.still', () => stillFrame());
 featureCtx.handle('stage.expand', () => (playerOpen() ? setShape('full') : null));
-featureCtx.handle('stage.dock', () => (playerOpen() ? setShape(dockShape()) : null));
+featureCtx.handle('stage.dock', () => { if (!playerOpen()) return null; floatBack = null; return setShape(dockShape()); });
+featureCtx.handle('stage.float', () => { if (!playerOpen()) return null; floatBack = null; return setShape('float'); });
 if (QUIET) {
   // Hooks for the tests only: resize the window, see where the picture is, and look at what the video shows.
   featureCtx.handle('test.size', (w, h) => { win.setSize(Math.round(w), Math.round(h)); return win.getContentBounds(); });
-  featureCtx.handle('test.player', () => (playerOpen() ? { shape, veiled, moving: !!moving, slot, cornersOk, video: videoWin.getBounds(), ctrl: ctrlWin.getBounds(), shown: videoWin.isVisible(), ctrlShown: ctrlWin.isVisible(),
+  // A list of raw steps on our own windows: ['pos', 'video'|'ctrl'|'main', after, flags], ['show', which, cmd], ['wait', ms], ['info'].
+  featureCtx.handle('test.w32', async (ops) => {
+    if (!playerOpen()) return null;
+    const hw = (w) => w.getNativeWindowHandle().readBigUInt64LE(0).toString();
+    const h = (which) => (which === 'video' ? wid() : which === 'ctrl' ? hw(ctrlWin) : hw(win));
+    const short = (which) => { const i = windowInfo(h(which)); return which + ' ex=' + i.ex + ' style=' + i.style + ' owner=' + i.owner + ' above=' + i.above + ' below=' + i.below; };
+    const out = [];
+    for (const op of ops || []) {
+      if (op[0] === 'pos') out.push('pos ' + op[1] + ' after=' + op[2] + ' flags=' + op[3] + ' -> ' + rawPos(h(op[1]), op[2], op[3]) + ' | ' + short(op[1]));
+      else if (op[0] === 'show') out.push('show ' + op[1] + ' ' + op[2] + ' -> ' + rawShow(h(op[1]), op[2]) + ' | ' + short(op[1]));
+      else if (op[0] === 'wait') await new Promise((r) => setTimeout(r, op[1]));
+      else if (op[0] === 'etop') { (op[1] === 'ctrl' ? ctrlWin : videoWin).setAlwaysOnTop(!!op[2], op[3] || 'screen-saver'); out.push('etop ' + op[1] + ' ' + op[2] + ' | ' + short(op[1])); }
+      else if (op[0] === 'guard') { clearInterval(floatGuard); floatGuard = null; out.push('guard off'); }
+      else if (op[0] === 'z') { const pids = [process.pid, ...app.getAppMetrics().map((m) => m.pid), mpv.proc ? mpv.proc.pid : 0]; out.push('z-order (top first):', ...zOrder(wid(), pids)); }
+      else if (op[0] === 'parent') { const w = op[1] === 'ctrl' ? ctrlWin : videoWin; w.setParentWindow(op[2] === 'main' ? win : op[2] === 'video' ? videoWin : null); out.push('parent ' + op[1] + ' -> ' + op[2] + ' | ' + short(op[1])); }
+      else if (op[0] === 'evis') { const w = op[1] === 'ctrl' ? ctrlWin : videoWin; if (op[2]) w.showInactive(); else w.hide(); out.push('evis ' + op[1] + ' ' + op[2] + ' | ' + short(op[1])); }
+      else out.push(['video', 'ctrl', 'main'].map(short).join(' || ') + ' ids: video=' + h('video') + ' ctrl=' + h('ctrl') + ' main=' + h('main'));
+    }
+    return out;
+  });
+  featureCtx.handle('test.win', (what) => { if (what === 'minimize') win.minimize(); if (what === 'restore') win.showInactive(); return { minimized: win.isMinimized() }; });
+  featureCtx.handle('test.player', () => (playerOpen() ? { shape, veiled, moving: !!moving, slot, cornersOk, top: videoWin.isAlwaysOnTop(), topNative: isTopmost(wid()), ctrlTop: ctrlWin.isAlwaysOnTop(), ctrlAbove: isAbove(ctrlHwnd(), wid()), floatKicks, owned: !!videoWin.getParentWindow(), floatBack, floatErr, video: videoWin.getBounds(), ctrl: ctrlWin.getBounds(), shown: videoWin.isVisible(), ctrlShown: ctrlWin.isVisible(),
     win: win.getContentBounds(), native: windowRect(wid()), scale: screen.getDisplayMatching(win.getBounds()).scaleFactor } : null));
   featureCtx.handle('test.capture', (file) => {
     if (!playerOpen()) return null;
@@ -1534,6 +1677,18 @@ function createWindow() {
   win.once('ready-to-show', () => { if (QUIET) win.showInactive(); else if (!startedHidden) win.show(); });
   win.webContents.on('did-finish-load', applyTv);
   for (const ev of ['move', 'resize', 'maximize', 'unmaximize', 'restore', 'enter-full-screen', 'leave-full-screen']) win.on(ev, () => { syncPlayer(); syncMulti(); });
+  // Orbyt goes to the taskbar while something plays: the picture stays, floating. Windows is still busy putting the
+  // window away when it tells us, so the picture moves a moment later.
+  win.on('minimize', () => setTimeout(() => {
+    if (!playerOpen() || shape === 'float' || !win.isMinimized() || (settings.ui || {})['float.onMinimize'] === false) return;
+    floatBack = shape;
+    setShape('float', { animate: false });
+  }, 0));
+  win.on('restore', () => setTimeout(() => {
+    if (!playerOpen() || shape !== 'float' || !floatBack || win.isMinimized()) return;
+    const to = floatBack; floatBack = null;
+    setShape(to === 'full' ? 'full' : dockShape());
+  }, 0));
   // Closing Orbyt stops recordings, so ask first.
   win.on('close', (e) => {
     // "Keep Orbyt in the tray": closing only hides the window, so planned recordings still happen
@@ -1548,7 +1703,7 @@ function createWindow() {
       message: `Orbyt is recording ${n === 1 ? 'a programme' : n + ' programmes'}.`, detail: 'Closing Orbyt stops the recording. What has been recorded so far is kept.' });
     if (r === 0) e.preventDefault(); else recorder.stopAll();
   });
-  win.on('closed', () => { win = null; });
+  win.on('closed', () => { win = null; if (playerOpen()) closePlayer(); });
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.webContents.on('will-navigate', (e) => e.preventDefault());
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));

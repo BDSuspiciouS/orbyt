@@ -206,6 +206,19 @@ body:not([data-shape="full"]) #ui, body:not([data-shape="full"]) { border-radius
 #small .orb:hover { background: rgba(255, 255, 255, .28); }
 #s-expand { left: 10px; top: 10px; }
 #s-close { right: 10px; top: 10px; }
+#s-float { left: 50px; top: 10px; }
+body[data-shape="float"] #s-float { display: none; }
+/* floating above other programs: the picture is the handle, the corners size it */
+body[data-shape="float"] { cursor: grab; }
+body.dragging, body.dragging * { cursor: grabbing !important; }
+body.dragging #ui { opacity: 1 !important; }
+.grip { width: 20px; height: 20px; display: none; z-index: 0; }
+body[data-shape="float"] .grip { display: block; }
+.grip[data-edge="nw"] { left: 0; top: 0; cursor: nwse-resize; }
+.grip[data-edge="se"] { right: 0; bottom: 0; cursor: nwse-resize; }
+.grip[data-edge="ne"] { right: 0; top: 0; cursor: nesw-resize; }
+.grip[data-edge="sw"] { left: 0; bottom: 0; cursor: nesw-resize; }
+#small > button { z-index: 1; }
 #s-pp { left: 50%; top: 50%; margin: -22px 0 0 -22px; }
 #s-mute { left: 10px; bottom: 10px; }
 #s-title { left: 52px; right: 12px; bottom: 16px; font: 650 12.5px/1.3 var(--font); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 1px 8px rgba(0, 0, 0, .8); pointer-events: none; }

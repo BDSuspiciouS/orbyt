@@ -12,6 +12,10 @@ try {
     GetClassNameW: user32.func('int __stdcall GetClassNameW(intptr_t hwnd, _Out_ uint16_t *buf, int max)'),
     ShowWindow: user32.func('bool __stdcall ShowWindow(intptr_t hwnd, int cmd)'),
     SetWindowPos: user32.func('bool __stdcall SetWindowPos(intptr_t hwnd, intptr_t after, int x, int y, int cx, int cy, uint32_t flags)'),
+    GetWindowLongPtrW: user32.func('intptr_t __stdcall GetWindowLongPtrW(intptr_t hwnd, int index)'),
+    GetWindow: user32.func('intptr_t __stdcall GetWindow(intptr_t hwnd, uint32_t cmd)'),
+    GetWindowThreadProcessId: user32.func('uint32_t __stdcall GetWindowThreadProcessId(intptr_t hwnd, _Out_ uint32_t *pid)'),
+    IsWindowVisible: user32.func('bool __stdcall IsWindowVisible(intptr_t hwnd)'),
   };
 } catch { api = null; }
 
@@ -116,4 +120,72 @@ function raiseVideo(parentHwnd) {
   return found;
 }
 
-module.exports = { raiseVideo, setCorners, captureWindow, windowRect, available: () => !!api };
+// Above every other window (the floating picture), or back among the ordinary ones. Never takes the keyboard.
+function setTopmost(hwnd, on) {
+  if (!api) return false;
+  try { return !!api.SetWindowPos(BigInt(hwnd), on ? -1 : -2, 0, 0, 0, 0, 0x0002 | 0x0001 | 0x0010); } catch { return false; } // HWND_TOPMOST : HWND_NOTOPMOST; NOMOVE|NOSIZE|NOACTIVATE
+}
+function isTopmost(hwnd) {
+  if (!api) return null;
+  try { return (Number(api.GetWindowLongPtrW(BigInt(hwnd), -20)) & 0x8) !== 0; } catch { return null; }   // GWL_EXSTYLE, WS_EX_TOPMOST
+}
+
+// To the top of its own layer, without giving it the keyboard.
+function toTop(hwnd) {
+  if (!api) return false;
+  try { return !!api.SetWindowPos(BigInt(hwnd), 0, 0, 0, 0, 0, 0x0002 | 0x0001 | 0x0010); } catch { return false; }   // HWND_TOP; NOMOVE|NOSIZE|NOACTIVATE
+}
+// Is window a drawn over window b? null when Windows will not say.
+function isAbove(a, b) {
+  if (!api) return null;
+  try {
+    const want = BigInt(a);
+    let h = api.GetWindow(BigInt(b), 3), n = 0;                                                 // GW_HWNDPREV: the one above
+    while (h && n++ < 4000) { if (BigInt(h) === want) return true; h = api.GetWindow(h, 3); }
+    return false;
+  } catch { return null; }
+}
+
+// For tests: one raw call, to find out what Windows accepts.
+function rawPos(hwnd, after, flags) {
+  if (!api) return null;
+  try { return !!api.SetWindowPos(BigInt(hwnd), BigInt(after), 0, 0, 0, 0, flags >>> 0); } catch (e) { return String(e.message); }
+}
+function rawShow(hwnd, cmd) {
+  if (!api) return null;
+  try { return !!api.ShowWindow(BigInt(hwnd), cmd); } catch (e) { return String(e.message); }
+}
+
+// For tests: every top-level window from the top down. Ours (by process id) in full; those of other programs only counted.
+function zOrder(anyHwnd, pids) {
+  if (!api) return null;
+  const out = [];
+  try {
+    let h = api.GetWindow(BigInt(anyHwnd), 0), others = 0, othersTop = 0, othersVis = 0, n = 0;   // GW_HWNDFIRST
+    const flush = () => { if (others) out.push('  (' + others + ' of other programs, ' + othersVis + ' visible, ' + othersTop + ' topmost)'); others = othersTop = othersVis = 0; };
+    while (h && n++ < 4000) {
+      const pid = [0]; const tid = api.GetWindowThreadProcessId(h, pid);
+      const ex = Number(BigInt.asUintN(32, BigInt(api.GetWindowLongPtrW(h, -20)))), vis = !!api.IsWindowVisible(h);
+      if (pids.includes(pid[0])) {
+        flush();
+        const buf = new Uint16Array(128); const len = api.GetClassNameW(h, buf, 128);
+        const st = Number(BigInt.asUintN(32, BigInt(api.GetWindowLongPtrW(h, -16))));
+        out.push(String(h) + ' ' + String.fromCharCode(...buf.slice(0, len)) + ' pid=' + pid[0] + ' tid=' + tid + (vis ? ' VIS' : ' hid') + ((ex & 8) ? ' TOPMOST' : '') + ((st & 0x20000000) ? ' MIN' : '') + ' owner=' + String(api.GetWindow(h, 4)) + ' ex=0x' + ex.toString(16) + ' st=0x' + st.toString(16));
+      } else { others++; if (ex & 8) othersTop++; if (vis) othersVis++; }
+      h = api.GetWindow(h, 2);                                                                  // GW_HWNDNEXT
+    }
+    flush();
+  } catch (e) { out.push('error: ' + e.message); }
+  return out;
+}
+
+// For tests: what Windows itself says about a window.
+function windowInfo(hwnd) {
+  if (!api) return null;
+  try {
+    const h = BigInt(hwnd), n = (v) => '0x' + (BigInt.asUintN(32, BigInt(v))).toString(16);
+    return { style: n(api.GetWindowLongPtrW(h, -16)), ex: n(api.GetWindowLongPtrW(h, -20)), owner: String(api.GetWindow(h, 4)), above: String(api.GetWindow(h, 3)), below: String(api.GetWindow(h, 2)) };
+  } catch (e) { return { error: e.message }; }
+}
+
+module.exports = { raiseVideo, setCorners, captureWindow, windowRect, setTopmost, isTopmost, toTop, isAbove, windowInfo, rawPos, rawShow, zOrder, available: () => !!api };

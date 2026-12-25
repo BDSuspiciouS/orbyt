@@ -35,6 +35,7 @@ P.key('s', () => screenshot());
 P.key('i', () => toggleStats());
 P.key('r', () => recall());
 P.key('n', () => call('dock'));
+P.key('o', () => call('float'));
 P.key('v', () => multiview());
 P.key('ctrl+r', () => record());
 P.key('0, 1, 2, 3, 4, 5, 6, 7, 8, 9', (e) => typeNumber(e.key));

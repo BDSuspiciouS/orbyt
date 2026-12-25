@@ -45,6 +45,11 @@ async function toggleFav(kind, id) {
   return isFav(kind, id);
 }
 
+// The picture can also leave the app: a small window of its own that stays above other programs.
+addCommand({ id: 'float', title: 'Float the picture above other programs', hint: 'Keeps playing in a small window on top of everything',
+  keywords: 'pip picture in picture pop out mini window always on top float', when: () => !!S.playing && S.playing.mode !== 'multi',
+  run: () => orbyt.x('stage.float').catch(() => {}) });
+
 // What the player is doing. Screens that care listen with onPlayer(fn); the listener leaves with the screen.
 const playerFns = new Set();
 function onPlayer(fn) { playerFns.add(fn); onLeave(() => playerFns.delete(fn)); }
