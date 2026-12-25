@@ -54,7 +54,7 @@ Every file starts with `'use strict';`.
 |---|---|
 | `util.js` | `$`, `$$`, `h(html)` (one element from a string), `esc`, `norm`, `debounce`, `clock`, `hms`, `dur`, `minsLeft`, `imgOk`, icons `I.*`, `toast(text, isError)` |
 | `state.js` | `S`: account, settings, the lists, what is playing. `S.raw` is what the provider sent, `S.lists` what the user may see, `S.byId.live/vod/series` look-ups of the same. `pref(key, fallback)` and `setPref(key, value)` for small choices Orbyt remembers |
-| `ui.js` | `addView`, `addCommand`, `addSettings`, `addHomeRow`, `addGuard`/`may`, `onLeave`, `openModal`/`closeModal`, `openPage`/`closePage`, `openMenu`, `setAmbient`, `setRoom`, `usedKeys()` (the last input came from the keyboard: only then does a menu or a dialog move the focus ring) |
+| `ui.js` | `addView`, `addCommand`, `addSettings`, `addHomeRow`, `addGuard`/`may`, `onLeave`, `beforeView`, `openModal`/`closeModal`, `openPage`/`closePage`, `openMenu`, `setAmbient`, `setRoom`, `usedKeys()` (the last input came from the keyboard: only then does a menu or a dialog move the focus ring) |
 | `dialog.js` | `dlgOpen` (a dialog with icon, title, body and actions), `askConfirm`, `askText`, `menuOpen` (a menu with check marks, names and second lines), `showBanner` (calm news at the bottom), icons `DLG_I.*` |
 | `stage.js` | `Stage.mount(el)`: where the live picture sits while you browse; `Stage.expand()`, `Stage.docked` |
 | `tint.js` | `tintOf(url, name)`, `tintEl(el, url, name)`, `ambientFrom(rgb)`: colour taken from artwork |
@@ -75,6 +75,15 @@ function Sport() {
   return root;
 }
 ```
+
+**Lists open at once.** When Orbyt starts (or another account is opened) the lists saved on this PC are shown
+straight away, however old (`login.saved`, used first by `loadAll()` in `features/accounts.js`). When they are
+older than six hours `quietRefresh(true)` in `features/refresh.js` fetches fresh ones behind what the user is
+looking at. Unchanged lists change nothing on screen. Changed lists go in at once only while nobody is in the
+middle of something; otherwise they wait and go in at the next change of screen, through `beforeView(fn)`: `fn(view)`
+runs every time a screen is about to be drawn. A screen must therefore read `S.lists` and `S.raw` when it draws,
+and not keep an old copy across screens. `S.loadedAt` is when the lists on screen came from the provider.
+
 
 `go(view)` empties `#view` and builds the screen again. Anything that must survive (a filter, a scroll
 position) lives in `S`. A page opened with `openPage()` lies over the screen, which keeps its place underneath.

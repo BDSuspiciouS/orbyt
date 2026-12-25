@@ -49,6 +49,7 @@ function go(view) {
   if (!VIEWS[view] || (RAIL.find((r) => r.view === view && r.show && !r.show())) || !may('view', view)) view = 'home';
   closeAllPages();
   for (const fn of leaveFns.splice(0)) { try { fn(); } catch {} }
+  for (const fn of viewFns) { try { fn(view); } catch {} }
   if (guideTimer) { clearInterval(guideTimer); guideTimer = null; }
   S.view = view;
   document.body.dataset.view = view;

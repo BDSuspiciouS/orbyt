@@ -259,8 +259,11 @@ function openAccount(acc) {
   scheduleRecordings();
   for (const fn of accountFns) { try { fn(user, acc.id); } catch {} }
 }
-async function connect(acc) {
+async function connect(acc, quick) {
   openAccount(acc);
+  // A playlist is its own sign-in. With one saved on this PC nobody waits for the download when Orbyt starts: the
+  // window shows the saved one and asks for a fresh one behind it (renderer/features/refresh.js).
+  if (quick && typeof xt.loadSaved === 'function') await xt.loadSaved();
   try { return { account: { ...(await xt.auth()), name: accountName(acc) }, offline: false, caps: xt.caps }; }
   catch (e) { return { account: { ...xt.accountInfo(), name: accountName(acc) }, offline: true, error: e.message, caps: xt.caps }; }
 }
@@ -725,7 +728,7 @@ handle('auth:restore', async () => {
   const acc = st.list.find((x) => x.id === st.active) || st.list[0];
   if (!acc) return null;
   st.active = acc.id;
-  return connect(acc);
+  return connect(acc, true);
 });
 
 // input.type: 'xtream' { server, username, password } (server may also be a full M3U/get.php link with credentials),
@@ -773,7 +776,7 @@ handle('accounts:switch', async (id) => {
   if (!acc) throw new Error('That account no longer exists.');
   closePlayer();
   st.active = id; saveStore();
-  return connect(acc);
+  return connect(acc, true);
 });
 handle('accounts:rename', (id, name) => {
   const acc = loadStore().list.find((x) => x.id === id);

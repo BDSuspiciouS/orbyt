@@ -31,11 +31,11 @@
 @keyframes beat { 0%, 60%, 100% { transform: scale(1); } 30% { transform: scale(1.18); } }
 
 /* ---------- fields ---------- */
-.input, .field, .login-card input, .search-field input, .cats-head input { height: 44px; padding: 0 14px; border-radius: var(--r-sm); background: rgba(0, 0, 0, .3); border: 1px solid var(--stroke-2); outline: none; color: var(--ink);
+.input, .field, .search-field input, .cats-head input { height: 44px; padding: 0 14px; border-radius: var(--r-sm); background: rgba(0, 0, 0, .3); border: 1px solid var(--stroke-2); outline: none; color: var(--ink);
   transition: border-color var(--t-2), box-shadow var(--t-2), background var(--t-2); user-select: text; min-width: 0; }
-.input::placeholder, .login-card input::placeholder, .search-field input::placeholder, .cats-head input::placeholder { color: var(--ink-4); }
-.input:hover, .login-card input:hover, .search-field input:hover, .cats-head input:hover { border-color: var(--stroke-3); }
-.input:focus, .login-card input:focus, .search-field input:focus, .cats-head input:focus { border-color: rgba(255, 255, 255, .6); box-shadow: 0 0 0 4px rgb(from var(--accent) r g b / .26); background: rgba(0, 0, 0, .42); }
+.input::placeholder, .search-field input::placeholder, .cats-head input::placeholder { color: var(--ink-4); }
+.input:hover, .search-field input:hover, .cats-head input:hover { border-color: var(--stroke-3); }
+.input:focus, .search-field input:focus, .cats-head input:focus { border-color: rgba(255, 255, 255, .6); box-shadow: 0 0 0 4px rgb(from var(--accent) r g b / .26); background: rgba(0, 0, 0, .42); }
 .input.small { height: 34px; font-size: 13px; border-radius: 10px; }
 .search-field { position: relative; }
 .search-field svg { position: absolute; left: 13px; top: 50%; transform: translateY(-50%); width: 16px; height: 16px; color: var(--ink-3); pointer-events: none; }

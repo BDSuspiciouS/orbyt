@@ -309,6 +309,21 @@ class M3u {
     fs.writeFile(f + '.tmp', JSON.stringify(m), (err) => { if (!err) fs.rename(f + '.tmp', f, () => {}); });
   }
 
+  // The playlist as it was last saved on this PC, however old. Orbyt shows it at once when it starts and fetches a
+  // fresh one behind what you are looking at. Says when it was saved, or 0 when there is nothing it can use.
+  async loadSaved() {
+    if (this.model) return this.savedAt || this.loadedAt;
+    try {
+      const [st, text] = await Promise.all([fs.promises.stat(this.cacheFile), fs.promises.readFile(this.cacheFile, 'utf8')]);
+      const m = JSON.parse(text);
+      if (!m || m.v !== MODEL_VERSION || !Array.isArray(m.live) || !Array.isArray(m.vod) || !Array.isArray(m.eps)) return 0;
+      if (this.model) return this.savedAt || this.loadedAt; // a fresh one came in while the file was being read
+      this.setModel(m);
+      this.savedAt = st.mtimeMs;
+      return this.savedAt;
+    } catch { return 0; }
+  }
+
   async download() {
     let buf;
     if (this.url) {
@@ -350,6 +365,7 @@ class M3u {
       this.downloaded = false;
       if (!m) { m = await this.download(); this.downloaded = true; this.writeCache(m); }
       this.setModel(m);
+      this.savedAt = 0;
       return m;
     })().finally(() => { this.loading = null; });
     return this.loading;

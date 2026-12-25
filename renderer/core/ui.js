@@ -48,6 +48,9 @@ function channelActions(channel) {
 // A screen calls onLeave() for anything it starts (timers, observers); it runs when you go somewhere else.
 const leaveFns = [];
 function onLeave(fn) { leaveFns.push(fn); }
+// beforeView(fn): fn(view) runs every time a screen is about to be drawn, after the one before it was left.
+const viewFns = [];
+function beforeView(fn) { viewFns.push(fn); }
 
 // ---------- dialogs ----------
 // Every dialog gets a card of its own, so a slow answer for a dialog you already closed cannot draw

@@ -116,6 +116,7 @@ const Loading = {
 };
 const calmMotion = () => pref('look.lite', false) || matchMedia('(prefers-reduced-motion: reduce)').matches;
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+const LISTS_OLD = 6 * 3600e3; // saved lists older than this are fetched again, behind what you are looking at
 
 let loadRun = 0;
 async function loadAll(force) {
@@ -128,12 +129,12 @@ async function loadAll(force) {
     const k = kinds.find((x) => waiting.has(x));
     $('#loading-text').textContent = k ? { live: 'Getting your channels…', vod: 'Getting your movies…', series: 'Getting your series…' }[k] : 'Almost there…';
   };
-  let savedAt = 0, answered = false;
+  let savedAt = 0, oldest = 0, answered = false;
   const raw = {}, cats = {};
   const useSaved = async (k) => {
     const s = await orbyt.x('login.saved', k).catch(() => null);
-    if (!s) return false;
-    raw[k] = s.list; cats[k] = s.cats; savedAt = Math.max(savedAt, s.at || 0);
+    if (!s || !Array.isArray(s.list) || !Array.isArray(s.cats)) return false;
+    raw[k] = s.list; cats[k] = s.cats; savedAt = Math.max(savedAt, s.at || 0); oldest = Math.min(oldest || Infinity, s.at || 1);
     return true;
   };
   const guide = async (list) => { // the programmes of the first channels, so the first screen is not empty; nobody waits long for it
@@ -145,8 +146,10 @@ async function loadAll(force) {
   await Promise.all(kinds.map(async (k) => {
     Sky.set(k, 'busy');
     if (k !== 'live' && S.caps[k] === false) { cats[k] = []; raw[k] = []; }
-    // Without a connection every request would first wait for its time to run out: take what is saved right away.
-    else if (!(S.offline && !force && await useSaved(k))) {
+    // What is saved on this PC shows at once, however old: nobody waits for the provider when Orbyt starts. Lists
+    // from an earlier day are fetched again behind what you are looking at (see the end of this function). And
+    // without a connection every request would first wait for its time to run out.
+    else if (force || !(await useSaved(k))) {
       try { [cats[k], raw[k]] = await Promise.all([orbyt.categories(k, force), orbyt.list(k, force)]); answered = true; }
       catch {
         failed.push(k);
@@ -208,8 +211,10 @@ async function loadAll(force) {
   if ((S.view === 'vod' || S.view === 'series') && !S.raw[S.view].length) S.view = 'home';
   show('shell');
   go(S.wantView || S.view || 'home');
-  S.loadedAt = Date.now();
+  S.shownAt = Date.now();
+  S.loadedAt = oldest && oldest < S.shownAt ? oldest : S.shownAt;
   checkExpiry();
+  if (!S.offline && S.shownAt - S.loadedAt > LISTS_OLD) setTimeout(() => { if (turn === loadRun) quietRefresh(true); }, 1500);
   if (S.offline) toast(S.offline === 'refused' ? 'Your provider does not let this account in right now. You see your saved lists.' : savedAt ? `Your provider cannot be reached right now. You see the lists saved on ${shortDay(savedAt)}.` : 'Your provider cannot be reached right now. You see your saved lists.');
   else if (failed.length) toast(`Your ${failed.map((k) => words[k]).join(' and ')} could not be refreshed. Try again in a few minutes.`, true);
   if (choose) { setTimeout(() => openCatManager('live', true), 250); return; }

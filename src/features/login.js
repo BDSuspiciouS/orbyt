@@ -119,18 +119,25 @@ exports.register = (ctx) => {
       try { const [st, text] = await Promise.all([fs.promises.stat(f), fs.promises.readFile(f, 'utf8')]); return { at: st.mtimeMs, data: JSON.parse(text) }; } catch { return null; }
     };
     if (s.type === 'm3u') {
-      if (!s.model) {
-        const m = await load(s.cacheFile);
-        if (!m || !m.data || !Array.isArray(m.data.live)) return null;
-        if (!s.model) { s.setModel(m.data); s.savedAt = m.at; }
-      }
-      return { cats: s.cats[kind] || [], list: s.pub[kind] || [], at: s.savedAt || s.loadedAt };
+      const at = await s.loadSaved();
+      return at ? { cats: s.cats[kind] || [], list: s.pub[kind] || [], at } : null;
     }
+    // What the provider client already holds is never older than the file (a fresh list is in memory before it is on disk).
+    const held = s.mem['list_' + kind], heldCats = s.mem['cat_' + kind];
+    if (held && Array.isArray(held.data)) return { cats: (heldCats && Array.isArray(heldCats.data) && heldCats.data) || [], list: held.data, at: held.at || held.t };
     const [cats, list] = await Promise.all([load(s.cacheFile('cat_' + kind)), load(s.cacheFile('list_' + kind))]);
     if (!list || !Array.isArray(list.data)) return null;
+    if (s !== ctx.source) return null; // another account was opened while the files were being read
     // the provider client goes on with the same lists until they are fetched again
-    s.mem['list_' + kind] = { t: Date.now(), data: list.data };
-    if (cats && Array.isArray(cats.data)) s.mem['cat_' + kind] = { t: Date.now(), data: cats.data };
+    s.mem['list_' + kind] = { t: Date.now(), data: list.data, at: list.at };
+    if (cats && Array.isArray(cats.data)) s.mem['cat_' + kind] = { t: Date.now(), data: cats.data, at: cats.at };
+    // A portal plays a title by the command that came with its list: that is saved next to it. And whether it has
+    // catch-up shows in the channels.
+    if (s.cmds && kind !== 'series' && !s.cmds[kind]) {
+      const c = await load(s.cacheFile('cmd_' + kind));
+      if (c && c.data && typeof c.data === 'object' && !Array.isArray(c.data) && !s.cmds[kind]) s.cmds[kind] = c.data;
+    }
+    if (s.cmds && kind === 'live' && s.caps) s.caps.catchup = list.data.some((x) => x && x.archive);
     return { cats: (cats && cats.data) || [], list: list.data, at: list.at };
   });
 };
