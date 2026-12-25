@@ -64,8 +64,8 @@ function guideActs(c, p, now = Date.now()) {
   if (p.start <= now) return [{ a: 'watch', label: 'Watch', icon: I.play }, c.archive ? { a: 'over', label: 'Start over', icon: I.startOver } : null, record].filter(Boolean);
   const rem = hasReminder(c.id, p.start), plan = recScheduled(c.id, p.start);
   return [
-    { a: 'rem', label: rem ? 'Reminder set' : 'Remind me', icon: rem ? I.check : I.bell, on: rem ? 'rem' : '' },
-    { a: 'plan', label: plan ? 'Recording planned' : 'Record', icon: I.rec, on: plan ? 'plan' : '' },
+    { a: 'rem', label: rem ? 'Reminder set' : 'Remind me', icon: rem ? I.check : I.bell, on: rem ? 'rem' : '', tip: rem ? 'Remove reminder' : '' },
+    { a: 'plan', label: plan ? 'Recording planned' : 'Record', icon: I.rec, on: plan ? 'plan' : '', tip: plan ? 'Cancel recording' : '' },
     { a: 'watch', label: 'Watch channel now', icon: I.play },
   ];
 }
@@ -158,6 +158,7 @@ function Guide() {
     const changed = chW !== M.chW || rowH !== M.rowH || ppm !== M.ppm;
     Object.assign(M, { chW, rowH, ppm, vw, vh });
     G.ppm = ppm;
+    qIn.placeholder = T(root.clientWidth < 860 ? 'Programme…' : 'Find a programme…'); // the short one fits the narrow field
     root.style.setProperty('--ch-w', chW + 'px'); root.style.setProperty('--row-h', rowH + 'px'); root.style.setProperty('--ruler-h', M.rulerH + 'px');
     return changed;
   }
@@ -277,8 +278,9 @@ function Guide() {
     if (find.q && titleHit(p)) cls += ' hit';
     if (selKey === String(p.start)) cls += ' cur';
     const times = p._t || (p._t = `${guideClock(p.start)} – ${guideClock(p.end)}`);
+    const when = w - 22 - (cls.includes(' cu') || cls.includes(' rem') || cls.includes(' recs') ? 19 : 0) < times.length * 5.8 ? guideClock(p.start) : times; // too narrow for both times: the start says enough, never half a time
     const name = p.title ? `<b translate="no">${esc(p.title)}</b>` : '<b>No title</b>';
-    return `<button class="g-prog${cls}" data-s="${p.start}" tabindex="-1" style="${pos}" title="${p.title ? esc(p.title) + ' · ' : ''}${times}">${live ? `<i class="g-el" style="width:${Math.max(0, x(now) - l).toFixed(1)}px"></i>` : ''}${w < 40 ? '' : `<span class="g-lab">${name}<small>${times}${marks}</small></span>`}</button>`;
+    return `<button class="g-prog${cls}" data-s="${p.start}" tabindex="-1" style="${pos}" title="${p.title ? esc(p.title) + ' · ' : ''}${times}">${live ? `<i class="g-el" style="width:${Math.max(0, x(now) - l).toFixed(1)}px"></i>` : ''}${w < 40 ? '' : `<span class="g-lab">${name}<small>${when}${marks}</small></span>`}</button>`;
   }
   function paintLane(el, fresh) {
     const c = el._c, lane = laneOf(el), now = Date.now();
@@ -511,7 +513,7 @@ function Guide() {
 
   // ----- asking for guide data: the rows you see first, a few at a time, and never the same one twice at once -----
   const xtream = (S.caps && S.caps.type) === 'xtream'; // Xtream answers per channel; the others have the whole guide at hand
-  const BATCH = xtream ? 6 : 48, MAXF = xtream ? 2 : 1, AHEAD = xtream ? 3 : 24, SNAP = 6 * G_HOUR, STALE = 30 * G_MIN;
+  const BATCH = xtream ? 6 : 48, MAXF = xtream ? 2 : 1, AHEAD = xtream ? 3 : 24, SNAP = 6 * G_HOUR, STALE = 30 * G_MIN, EMPTY = 3 * G_MIN;
   const asking = new Set();
   let inflight = 0, loadT = 0, probed = !!G.extent || (!xtream && (S.caps && S.caps.type) !== 'm3u'); // a portal answers that question slowly: leave it
   function scheduleLoad(ms = 110) { clearTimeout(loadT); loadT = setTimeout(load, ms); }
@@ -529,7 +531,9 @@ function Guide() {
       for (const i of order) {
         const id = chans[i].id, e = store.get(id);
         if (asking.has(id)) continue;
-        if (!e || !covered(e, lo, hi) || now - e.at > (e.err ? 20000 : STALE)) ids.push(id); // a failed request is tried again soon
+        const empty = e && !e.list.length, old = e && now - e.at > (e.err ? 20000 : empty ? EMPTY : STALE);
+        if (old && (e.err || empty)) guideCache.delete(id); // a provider that was away for a moment also answers "nothing": ask again soon
+        if (!e || !covered(e, lo, hi) || old) ids.push(id);
         if (ids.length >= BATCH) break;
       }
       if (!ids.length) return;
@@ -596,7 +600,7 @@ function Guide() {
       const left = x(it.e) - GAP - vl;
       if (left <= 0 || it.k === 'wait') continue;
       const cell = cellOf(el, it);
-      if (cell) { cell.style.setProperty('--tv', (left < 46 ? 0 : left - 22).toFixed(0) + 'px'); tight.push(cell); }
+      if (cell) { cell.style.setProperty('--tv', (left < 46 ? 0 : left - 22).toFixed(0) + 'px'); cell.classList.toggle('cut', left < 100); tight.push(cell); } // no room for a whole time: only the title
       break;
     }
   }
@@ -612,7 +616,7 @@ function Guide() {
     }
     ensureTab(); // Tab lands on something you can see
   }
-  function loosen() { for (const cell of tight) cell.style.removeProperty('--tv'); tight.length = 0; }
+  function loosen() { for (const cell of tight) { cell.style.removeProperty('--tv'); cell.classList.remove('cut'); } tight.length = 0; }
 
   // ----- scrolling -----
   let raf = 0, lastTop = 0;
@@ -899,7 +903,7 @@ function Guide() {
     const r = btn.getBoundingClientRect();
     const el = h(`<div class="ctx g-menu" role="menu" style="left:${Math.round(r.left)}px;top:${Math.round(r.bottom + 8)}px;max-height:${Math.max(180, Math.round(innerHeight - r.bottom - 24))}px">${cats.length + lists.length > 9 ? `<div class="g-menu-q">${I.search}<input placeholder="Find a category…" spellcheck="false" aria-label="Find a category"></div>` : ''}<div class="g-menu-list"></div></div>`);
     const listEl = $('.g-menu-list', el), input = $('input', el);
-    const item = (id, name, n, icon, real, cc) => `<button role="menuitemradio" aria-checked="${cur === String(id)}" class="${cur === String(id) ? 'on' : ''}" data-v="${esc(id)}">${icon}${cc ? `<span class="cc" translate="no">${esc(cc)}</span>` : ''}<span${real ? ' translate="no"' : ''}>${esc(name)}</span><em>${n}</em><i class="ck">${cur === String(id) ? I.check : ''}</i></button>`;
+    const item = (id, name, n, icon, real, cc) => `<button role="menuitemradio" aria-checked="${cur === String(id)}" class="${cur === String(id) ? 'on' : ''}" data-v="${esc(id)}">${icon}${cc ? `<span class="cc" translate="no">${esc(cc)}</span>` : ''}<span${real ? ' translate="no"' : ''}>${esc(name)}</span><em>${n}</em><i class="g-ck">${cur === String(id) ? I.check : ''}</i></button>`;
     const draw = (q) => {
       const hit = (name) => !q || norm(name).includes(q);
       let html = '';
@@ -994,13 +998,15 @@ function Guide() {
   });
 
   // ----- the clock: the line moves, programmes start and end, the guide grows and gets fresh -----
+  let ticked = 0;
   function tick() {
     if (!root.isConnected || !started) return;
     const now = Date.now();
     if (guideMidnight(now) !== today) { today = guideMidnight(now); drawDays(); syncHead(true); }
     placeNow(now);
+    const setBack = now < ticked; ticked = now; // the PC's clock was set back: what had ended may be on again
     for (const el of rows.values()) {
-      if (el._edge <= now) paintLane(el);
+      if (setBack || el._edge <= now) paintLane(el);
       else if (el._fill && el._fill.isConnected) el._fill.style.width = Math.max(0, x(now) - parseFloat(el._fill.parentNode.style.left)).toFixed(1) + 'px';
     }
     tickPanel(now);

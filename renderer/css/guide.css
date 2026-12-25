@@ -6,8 +6,9 @@
 
 /* ---------- the programme in focus, and the picture ---------- */
 .g-top { position: relative; flex: none; height: 170px; display: flex; gap: 28px; padding-left: 8px; isolation: isolate; transition: --c 1s var(--ease); }
-.g-top::before { content: ""; position: absolute; inset: -40px -28px -24px -40px; z-index: -1; pointer-events: none;
-  background: radial-gradient(56% 130% at 90% 36%, rgb(from var(--c) r g b / .2), transparent 72%); }
+/* the light behind the picture; it is gone before it reaches an edge, so it never ends in a line */
+.g-top::before { content: ""; position: absolute; inset: -6px -28px -72px -40px; z-index: -1; pointer-events: none;
+  background: radial-gradient(52% 100% at 90% 42%, rgb(from var(--c) r g b / .24), transparent 74%); mask-image: linear-gradient(transparent, #000 34%, #000 52%, transparent); }
 .g-info { flex: 1; min-width: 0; display: flex; flex-direction: column; container: ginfo / inline-size; }
 .g-eye { flex: none; height: 20px; display: flex; align-items: center; gap: 8px; min-width: 0; font: 700 var(--fs-1) var(--font); letter-spacing: .12em; text-transform: uppercase; color: var(--ink-2); white-space: nowrap; }
 .g-eye-logo { width: 20px; height: 20px; flex: none; border-radius: var(--r-xs); display: grid; place-items: center; overflow: hidden; background: var(--fill-2); }
@@ -76,7 +77,7 @@
 .g-days.more-l { mask-image: linear-gradient(90deg, transparent, #000 28px); }
 .g-days.more-r { mask-image: linear-gradient(270deg, transparent, #000 28px); }
 .g-days.more-l.more-r { mask-image: linear-gradient(90deg, transparent, #000 28px, #000 calc(100% - 28px), transparent); }
-.g-filter { flex: 0 1 auto; min-width: 104px; max-width: 230px; }
+.g-filter { flex: none; min-width: 104px; max-width: 230px; }
 .g-filter .t { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .g-filter svg:last-child { width: 12px; height: 12px; margin-right: -3px; color: var(--ink-3); }
 .g-find { flex: none; }
@@ -149,7 +150,7 @@
 .g-lab small { margin-top: 2px; font: 500 var(--fs-1)/1.35 var(--font); color: var(--ink-3); font-variant-numeric: tabular-nums; }
 .g-prog.tight .g-lab { margin-left: 8px; }
 .g-prog.tight .g-lab b { max-width: min(calc(var(--tw) + 6px), var(--tv, 9999px)); font-size: var(--fs-2); }
-.g-prog.tight small { display: none; }
+.g-prog.tight small, .g-prog.cut small { display: none; }
 /* earlier today: dimmed, a step brighter where you can still play it */
 .g-prog.past { background: rgb(from var(--ink) r g b / .022); box-shadow: none; color: var(--ink-3); }
 .g-prog.past b { font-weight: 500; }
@@ -221,8 +222,8 @@
 .g-menu button .cc { flex: none; height: 18px; padding: 0 5px; border-radius: 5px; display: inline-flex; align-items: center; background: var(--fill-2); font: 700 10px var(--font); letter-spacing: .05em; color: var(--ink-2); }
 .g-menu button em { flex: none; font-style: normal; font-size: var(--fs-1); color: var(--ink-3); font-variant-numeric: tabular-nums; }
 .g-menu button.on { background: var(--fill-2); color: var(--ink); }
-.g-menu button .ck { flex: none; width: 16px; height: 16px; display: grid; place-items: center; }
-.g-menu button .ck svg { color: var(--ink); }
+.g-menu button .g-ck { flex: none; width: 16px; height: 16px; display: grid; place-items: center; }
+.g-menu button .g-ck svg { color: var(--ink); }
 .g-menu button:focus-visible { outline-offset: -2px; }
 .g-menu-none { padding: 18px 12px; font-size: var(--fs-2); color: var(--ink-3); text-align: center; }
 
@@ -282,8 +283,12 @@
   .g-find input:focus, .g-find.has input { width: 260px; }
   .g-filter { max-width: 150px; }
 }
-/* the panel got narrow: the main action keeps its words, the others become their icon */
-@container ginfo (max-width: 640px) {
+/* the panel got narrow: the first two actions keep their words, then only the main one; the rest become their icon */
+@container ginfo (max-width: 560px) {
+  .g-acts .btn:nth-child(n + 3) { width: 36px; padding: 0; }
+  .g-acts .btn:nth-child(n + 3) span { display: none; }
+}
+@container ginfo (max-width: 400px) {
   .g-acts .btn:not(.primary) { width: 36px; padding: 0; }
   .g-acts .btn:not(.primary) span { display: none; }
 }
