@@ -167,9 +167,10 @@ const settingsParts = (() => {
         catch (e) { cur = before; paint(); toast(e.message, true); }
       } })));
       // the menu hangs under the button, with its right edge on the button's; above it when there is no room below
+      menu.style.transition = 'none';   // with less motion everything has a very short transition, and a place that is still changing is measured wrong
       const w = menu.offsetWidth, hgt = menu.offsetHeight;
       menu.style.left = Math.max(10, Math.min(at.right - w, innerWidth - 10 - w)) + 'px';
-      if (at.bottom + 6 + hgt > innerHeight - 10 && at.top - 6 - hgt >= 10) menu.style.top = (at.top - 6 - hgt) + 'px';
+      if (at.bottom + 6 + hgt > innerHeight - 10) menu.style.top = (at.top - 6 - hgt >= 10 ? at.top - 6 - hgt : Math.max(10, innerHeight - 10 - hgt)) + 'px';
       const items = $$('button', menu);
       // The menu's own keys do not move TV mode's frame along and cannot be pressed with a gamepad, so this
       // listener goes first and does both.
@@ -360,7 +361,7 @@ const settingsParts = (() => {
     const paint = () => { const now = THEMES.includes(pref('look.theme', 'aurora')) ? pref('look.theme', 'aurora') : 'aurora'; for (const b of grid.children) b.setAttribute('aria-pressed', b.dataset.theme === now ? 'true' : 'false'); };
     for (const id of THEMES) {
       const c = themeColours(id);
-      const b = h(`<button class="set-theme" type="button"><span class="sw" aria-hidden="true"><i></i><u>${I.check}</u></span><b translate="no"></b></button>`);
+      const b = h(`<button class="set-theme" type="button"><span class="sw" aria-hidden="true"><i class="p-rail"></i><i class="p-card"></i><i class="p-go"></i><i class="p-tile"></i><i class="p-tile"></i><i class="p-tile"></i><u>${I.check}</u></span><b translate="no"></b></button>`);
       b.dataset.theme = id;
       for (const [k, v] of [['--c1', c['--accent']], ['--c2', c['--accent-2']], ['--c3', c['--accent-3']]]) if (v) b.style.setProperty(k, v);
       $('b', b).textContent = named('Theme: ', id[0].toUpperCase() + id.slice(1));
@@ -381,6 +382,10 @@ const settingsParts = (() => {
       save: (v) => { setPref('look.lite', v); } });
     const tint = switchRow('Light follows what you look at', '', { on: pref('look.tint', true), keys: 'ambient glow artwork colour sfeerlicht gloed', save: (v) => { setPref('look.tint', v); } });
     tintText();
+    // The look can also change from somewhere else while this is open (a command in the search bar): show what is true.
+    const eye = new MutationObserver(() => { paint(); black.set(pref('look.black', false)); lite.set(pref('look.lite', false)); tint.set(pref('look.tint', true)); tintText(); });
+    eye.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'data-black', 'data-lite'] });
+    onLeave(() => eye.disconnect());
     box.append(group(theme), group(black, lite, tint));
   }
 
@@ -388,7 +393,7 @@ const settingsParts = (() => {
   const PLAYER_KEYS = [['Space', 'Play or pause'], ['F', 'Full screen on or off (a double-click does the same)'], ['↑|↓', 'Previous or next channel on live TV, volume in a film'],
     ['←|→', 'Back or forward 10 seconds (with Shift: 1 minute)'], ['PgUp|PgDn', 'Previous or next channel or episode'], ['0–9', 'Type a channel number'], ['R', 'Back to the previous channel'],
     ['L', 'Channel or episode list'], ['A', 'Sound and subtitles'], ['M', 'Sound off or on'], ['P', 'Picture, speed, sync and sleep timer'], ['I', 'Details of the stream'],
-    ['S', 'Take a screenshot (saved in Pictures\\Orbyt)'], ['[|]', 'Slower or faster (films and series)'], ['Ctrl+R', 'Record'], ['N', 'Mini player'], ['V', 'Multiview'], ['Esc', 'Back, or leave the player']];
+    ['S', 'Take a screenshot (saved in Pictures\\Orbyt)'], ['[|]', 'Slower or faster (films and series)'], ['Ctrl+R', 'Record'], ['N', 'Keep watching while you browse'], ['O', 'Float above other programs'], ['V', 'Multiview: up to four channels at once'], ['Esc', 'Back, or leave the player']];
   const APP_KEYS = [['Ctrl+K', 'Search everything in Orbyt'], ['F10', 'TV mode on or off'], ['Esc', 'Close what is open']];
   const PAD_KEYS = [['D-pad or stick', 'Move around'], ['A', 'Choose'], ['B', 'Back'], ['X', 'Play or pause'], ['Y', 'Menu for what is in focus'], ['LB|RB', 'Previous or next channel'], ['Start', 'TV mode on or off']];
   function playbackSection(box) {
@@ -404,6 +409,9 @@ const settingsParts = (() => {
         switchRow('Let the graphics card play video', 'Keeps 4K and HDR smooth and your PC quiet; switch it off only when the picture shows errors.', { note: true, on: s.hwdec !== false,
           keys: 'hardware decoding hwdec gpu hevc videokaart grafische kaart', save: (v) => savePlay('hwdec', v) }),
       ),
+      group(
+        switchRow('Keep the picture when Orbyt is minimised', 'The picture floats in a small window above your other programs while Orbyt sits in the taskbar.', { on: pref('float.onMinimize', true) !== false,
+          keys: 'float floating pip picture in picture taskbar minimize always on top zwevend zweven taakbalk klein venster', save: (v) => setPref('float.onMinimize', v) })),
       cap('Keys in the player'), keyTable(PLAYER_KEYS, 'key keys shortcut keyboard hotkey toets toetsen sneltoets toetsenbord'),
       cap('Keys anywhere in Orbyt'), keyTable(APP_KEYS, 'key keys shortcut keyboard hotkey toets toetsen sneltoets toetsenbord'),
     );
