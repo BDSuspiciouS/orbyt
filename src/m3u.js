@@ -280,6 +280,7 @@ class M3u {
     if (!src && !this.file && c.file) this.file = String(c.file).trim();
     this.url = src;
     if (!this.url && !this.file) throw new Error('Enter a playlist link or choose a playlist file.');
+    if (this.file && !localOk(this.file)) throw new Error('Orbyt reads a playlist from a link, or from a file on a drive of this PC.');
     if (this.url && !/^https?:\/\//i.test(this.url)) this.url = 'http://' + this.url;
     this.source = this.url || this.file;
     this.key = crypto.createHash('sha1').update(this.source).digest('hex').slice(0, 12);

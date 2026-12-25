@@ -44,6 +44,7 @@ kbd { font: 600 10.5px var(--font); color: var(--ink-3); padding: 3px 7px; borde
 .top-right { flex: 1 1 0; min-width: 0; display: flex; justify-content: flex-end; align-items: center; gap: 12px; }
 .top-right > * { -webkit-app-region: no-drag; }
 #top-extras { display: flex; align-items: center; gap: 8px; }
+@media (max-width: 920px) { .brand { flex: 0 0 auto; margin-right: 16px; } } /* TV mode in a small window: the name gives its room to what is playing */
 .clock { font: 600 13px var(--display); color: var(--ink-2); font-variant-numeric: tabular-nums; -webkit-app-region: drag !important; }
 .avatar { width: 28px; height: 28px; border-radius: 50%; background: var(--grad); font: 700 12px var(--display); color: var(--on-accent); display: grid; place-items: center; flex: none;
   box-shadow: 0 0 0 2px rgba(255, 255, 255, .1); transition: box-shadow var(--t-2), transform .5s var(--spring); }
@@ -68,14 +69,14 @@ kbd { font: 600 10.5px var(--font); color: var(--ink-3); padding: 3px 7px; borde
 @keyframes rise { from { opacity: 0; transform: translateY(16px) scale(.985); } }
 
 /* ---------- rail ---------- */
-#rail { position: fixed; left: 12px; top: calc(var(--top-h) + 8px); bottom: 12px; width: var(--rail-w); z-index: 30; border-radius: 26px; padding: 10px 8px;
+#rail { --rail-item: 56px; position: fixed; left: 12px; top: calc(var(--top-h) + 8px); bottom: 12px; width: var(--rail-w); z-index: 30; border-radius: 26px; padding: 10px 8px;
   display: flex; flex-direction: column; gap: 4px; background: var(--glass); border: 1px solid var(--stroke);
   box-shadow: var(--hi), 0 24px 60px -20px rgba(0, 0, 0, .7); backdrop-filter: var(--blur); overflow: hidden auto; scrollbar-width: none; }
 #rail::-webkit-scrollbar { display: none; }
-#rail .ind { position: absolute; left: 8px; top: 0; width: 56px; height: 56px; border-radius: 18px; z-index: 0; pointer-events: none;
+#rail .ind { position: absolute; left: 8px; top: 0; width: 56px; height: var(--rail-item); border-radius: 18px; z-index: 0; pointer-events: none;
   background: linear-gradient(180deg, rgba(255, 255, 255, .13), rgba(255, 255, 255, .055));
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, .16), 0 8px 24px -8px rgb(from var(--amb-1) r g b / .7); transition: transform .62s var(--spring), opacity var(--t-2); }
-#rail button { position: relative; z-index: 1; flex: none; height: 56px; border-radius: 18px; display: grid; place-items: center; align-content: center; gap: 4px; color: var(--ink-3); transition: color var(--t-2); }
+#rail button { position: relative; z-index: 1; flex: 0 1 auto; height: var(--rail-item); min-height: 38px; border-radius: 18px; display: grid; place-items: center; align-content: center; gap: 4px; color: var(--ink-3); transition: color var(--t-2); }
 #rail button span { font-size: 9.5px; font-weight: 600; letter-spacing: -.01em; white-space: nowrap; }
 #rail button svg { width: 21px; height: 21px; transition: transform .5s var(--spring); }
 #rail button:hover { color: var(--ink); }
@@ -84,6 +85,13 @@ kbd { font: 600 10.5px var(--font); color: var(--ink-3); padding: 3px 7px; borde
 #rail button.active { color: #fff; }
 #rail button:focus-visible { outline-offset: -2px; }
 #rail .spacer { flex: 1; min-height: 8px; }
+/* A low window, or TV mode in a small one: the rail gets tighter before its last item falls off the bottom. */
+@media (max-height: 720px) { #rail { --rail-item: 50px; gap: 2px; } }
+@media (max-height: 620px) { #rail { --rail-item: 46px; padding-block: 8px; } #rail button { gap: 2px; } }
+@media (max-height: 540px) {
+  #rail { --rail-item: 40px; }
+  #rail button span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } /* the name stays for screen readers and in the tooltip */
+}
 #rail .badge-dot { position: absolute; right: 12px; top: 9px; width: 8px; height: 8px; border-radius: 50%; background: var(--live); box-shadow: 0 0 0 2px #14151f; }
 
 /* ---------- where screens appear ---------- */
@@ -92,6 +100,10 @@ kbd { font: 600 10.5px var(--font); color: var(--ink-3); padding: 3px 7px; borde
 @keyframes view-in { from { opacity: 0; transform: translateY(10px); } }
 .scroll { overflow-y: auto; overflow-x: hidden; }
 .view.scroll, #page > .page { padding: 8px var(--pad) 70px 12px; }
+/* The picture in the corner: every scrolling screen keeps room under its last rows, so nothing stays behind it. */
+body.has-mini { --mini-room: calc(clamp(320px, 32vw, 460px) * .5625 + 44px); }
+body.has-mini.tv { --mini-room: calc(clamp(246px, 32vw, 354px) * .5625 + 34px); }
+body.has-mini .view.scroll { padding-bottom: var(--mini-room); scroll-padding-bottom: var(--mini-room); }
 /* content slips away under the top bar instead of being cut by it */
 .view.scroll, .view .fade-top { mask-image: linear-gradient(to bottom, transparent 0, #000 22px); }
 /* a page (a film, a series) slides over the screen you came from, which keeps its place underneath */

@@ -66,7 +66,7 @@ function openModal(html, opts = {}) {
   m.classList.remove('hidden');
   requestAnimationFrame(() => {
     if (!card.isConnected || card.contains(document.activeElement)) return;
-    (card.querySelector('[autofocus], input:not([type=hidden]), .btn.primary, button:not(.m-close)') || card).focus({ preventScroll: true });
+    (card.querySelector('[autofocus]') || card.querySelector('input:not([type=hidden]), .btn.primary, button:not(.m-close)') || card).focus({ preventScroll: true });
   });
   return card;
 }

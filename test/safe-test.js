@@ -151,6 +151,9 @@ const { loadXmltv } = require('../src/xmltv');
     assert.strictEqual(await m.streamUrl('live', 1), 'http://live.example/1.ts');
     await assert.rejects(() => m.streamUrl('live', 2), /does not open/);
     await assert.rejects(() => m.streamUrl('live', 3), /does not open/);
+    for (const bad of ['\\\\attacker\\share\\x.m3u', '//attacker/share/x.m3u', 'lists\\x.m3u'])
+      assert.throws(() => new M3u({ type: 'm3u', file: bad }, path.join(tmp, 'cache3'), () => ''), /file on a drive of this PC/, bad);
+    assert.throws(() => new M3u({ type: 'm3u', url: 'file://attacker/share/x.m3u' }, path.join(tmp, 'cache3'), () => ''), /file on a drive of this PC/);
     const f = new M3u({ type: 'm3u', file: 'C:\\lists\\x.m3u' }, path.join(tmp, 'cache2'), () => '');
     f.ensure = async () => {};
     f.entry = () => ({ url: 'C:\\a.ts' });

@@ -1,4 +1,4 @@
-const { contextBridge, ipcRenderer } = require('electron');
+const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
 const call = async (ch, ...a) => {
   const r = await ipcRenderer.invoke(ch, ...a);
@@ -15,6 +15,7 @@ contextBridge.exposeInMainWorld('orbyt', {
   renameAccount: (id, name) => call('accounts:rename', id, name),
   removeAccount: (id) => call('accounts:remove', id),
   pickPlaylist: () => call('dialog:playlist'),
+  fileOf: (file) => { try { return webUtils.getPathForFile(file) || ''; } catch { return ''; } }, // where a dropped file lives on this PC
   parental: () => call('parental:status'),
   checkPin: (pin) => call('parental:check', pin),
   setPin: (o) => call('parental:setPin', o),

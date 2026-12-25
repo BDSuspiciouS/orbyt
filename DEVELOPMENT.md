@@ -75,6 +75,12 @@ function Sport() {
 
 `go(view)` empties `#view` and builds the screen again. Anything that must survive (a filter, a scroll
 position) lives in `S`. A page opened with `openPage()` lies over the screen, which keeps its place underneath.
+While the lists are still coming in, or while a sign-in screen is up, `go()` only remembers the wish and the
+screen opens when the app is back: a screen is never built before `S.byId` and `S.lists` exist.
+
+A screen that scrolls (`view scroll`) gets room under its last rows by itself while the picture sits in the
+corner (`body.has-mini`, `--mini-room`). Give anything that can take the focus near the bottom a
+`scroll-margin-bottom`, so it does not stop behind the picture.
 
 ### A feature
 
@@ -137,7 +143,8 @@ addSettings({ id: 'sport', title: 'Sport', icon: I.ball, order: 60, keywords: 'm
 
 ### Dialogs, pages, menus
 
-- `openModal(html, { size: 'small', onClose })` returns a fresh card each time. A reply that arrives late
+- `openModal(html, { size: 'small', onClose })` returns a fresh card each time. The focus goes to the element
+  with `autofocus`, otherwise to the first field or the main button. A reply that arrives late
   must check `card.isConnected` before drawing. A dialog that answers a question resolves in `onClose` too,
   so Esc and a click outside count as "no".
 - `openPage(elementOrHtml, { onClose })` for a full page (a film, a series); `closePage()` goes back.
@@ -251,6 +258,10 @@ Rules for what you draw there:
 - Keys: the overlay only has the keyboard in the full shape. Docked and in the corner the keys belong to the app.
 
 ### Nothing moves forever at full speed
+
+`steps()` is not enough for an endless animation of a custom property (`@property`): measured, the page still
+does work on every frame. Move such a thing with a slow timer that stops by itself (the planets on the sign-in
+screen step twice a second and stop when the app shows).
 
 A window that animates something on every frame keeps the whole compositor busy, also while the user is doing
 nothing: a quarter of a processor core per window, for a light that drifts. So:

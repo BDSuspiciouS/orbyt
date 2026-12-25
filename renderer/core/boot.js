@@ -432,9 +432,27 @@ const SignIn = {
     SignIn.reset();
     setAmbient(...((back && back.amb) || []));
     show('shell'); showChrome(true); Stage.run();
+    if (S.wantView) return go(S.wantView); // something asked for another screen meanwhile
     if (back && back.focus && back.focus.isConnected) back.focus.focus({ preventScroll: true });
   },
 };
+// A playlist file can simply be dropped on the sign-in screen.
+{
+  const scr = $('#login');
+  const withFile = (e) => !!e.dataTransfer && [...e.dataTransfer.types].includes('Files');
+  scr.addEventListener('dragover', (e) => { if (!withFile(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = SignIn.busy ? 'none' : 'copy'; scr.classList.toggle('si-drop', !SignIn.busy); });
+  scr.addEventListener('dragleave', (e) => { if (!scr.contains(e.relatedTarget)) scr.classList.remove('si-drop'); });
+  scr.addEventListener('drop', (e) => {
+    scr.classList.remove('si-drop');
+    if (!withFile(e)) return;
+    e.preventDefault();
+    if (SignIn.busy) return;
+    const file = e.dataTransfer.files[0], where = file ? orbyt.fileOf(file) : '';
+    if (!where) return;
+    if (!/\.(m3u8?|txt)$/i.test(where)) return SignIn.problem('That is not a playlist. A playlist file ends in .m3u or .m3u8.');
+    SignIn.setFile(where);
+  });
+}
 {
   const f = SignIn.form;
   f.onsubmit = (e) => { e.preventDefault(); SignIn.submit(); };
@@ -535,7 +553,7 @@ async function boot() {
   } catch {}
   try {
     const r = await orbyt.restore();
-    if (!r) return showLogin();
+    if (!r) return showLogin(await orbyt.x('accounts.trouble').catch(() => false) ? 'Orbyt could not read your saved accounts. Sign in again and your favourites and lists are back.' : '');
     useAccount(r);
     await loadAll();
   } catch (e) { showLogin(e.message); }

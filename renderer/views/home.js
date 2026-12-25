@@ -4,12 +4,12 @@
 // and so does anything your provider or your disk no longer has.
 function continueList() {
   const out = [], seen = new Set();
-  const recs = new Set((S.recs.done || []).map((r) => String(r.id)));
+  const recs = new Map((S.recs.done || []).map((r) => [String(r.id), r]));
   const entries = Object.entries(S.user.progress).filter(([, p]) => p && !p.done && p.pos > 30 && p.dur > 0).sort((a, b) => b[1].t - a[1].t);
   for (const [key, p] of entries) {
     if (p.kind === 'vod') { if (!S.byId.vod.has(p.id)) continue; }
     else if (p.kind === 'ep') { if (!S.byId.series.has(p.seriesId) || seen.has(p.seriesId)) continue; seen.add(p.seriesId); }
-    else if (p.kind === 'rec') { if (!recs.has(String(p.id))) continue; }
+    else if (p.kind === 'rec') { const r = recs.get(String(p.id)); if (!r || recSecret(r)) continue; }
     else continue;
     out.push({ key, ...p });
     if (out.length >= 20) break;

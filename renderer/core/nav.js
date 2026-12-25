@@ -36,12 +36,16 @@ function markRail() {
   $$('[data-view]', rail).forEach((b) => { const a = b.dataset.view === S.view; b.classList.toggle('active', a); if (a) { on = b; b.setAttribute('aria-current', 'page'); } else b.removeAttribute('aria-current'); });
   if (!ind) return;
   ind.style.opacity = on ? '1' : '0';
-  if (on) ind.style.transform = `translateY(${on.offsetTop}px)`;
+  if (on) { ind.style.transform = `translateY(${on.offsetTop}px)`; ind.style.height = on.offsetHeight + 'px'; }
 }
 $('#rail').addEventListener('click', (e) => { const b = e.target.closest('[data-view]'); if (b) go(b.dataset.view); });
 window.addEventListener('resize', debounce(markRail, 80));
 
 function go(view) {
+  // Nothing can be shown while the lists are still coming in or the sign-in screen is up: the wish is kept and
+  // opened as soon as the app is back.
+  if ($('#shell').classList.contains('hidden')) { if (VIEWS[view]) S.wantView = view; return; }
+  S.wantView = null;
   if (!VIEWS[view] || (RAIL.find((r) => r.view === view && r.show && !r.show())) || !may('view', view)) view = 'home';
   closeAllPages();
   for (const fn of leaveFns.splice(0)) { try { fn(); } catch {} }

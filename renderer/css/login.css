@@ -101,6 +101,7 @@ body:not(:has(#shell:not(.hidden))) :is(#cmd-btn, #acct-btn, #top-extras, #now-p
 .si-err { color: #ff9aa9; font-size: 13px; line-height: 1.45; text-wrap: pretty; }
 .si-f.bad .input { border-color: rgb(from var(--bad) r g b / .75); }
 .si-f.bad .input:focus { box-shadow: 0 0 0 4px rgb(from var(--bad) r g b / .24); }
+#login.si-drop .si-in.big .input { box-shadow: var(--hi), 0 0 0 4px rgb(from var(--accent) r g b / .42), 0 24px 60px -30px rgb(from var(--amb-1) r g b / .9); }
 .si-problem { display: flex; gap: 11px; padding: 13px 15px; border-radius: var(--r-md); background: rgb(from var(--bad) r g b / .12); box-shadow: inset 0 0 0 1px rgb(from var(--bad) r g b / .3); font-size: var(--fs-3); line-height: 1.45; }
 .si-problem svg { color: #ff9aa9; width: 19px; height: 19px; margin-top: 1px; }
 /* what Orbyt made of it */

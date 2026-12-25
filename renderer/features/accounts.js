@@ -207,7 +207,7 @@ async function loadAll(force) {
   clearTimeout(Loading.slow);
   if ((S.view === 'vod' || S.view === 'series') && !S.raw[S.view].length) S.view = 'home';
   show('shell');
-  go(S.view || 'home');
+  go(S.wantView || S.view || 'home');
   S.loadedAt = Date.now();
   checkExpiry();
   if (S.offline) toast(S.offline === 'refused' ? 'Your provider does not let this account in right now. You see your saved lists.' : savedAt ? `Your provider cannot be reached right now. You see the lists saved on ${shortDay(savedAt)}.` : 'Your provider cannot be reached right now. You see your saved lists.');

@@ -748,6 +748,8 @@ handle('auth:login', async (input) => {
   if (type === 'xtream') creds.server = probe.server;
   const id = accountKey(creds);
   const st = loadStore();
+  const was = st.list.find((x) => x.id === id); // signing in again to an account you already have keeps what you gave it
+  if (was) { if (!creds.name && was.name) creds.name = was.name; if (was.guideUrl) creds.guideUrl = was.guideUrl; }
   st.list = st.list.filter((x) => x.id !== id);
   st.list.push({ id, ...creds });
   st.active = id;
@@ -1150,7 +1152,7 @@ handle('rec:play', async (id) => {
     items: [{ key, title: x.title, sub: `${x.channelName} · recorded ${when}`, url: x.file, own: true, poster: '', meta: { kind: 'rec', id: x.id, name: x.title } }] });
   return true;
 });
-handle('rec:folder', () => { fs.mkdirSync(recorder.dir, { recursive: true }); shell.openPath(recorder.dir); return true; });
+handle('rec:folder', () => { fs.mkdirSync(recorder.dir, { recursive: true }); if (!QUIET) shell.openPath(recorder.dir); return true; });
 
 // ---------- multiview: up to four channels at once ----------
 // A black box window over the app holds one small native window per channel, each with its own mpv,
