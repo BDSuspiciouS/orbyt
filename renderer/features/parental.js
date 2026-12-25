@@ -57,22 +57,62 @@ function applyFilters() {
     S.catCount[k] = c;
   }
 }
+// Asks for the PIN: number keys, the keypad on screen (mouse, TV mode, gamepad) or both. It opens by itself as soon as
+// the PIN is right; a wrong one is only mentioned when you say you are done.
 function pinPrompt(title, sub) {
   return new Promise((resolve) => {
-    const card = openModal(`<div class="pin-card"><div class="pin-ic">${I.lock}</div><h2>${esc(title)}</h2><p>${esc(sub || 'Enter your PIN to continue.')}</p>
-      <input class="input pin-in" type="password" inputmode="numeric" maxlength="8" autocomplete="off"><div class="form-error hidden"></div>
-      <div class="row"><button class="btn" data-x>Cancel</button><button class="btn primary" data-ok>Unlock</button></div></div>`);
-    card.classList.add('small');
-    card._onClose = () => resolve(false);
-    const inp = $('.pin-in', card), err = $('.form-error', card);
-    const done = (v) => { card._onClose = null; closeModal(); resolve(v); };
-    const ok = async () => {
-      if (await orbyt.checkPin(inp.value).catch(() => false)) return done(true);
-      err.textContent = 'That PIN is not correct.'; err.classList.remove('hidden'); inp.value = ''; inp.focus();
+    let val = '', right = false, show = false, peek = null, typed = false, busy = false;
+    const key = (n) => `<button class="pin-k" data-n="${n}" translate="no">${n}</button>`;
+    const card = dlgOpen({ icon: I.lock, title, sub: esc(sub || 'Enter your PIN to continue.'), size: 'small', cls: 'pin',
+      body: `<div class="pin-out" role="status"></div><div class="pin-msg"></div>
+        <div class="pin-pad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(key).join('')}
+          <button class="pin-k soft" data-eye title="Show the digits" aria-label="Show the digits">${DLG_I.eye}</button>${key(0)}<button class="pin-k soft" data-back title="Erase the last digit" aria-label="Erase the last digit">${DLG_I.erase}</button></div>`,
+      foot: '<button class="btn" data-x>Cancel</button><button class="btn primary" data-ok>Unlock</button>',
+      onClose: () => { clearTimeout(peek); resolve(right); } });
+    const out = $('.pin-out', card), msg = $('.pin-msg', card), okBtn = $('[data-ok]', card), eye = $('[data-eye]', card);
+    // What you typed is a row of dots; the newest digit is readable for a moment, the eye shows them all.
+    const draw = (fresh) => {
+      clearTimeout(peek);
+      const slots = Math.max(4, val.length);
+      out.innerHTML = Array.from({ length: slots }, (_, i) => (i >= val.length ? '<i></i>' : show || (fresh && i === val.length - 1) ? `<b translate="no">${val[i]}</b>` : '<i class="on"></i>')).join('');
+      out.classList.toggle('many', slots > 6);
+      out.setAttribute('aria-label', `${val.length} digits`);
+      okBtn.disabled = val.length < 4;
+      if (fresh && !show) peek = setTimeout(() => draw(false), 650);
     };
-    $('[data-ok]', card).onclick = ok; $('[data-x]', card).onclick = () => done(false);
-    inp.onkeydown = (e) => { if (e.key === 'Enter') ok(); if (e.key === 'Escape') done(false); };
-    setTimeout(() => inp.focus(), 30);
+    const check = async (said) => {
+      const now = val;
+      if (now.length < 4 || (busy && !said)) return;
+      busy = true;
+      const good = await orbyt.checkPin(now).catch(() => false);
+      busy = false;
+      if (!card.isConnected || right) return;
+      if (good) { right = true; closeModal(); return; }
+      if (now !== val) return check(false); // more digits came in meanwhile
+      if (!said && now.length < 8) return;
+      val = ''; draw();
+      msg.textContent = 'That is not the right PIN. Try again.';
+      out.classList.remove('no'); void out.offsetWidth; out.classList.add('no');
+    };
+    const add = (n) => { if (val.length >= 8) return; val += n; msg.textContent = ''; draw(true); check(false); };
+    const back = () => { val = val.slice(0, -1); draw(); };
+    card.addEventListener('click', (e) => {
+      const k = e.target.closest('[data-n]');
+      if (k) add(k.dataset.n);
+      else if (e.target.closest('[data-back]')) back();
+      else if (e.target.closest('[data-eye]')) { show = !show; eye.innerHTML = show ? I.eyeOff : DLG_I.eye; eye.title = show ? 'Hide the digits' : 'Show the digits'; eye.setAttribute('aria-label', eye.title); draw(); }
+      else if (e.target.closest('[data-x]')) closeModal();
+      else if (e.target.closest('[data-ok]')) check(true);
+    });
+    card.addEventListener('keydown', (e) => {
+      if (/^\d$/.test(e.key)) { typed = true; card.focus({ preventScroll: true }); add(e.key); }
+      else if (e.key === 'Backspace' && val) back();
+      else if (e.key === 'Enter' && typed && val && !e.target.closest('[data-x]')) check(true); // typed with the number keys: Enter means "done"
+      else { if (/^Arrow|^Tab$/.test(e.key)) typed = false; return; }
+      e.preventDefault(); e.stopPropagation();
+    }, true);
+    draw();
+    $('[data-n="1"]', card).focus({ preventScroll: true });
   });
 }
 async function unlock() {
@@ -84,28 +124,40 @@ async function unlock() {
 }
 function relock() { S.unlocked = false; applyFilters(); go(S.view); toast('Locked again.'); }
 
+// Hides a category; the banner takes it back right away.
+async function hideCategory(kind, cat) {
+  if (S.par.hasPin && !(await pinPrompt('Hide category', `Enter your PIN to hide “${cat.name}”.`))) return;
+  S.user.hidden = await orbyt.catFlag(kind, cat.id, 'hidden', true);
+  leaveCat(kind, cat); applyFilters(); go(S.view);
+  showBanner({ id: 'hidden', icon: I.eyeOff, ttl: 9000, html: `<b translate="no">${esc(cat.name)}</b> <span>is hidden. You can bring it back when you choose your categories.</span>`,
+    actions: [{ label: 'Undo', run: async () => { S.user.hidden = await orbyt.catFlag(kind, cat.id, 'hidden', false); applyFilters(); go(S.view); } }] });
+}
+function leaveCat(kind, cat) {
+  if (String(S[kind] && S[kind].cat) === String(cat.id)) S[kind].cat = 'all';
+  if (kind === 'live' && String(G.cat) === String(cat.id)) G.cat = 'all';
+}
 function catMenu(e, kind, cat) {
-  e.preventDefault(); closeCtx();
-  const locked = S.user.locked[kind].includes(String(cat.id));
-  ctxMenu = h(`<div class="ctx" style="left:${e.clientX}px;top:${e.clientY}px">
-    <button data-c="lock">${I.lock}<span>${locked ? 'Remove lock' : 'Lock with PIN'}</span></button>
-    <button data-c="hide">${I.eyeOff}<span>Hide category</span></button></div>`);
-  document.body.appendChild(ctxMenu);
-  ctxMenu.onclick = async (ev) => {
-    const b = ev.target.closest('[data-c]'); if (!b) return;
-    closeCtx();
-    if (b.dataset.c === 'lock') {
-      if (!S.par.hasPin) { toast('Set a PIN first in Settings → Parental controls.', true); go('settings'); return; }
+  const id = String(cat.id), locked = S.user.locked[kind].includes(id);
+  const order = (S.user.catOrder[kind] || []).map(String), pinned = order.includes(id);
+  menuOpen(e, [
+    { head: cat.name, raw: true },
+    { label: pinned ? 'Unpin' : 'Pin to the top', icon: I.pin, on: pinned, run: async () => {
+      const r = await orbyt.setCats(kind, { order: pinned ? order.filter((x) => x !== id) : [...order, id] });
+      S.user.catOrder = r.catOrder; go(S.view);
+    } },
+    { label: 'Hide category', icon: I.eyeOff, run: () => hideCategory(kind, cat) },
+    { label: locked ? 'Remove lock' : 'Lock with PIN', icon: I.lock, run: async () => {
+      if (!S.par.hasPin) {
+        if (await askConfirm('Set a PIN first', 'A locked category only opens with your PIN. You set one in Settings, under Parental controls.', { ok: 'Open Settings', cancel: 'Not now', icon: I.lock })) go('settings');
+        return;
+      }
       if (locked && !(await pinPrompt('Remove lock', `Enter your PIN to unlock “${cat.name}”.`))) return;
       S.user.locked = await orbyt.catFlag(kind, cat.id, 'locked', !locked);
-      toast(locked ? `“${cat.name}” is no longer locked.` : `“${cat.name}” is locked.`);
-    } else {
-      if (S.par.hasPin && !(await pinPrompt('Hide category', `Enter your PIN to hide “${cat.name}”.`))) return;
-      S.user.hidden = await orbyt.catFlag(kind, cat.id, 'hidden', true);
-      toast(`“${cat.name}” is hidden. Bring it back in Settings.`);
-    }
-    if (String(S[kind] && S[kind].cat) === String(cat.id)) S[kind].cat = 'all';
-    applyFilters(); go(S.view);
-  };
+      toast(locked ? `“${cat.name}” is no longer locked.` : S.unlocked ? `“${cat.name}” is locked. You see it until you close Orbyt or lock again.` : `“${cat.name}” is locked.`);
+      if (!locked && !S.unlocked) leaveCat(kind, cat);
+      applyFilters(); go(S.view);
+    } },
+    { sep: true },
+    { label: 'Choose categories…', icon: I.sliders, run: () => openCatManager(kind) },
+  ]);
 }
-
