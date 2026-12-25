@@ -17,7 +17,7 @@ renderer/views/         one file per screen
 renderer/features/      things that are not a screen: dialogs, banners, TV mode, small tools
 renderer/css/           one stylesheet per screen, plus tokens.css, shell.css, ui.css, panes.css
 renderer/lang/          Dutch, one file per part of the app
-renderer/player.*       the overlay that sits on top of the video
+renderer/player.html    the overlay that sits on top of the video; its parts are in renderer/player/
 renderer/multiview.*    the multiview window
 test/                   mock provider, protocol tests, the DevTools helper
 ```
@@ -25,7 +25,7 @@ test/                   mock provider, protocol tests, the DevTools helper
 ## Running it
 
 ```
-node test/mock-server.js                      a fake provider on http://127.0.0.1:8899 (user demo / demo)
+node test/mock-server.js                      a fake provider on http://127.0.0.1:8899 (user test / test)
 ORBYT_DATA=<folder> npx electron . --remote-debugging-port=9555
 node test/m3u-test.js && node test/stalker-test.js
 CDP_PORT=9555 node test/cdp.js eval "S.view"         run JavaScript in the main window
@@ -147,6 +147,61 @@ plays a channel there. While the picture is docked the box has `data-stage="live
 with `data-stage="still"` it shows a still of the last frame because something lies over it. On a screen without
 a place the picture shrinks to the corner. Leaving the full player with Back docks live TV instead of stopping it.
 
+Anything that floats above the page and is not a dialog, a menu or a toast marks itself with `data-covers`, so the
+picture steps aside for it.
+
+### The controls over the video
+
+`renderer/player/` holds the overlay: `core.js` (state, drawing, the registry), `keys.js`, `controls.js`,
+`menus.js`, `panel.js` (the list on the right) and `start.js`, loaded in that order by `player.html`. A feature
+gets a file of its own, loaded before `start.js`, and adds itself through `Player`; it never edits the shared files.
+
+```js
+Player.button({ id: 'replay', order: 40, icon: () => svg, title: 'Instant replay (R)',
+  show: () => Player.live(), on: () => active, run: () => start() });   // a button in the bar; order sorts left to right
+Player.key('r, shift+r', (e) => { start(); });       // return false to let the next listener have the key
+Player.section('opts', { id: 'sound', order: 25, title: 'Sound', show: () => true,
+  html: () => '<div class="o-seg"><button data-o="sound" data-v="night">Night</button></div>',
+  click(o, v, el) { } });                            // a part of the options sheet ('opts') or a column of 'tracks'
+const el = Player.layer('replay');                   // a box over the whole picture for your own drawing
+Player.open('replay'); Player.toggle('replay');      // one thing is open at a time: 'tracks', 'opts', 'list' or yours
+Player.hold('replay', true);                         // keeps the controls on screen while you need them
+Player.on('prop:pause', (v) => {});                  // also: queue, item, loaded, prop, shape, epg, rec, opened, closed,
+                                                     // show, hide, ready
+Player.osd('Saved'); Player.flash(svg); Player.wake(); Player.refresh();
+await Player.x('replay.save', 30);                   // answered in the main process, see below
+```
+
+`Player.st` is the state (`queue`, `props`, `shape`, `epg`, `open`, ...), `Player.live()` says whether live TV plays,
+`Player.cur()` is the item that plays, `Player.small()` is true in the docked and corner shapes.
+
+In `src/features/<name>.js` the same feature talks to the overlay through `ctx.player`:
+
+```js
+ctx.player.handle('replay.save', async (seconds) => file);   // answers Player.x('replay.save', 30)
+ctx.player.send('replay.done', { file });                     // pl.on('pl:x.replay.done', fn) in the overlay
+ctx.player.open(); ctx.player.queue(); ctx.player.props(); ctx.player.shape();
+```
+
+Rules for what you draw there:
+
+- There is nothing to blur: the video is another window. A surface over the picture is a dark, slightly
+  see-through fill with a light edge (`--float`, `--float-edge`, `--float-shadow` in `player.css`). No `backdrop-filter`.
+- In the small shapes only the few controls of `#small` show. A layer that must also show there sets `data-small`.
+- While the picture glides to another shape the overlay is hidden; do not fight that.
+- Keys: the overlay only has the keyboard in the full shape. Docked and in the corner the keys belong to the app.
+
+### Nothing moves forever at full speed
+
+A window that animates something on every frame keeps the whole compositor busy, also while the user is doing
+nothing: a quarter of a processor core per window, for a light that drifts. So:
+
+- Anything that moves without end (the aurora, a live dot, a recording light, a timer bar) uses `steps()` so it
+  changes a few times a second, or it stops by itself.
+- No `requestAnimationFrame` loop or short `setInterval` that runs while nothing happens. Look when something
+  changes: an event, an observer, or a look a few times a second while something plays (`core/stage.js` does this).
+- Measure before and after: an idle Home should stay under a tenth of a core.
+
 ## Main-process features
 
 A file in `src/features/` exports `register(ctx)`:
@@ -157,7 +212,8 @@ exports.register = (ctx) => {
   ctx.onReady(() => {});              // after the app is ready
   ctx.onWindow((win) => {});          // every time the main window is created
   // ctx.send('sport.changed', data) -> orbyt.on('x:sport.changed', fn) in the window
-  // ctx.settings, ctx.saveSettings(patch), ctx.user, ctx.saveUser(), ctx.source (the provider), ctx.mpv, ctx.recorder
+  // ctx.settings, ctx.saveSettings(patch), ctx.user, ctx.saveUser(), ctx.source (the provider), ctx.mpv, ctx.recorder,
+  // ctx.player (the controls over the video, see "The picture")
 };
 ```
 

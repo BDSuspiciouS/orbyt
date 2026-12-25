@@ -10,6 +10,7 @@ exports.register = (ctx) => {
     }
     if (Object.keys(ui).length > 300) throw new Error('Too many preferences.');
     ctx.saveSettings({ ui });
+    if (ctx.player && Object.keys(patch || {}).some((k) => k.startsWith('look.'))) ctx.player.send('look', ctx.player.look()); // the controls over the video follow the theme
     return ui;
   });
 };
