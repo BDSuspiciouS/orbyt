@@ -64,7 +64,7 @@
 .lib-none .btn { margin-top: 14px; }
 
 /* ---------- the featured title ---------- */
-.lh { position: relative; isolation: isolate; min-height: clamp(300px, 44vh, 400px); margin: 0 0 4px 8px; display: flex; align-items: flex-end; --c: var(--accent); transition: --c 1s var(--ease); animation: lib-rise .34s var(--ease-out) backwards; }
+.lh { position: relative; isolation: isolate; min-height: clamp(300px, 44vh, 400px); margin: 0 0 4px 8px; display: flex; align-items: flex-end; --c: var(--accent); transition: --c 1s steps(16); animation: lib-rise .34s var(--ease-out) backwards; }
 /* its light: the colour of the poster, the poster itself out of focus and, when there is one, a wide picture */
 .lh-bg { position: absolute; inset: calc(-1 * (var(--top-h) + var(--head) + 4px)) calc(-1 * var(--pad)) -70px -14px; z-index: -1; pointer-events: none; }
 .lh-bg::before { content: ""; position: absolute; inset: 0; background: radial-gradient(56% 68% at 74% 42%, rgb(from var(--c) r g b / .3), transparent 72%); }
@@ -179,6 +179,8 @@
    What comes into view brings its context along: a button of the featured title its name, a poster the name of its shelf. */
 .lh-actions .btn, .lh-dot { scroll-margin-top: 320px; }
 .lib-shelves .strip > *, .dt-more .strip > * { scroll-margin-top: 56px; }
+/* and it comes clear of the soft edge at the end of its row, so its ring is whole */
+.lib-shelves .strip, .dt-more .strip { scroll-padding-inline: 8px 84px; }
 .dt-actions .btn { scroll-margin-top: 300px; }
 
 /* while something plays the picture can sit in the corner: the end of a screen scrolls clear of it */

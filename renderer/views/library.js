@@ -207,6 +207,18 @@ function libFitMenu(menu, again) {
   if (y + tall > innerHeight - pad) menu.style.top = Math.max(pad, innerHeight - pad - tall) + 'px';
   return menu;
 }
+// A menu you opened from something gives the keyboard back to it when it closes, unless its choice took you elsewhere.
+function libMenuFrom(menu, from) {
+  const card = from && from.dataset && from.dataset.kind ? `#view .card[data-kind="${from.dataset.kind}"][data-id="${CSS.escape(from.dataset.id)}"]` : '';
+  const back = () => {
+    const a = document.activeElement;
+    if (menu.isConnected || (a && a !== document.body && a.isConnected) || pageOpen() || modalOpen()) return;
+    libFocus(from && from.isConnected ? from : (card && $(card)) || $('.lib-grid:not(.hidden) .card, .lib-none:not(.hidden) .btn')); // the title itself may have left the list
+  };
+  menu.addEventListener('keydown', (e) => { if (e.key === 'Escape' || e.key === 'Backspace') setTimeout(back, 0); });
+  menu.addEventListener('click', () => { setTimeout(back, 0); setTimeout(back, 250); });
+  return menu;
+}
 // The menu of a film or a series: right-click a poster, or the menu key in TV mode.
 function libMenu(e, kind, it) {
   const p = kind === 'vod' ? S.user.progress['vod:' + it.id] : null, resume = libResumable(p), done = !!(p && p.done), fav = isFav(kind, it.id);
@@ -222,6 +234,8 @@ function libMenu(e, kind, it) {
     resume ? { label: 'Remove from Continue watching', icon: I.x, run: () => libMarkMovie(it, false) } : null,
   ]);
   const head = $('.head', menu); if (head) { head.setAttribute('translate', 'no'); head.title = it.name; }
+  libMenuFrom(menu, e.target && e.target.closest ? e.target.closest('.card') : null);
+  if (e.button !== 2 && !navOn()) $('button', menu).focus({ preventScroll: true }); // opened with the menu key: the arrow keys work at once
   return libFitMenu(menu);
 }
 // Every poster in the app gets that menu, unless the screen it is on already opened one of its own.
@@ -485,7 +499,7 @@ function Library(kind) {
       return drawNone();
     }
     none.classList.add('hidden'); grid.classList.remove('hidden');
-    const top = keep ? gridBox.scrollTop : 0;
+    const spot = keep ? gridSpot() : null;
     const first = Math.min(Math.max(72, upTo || (keep ? grid._n || 0 : 0)), 2400);
     const arrive = !keep && !quiet;
     libFill(grid, items, (it, i) => {
@@ -493,7 +507,8 @@ function Library(kind) {
       if (arrive && i < 14) { el.classList.add('in'); el.style.setProperty('--i', i); }
       return el;
     }, { root: gridBox, first });
-    gridBox.scrollTop = top;
+    gridBox.scrollTop = 0;
+    if (spot) gridReturn(spot);
   }
   // nothing to show: say why, and offer the one thing that helps
   function drawNone() {
@@ -520,6 +535,19 @@ function Library(kind) {
     return { i: lo, d: kids[lo].offsetTop - top, n: grid._n || 0 };
   }
 
+  // Rows that were never on screen have an estimated height, so the spot moves a little as they are measured:
+  // it is set again for a few frames, unless you scroll in the meantime.
+  function gridReturn(spot) {
+    let last = -1, turns = 0;
+    const set = () => {
+      const el = grid.children[Math.min(spot.i, (grid._n || 1) - 1)];
+      if (!root.isConnected || mode !== 'grid' || !el || !el.classList.contains('card') || (last >= 0 && Math.abs(gridBox.scrollTop - last) > 200)) return;
+      gridBox.scrollTop = el.offsetTop - spot.d; last = gridBox.scrollTop;
+      if (++turns < 5) requestAnimationFrame(set);
+    };
+    set();
+  }
+
   // ----- the shelves -----
   function drawCont() {
     const list = libContinue(kind), sig = list.map((p) => p.key + ':' + p.pos).join(',');
@@ -540,7 +568,8 @@ function Library(kind) {
   function drawMine() {
     const list = libFavs(kind);
     const had = mineSlot.contains(document.activeElement);
-    const row = rowEl('My list', list.slice(0, 24).map((x) => libCard(kind, x)), { hint: list.length > 24 ? libNum(list.length) : '', more: (e) => seeAll({ cat: 'fav' }, e) });
+    // one or two posters would leave a row of mostly nothing: until there are three, My list on the left is enough
+    const row = rowEl('My list', (list.length < 3 ? [] : list.slice(0, 24)).map((x) => libCard(kind, x)), { hint: list.length > 24 ? libNum(list.length) : '', more: (e) => seeAll({ cat: 'fav' }, e) });
     mineSlot.textContent = '';
     if (row) mineSlot.appendChild(row);
     if (had) libFocus($('.card', mineSlot) || $('.card', shelves));
@@ -550,10 +579,11 @@ function Library(kind) {
     const picks = libPicks(kind);
     if (picks.feat.length) { hero = libHero(kind, picks.feat, st); shelves.appendChild(hero.el); }
     contSlot = h('<div class="lib-slot"></div>'); mineSlot = h('<div class="lib-slot"></div>');
-    shelves.append(contSlot, mineSlot);
-    drawCont(); drawMine();
+    shelves.append(contSlot);
     const add = (el) => { if (el) shelves.appendChild(el); };
     add(rowEl('Recently added', picks.newest.map((x) => libCard(kind, x)), { more: (e) => seeAll({ order: 'added' }, e) }));
+    shelves.append(mineSlot);
+    drawCont(); drawMine();
     add(rowEl('Highly rated', picks.top.map((x) => libCard(kind, x)), { more: (e) => seeAll({ order: 'rating', filter: 'top' }, e) }));
     // one shelf per category, each built when it comes near the screen
     lazy = new IntersectionObserver((en) => { for (const e of en) if (e.isIntersecting) { lazy.unobserve(e.target); buildShelf(e.target); } }, { root: shelves, rootMargin: '600px 0px' });
@@ -625,7 +655,7 @@ function Library(kind) {
     // under the button: hanging from its right edge, or from its left edge when the row wrapped and the button sits at the left
     const r = sortBtn.getBoundingClientRect(), edge = sortBtn.parentElement.getBoundingClientRect().left;
     const menu = openMenu({ x: r.right - 218 < edge ? r.left : r.right - 218, y: r.bottom + 6 }, LIB_SORTS.map(([v, label]) => ({ label, icon: v === st.order ? I.check : LIB_I.none, run: () => { st.order = v; st.lent = null; render(); libFocus(sortBtn); } })));
-    libFitMenu(menu);
+    libFitMenu(libMenuFrom(menu, sortBtn));
     libFocus($$('button', menu)[Math.max(0, LIB_SORTS.findIndex(([v]) => v === st.order))]);
   };
   input.value = st.q;
@@ -649,6 +679,7 @@ function Library(kind) {
   // odd spots (a search field, which then keeps the arrows for itself), so left and right have fixed stops here:
   // the rail, the category you are in, what the screen is about.
   const onNav = (e) => {
+    if (e.key === 'ArrowDown') return onNavDown(e);
     if ((e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') || (!navOn() && !e.pad) || e.defaultPrevented || e.altKey) return;
     if (!root.isConnected || pageOpen() || modalOpen() || ctxMenu || !$('#search').classList.contains('hidden')) return;
     const t = navEl && navEl.isConnected ? navEl : document.activeElement, right = e.key === 'ArrowRight';
@@ -674,6 +705,19 @@ function Library(kind) {
     e.preventDefault(); e.stopPropagation();
     navFocus(to);
   };
+  // A Continue watching card that has the focus is lifted, so its neighbours count as lying lower: down would walk
+  // sideways through the row. From there it goes to the nearest poster of the row below.
+  function onNavDown(e) {
+    if ((!navOn() && !e.pad) || e.defaultPrevented || e.altKey || !root.isConnected || pageOpen() || modalOpen() || ctxMenu || !$('#search').classList.contains('hidden')) return;
+    const t = navEl && navEl.isConnected ? navEl : document.activeElement;
+    if (!t || !contSlot || !contSlot.contains(t)) return;
+    const rows = $$('.shelf:not(.lib-wait)', shelves), row = rows[rows.indexOf(t.closest('.shelf')) + 1]; if (!row) return;
+    const center = (el) => { const r = el.getBoundingClientRect(); return r.left + r.width / 2; }, x = center(t);
+    const to = $$('.card', row).reduce((a, b) => (!a || Math.abs(center(b) - x) < Math.abs(center(a) - x) ? b : a), null);
+    if (!to) return;
+    e.preventDefault(); e.stopPropagation();
+    navFocus(to);
+  }
   document.addEventListener('keydown', onNav, true);
   document.addEventListener('keydown', onKey, true);
   document.addEventListener('mouseup', onMouse);
@@ -715,7 +759,7 @@ function Library(kind) {
     queueMicrotask(() => {
       if (!root.isConnected) return;
       if (mode === 'shelves') shelves.scrollTop = again.top;
-      else if (again.spot && grid.children[again.spot.i]) gridBox.scrollTop = grid.children[again.spot.i].offsetTop - again.spot.d;
+      else if (again.spot) gridReturn(again.spot);
     });
     if (mode !== 'shelves') shelfTop = again.top;
   }

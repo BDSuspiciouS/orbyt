@@ -261,6 +261,7 @@ function dtPage(kind, base, on) {
     else if (t.closest('.dt-actions')) to = up ? null : mid || tab;
     else if (t === mid) to = up ? acts : tab;
     else if (t.closest('.dt-seasons')) to = up ? mid || acts : null;
+    else if (!up && t.closest('.dt-ep') && !t.closest('.dt-ep').nextElementSibling) to = $('.dt-more .card', page); // past the last episode: the start of the next row, not its far end
     else if (up && (t.closest('.dt-state') || (t.closest('.dt-more') && !$('.dt-ep[data-id], .dt-state button', page)))) to = mid || acts;
     if (!to || to === t) return;
     e.preventDefault();
@@ -421,9 +422,10 @@ function openSeries(base, autoplay) {
     if (state === 'ok') next = nextEpisode(info);
     if (starting && state === 'ok' && next.ep) {
       // you asked to continue: play, and leave no page behind
-      const ret = ui.page._return;
+      const ret = ui.page._return, amb = ui.page._amb;
       playEpisode(info, next.ep, !next.resume);
       closePage(ui.page, true);
+      setAmbient(...(amb || [])); // a page that closes at once does not give the room its light back by itself
       if (ret && ret.isConnected) libFocus(ret);
       return;
     }
