@@ -164,6 +164,7 @@ function Recordings() {
         <button class="btn" data-a="folder">${I.folder}<span>Open folder</span></button></div></header>
     <section class="rc-sec hidden" data-s="live"><div class="rc-lives"></div></section>
     <section class="rc-sec hidden" data-s="plan"><header><h3>Planned</h3><span class="rc-note">Starts a minute early and runs two minutes over. Orbyt has to be open; minimised is fine.</span></header><div class="rc-days"></div></section>
+    <div class="rc-slot"></div>
     <section class="rc-sec hidden" data-s="fail"><header><h3>Did not work</h3><button class="btn small ghost" data-a="dismiss-all">Clear</button></header><div class="rc-fails"></div></section>
     <section class="rc-sec hidden" data-s="done"><header><h3>Finished</h3><span class="rc-count" translate="no"></span><div class="grow"></div>
       <div class="rc-tools"><div class="search-field">${I.search}<input placeholder="Search recordings" spellcheck="false" aria-label="Search recordings"></div>
@@ -177,6 +178,7 @@ function Recordings() {
       <div class="rc-go-row"><button class="btn primary big" data-a="guide">${I.calendar}<span>Open the guide</span></button><button class="btn big" data-a="livetv">${I.tv}<span>Go to Live TV</span></button></div></section>
     </div>`);
   const sec = (s) => $(`[data-s="${s}"]`, root), show = (el, on) => el.classList.toggle('hidden', !on);
+  fillSlot('recordings', $('.rc-slot', root)); // what features add to this screen (rules for series, for example)
   const input = $('.search-field input', root);
   let loaded = false, lit = '';
 

@@ -114,6 +114,9 @@
 :root[data-theme="forest"] { --accent: #35d79b; --accent-2: #2fb8d6; --accent-3: #b6e36a; }
 :root[data-theme="rose"] { --accent: #ff6fa8; --accent-2: #c77dff; --accent-3: #ff9d6c; }
 :root[data-theme="mono"] { --accent: #c9cfdd; --accent-2: #8e97ab; --accent-3: #e9edf6; --on-accent: #07080d; }
+/* The light a theme rests in, when nothing on screen gives its own colour. */
+:root[data-theme] { --amb-1: var(--accent); --amb-2: var(--accent-3); --amb-3: var(--accent-2); }
+:root[data-theme="mono"] { --amb-1: var(--accent-2); --amb-2: var(--accent-2); --amb-3: var(--accent); }
 /* true black for OLED screens: no glow in the room, no grain */
 :root[data-black="1"] { --bg: #000; --bg-1: #05060a; --bg-2: #0a0c12; }
 :root[data-black="1"] #aurora, :root[data-black="1"] #grain { display: none; }

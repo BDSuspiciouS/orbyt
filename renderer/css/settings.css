@@ -153,10 +153,6 @@ body.has-mini.tv .set-main { --mini-h: calc(clamp(246px, 32vw, 354px) * .5625 + 
 .set-theme[aria-pressed="true"] .sw u { scale: 1; }
 .set-theme[aria-pressed="true"] b { color: #fff; }
 .set-theme:focus-visible, .set-theme.tv-focus { outline-offset: 0; }
-/* A theme also colours the room's resting light. This belongs next to the themes in tokens.css; until it lives
-   there it is set here, so that choosing a theme changes the whole room and not only the buttons. */
-:root[data-theme] { --amb-1: var(--accent); --amb-2: var(--accent-3); --amb-3: var(--accent-2); }
-:root[data-theme="mono"] { --amb-1: var(--accent-2); --amb-2: var(--accent-2); --amb-3: var(--accent); }
 
 /* ---------- keys ---------- */
 .set-keybox { padding: 16px 20px 18px; }

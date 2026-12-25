@@ -21,6 +21,8 @@ body.has-mini .recs button { scroll-margin-bottom: 300px; }
 
 /* sections */
 .rc-sec { margin-top: 34px; }
+.rc-slot { margin-top: 34px; }
+.rc-slot:empty { display: none; }
 .rc-sec > header { display: flex; align-items: center; gap: 12px; padding: 0 8px 14px; min-height: 40px; }
 .rc-sec h3 { font-size: 19px; }
 .rc-note { color: var(--ink-3); font-size: var(--fs-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; padding-top: 3px; }

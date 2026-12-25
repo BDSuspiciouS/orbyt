@@ -54,12 +54,12 @@ Every file starts with `'use strict';`.
 |---|---|
 | `util.js` | `$`, `$$`, `h(html)` (one element from a string), `esc`, `norm`, `debounce`, `clock`, `hms`, `dur`, `minsLeft`, `imgOk`, icons `I.*`, `toast(text, isError)` |
 | `state.js` | `S`: account, settings, the lists, what is playing. `S.raw` is what the provider sent, `S.lists` what the user may see, `S.byId.live/vod/series` look-ups of the same. `pref(key, fallback)` and `setPref(key, value)` for small choices Orbyt remembers |
-| `ui.js` | `addView`, `addCommand`, `addSettings`, `addHomeRow`, `addGuard`/`may`, `onLeave`, `openModal`/`closeModal`, `openPage`/`closePage`, `openMenu`, `setAmbient`, `setRoom` |
+| `ui.js` | `addView`, `addCommand`, `addSettings`, `addHomeRow`, `addGuard`/`may`, `onLeave`, `openModal`/`closeModal`, `openPage`/`closePage`, `openMenu`, `setAmbient`, `setRoom`, `usedKeys()` (the last input came from the keyboard: only then does a menu or a dialog move the focus ring) |
 | `stage.js` | `Stage.mount(el)`: where the live picture sits while you browse; `Stage.expand()`, `Stage.docked` |
 | `tint.js` | `tintOf(url, name)`, `tintEl(el, url, name)`, `ambientFrom(rgb)`: colour taken from artwork |
 | `nav.js` | the rail, `go(view)` |
 | `play.js` | `tune(list, index)` (plays in the stage of this screen), `playChannel(list, index)` (plays full), `playOne(channel)`, `playMovie`, `playEpisode`, `playCatchup`, `isFav`, `toggleFav`, `onPlayer(fn)` |
-| `epg.js` | `getEpg(channelId, limit)`, `guideFor(ids, from, to)`, `pct(programme)` |
+| `epg.js` | `getEpg(channelId, limit)`, `guideFor(ids, from, to)`, `pct(programme)`, `guideFailed` (a Set of the channel ids whose last guide request got no answer: say "the guide did not answer", not "no guide") |
 | `shared.js` | the cards: `posterCard`, `liveTile` + `fillTile`, `contCard`, `rowEl` (a shelf that scrolls sideways), `logoHtml`, `catPane` |
 
 ### A screen
@@ -142,6 +142,11 @@ Settings are built from sections, so every part brings its own:
 addSettings({ id: 'sport', title: 'Sport', icon: I.ball, order: 60, keywords: 'match football kick-off',
   render(box) { box.append(h('<div class="set-row">…</div>')); } });
 ```
+
+`addSettings` also takes `lead`: one sentence under the title of the section. Inside a section a heading is a
+`set-cap`, the rows under it are `set-row`s inside one `set-group`; the builders that `addSettingsRows` hands
+you (`ui.cap`, `ui.group`, `ui.switchRow`, ...) make exactly those. Rows a feature adds to Playback land above
+the lists of keys, which stay at the end.
 
 ### Dialogs, pages, menus
 
