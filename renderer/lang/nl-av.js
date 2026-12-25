@@ -1,5 +1,35 @@
+'use strict';
 // Dutch for this part of Orbyt. Keys are the English text exactly as it appears in one text node or attribute (trimmed).
 // Patterns: [hint, regex, replacement]; see lang-nl.js for examples.
 ORBYT_NL_ADD({ exact: {
+  'Automatic': 'Automatisch', 'Standard': 'Standaard', 'Cinema': 'Bioscoop', 'Sport': 'Sport', 'Vivid': 'Levendig',
+  'Orbyt chose Standard for this.': 'Orbyt koos hiervoor Standaard.', 'Orbyt chose Cinema for this.': 'Orbyt koos hiervoor Bioscoop.', 'Orbyt chose Sport for this.': 'Orbyt koos hiervoor Sport.',
+  'The picture as it was sent.': 'Het beeld zoals het is uitgezonden.', 'Calm and warm, with smooth dark skies.': 'Rustig en warm, met egale donkere luchten.',
+  'A touch brighter and crisper.': 'Iets helderder en scherper.', 'More colour and contrast, for a bright room.': 'Meer kleur en contrast, voor een lichte kamer.',
+  'Remembered for this channel.': 'Onthouden voor deze zender.', 'Remembered for films and series.': 'Onthouden voor films en series.',
+  'This channel is SD: cleaned up.': 'Deze zender is SD: opgeschoond.', 'This picture is SD: cleaned up.': 'Dit beeld is SD: opgeschoond.',
+  'Sharpen': 'Verscherpen', 'A little': 'Een beetje', 'More': 'Meer',
+  'Glow instead of black bars': 'Gloed in plaats van zwarte balken', 'Empty edges take the colours of the picture.': 'Lege randen krijgen de kleuren van het beeld.',
+  'Sound': 'Geluid', 'As broadcast': 'Zoals uitgezonden', 'Night': 'Nacht', 'Clear voices': 'Duidelijke stemmen', 'Headphones': 'Koptelefoon',
+  'The sound as it was sent.': 'Het geluid zoals het is uitgezonden.', 'Loud bangs softer, whispers louder.': 'Harde knallen zachter, gefluister harder.',
+  'Speech stands out above music and effects.': 'Spraak komt boven muziek en effecten uit.', 'Easier on your ears when you listen for long.': 'Prettiger als je lang luistert.',
+  'Even volume': 'Gelijk volume', 'Every channel and advert about as loud as the last.': 'Elke zender en reclame ongeveer even hard.',
+  'Subtitle look': 'Stijl van ondertitels', 'This is how it looks': 'Zo ziet het eruit', 'These subtitles are pictures: only their size and place can change.': 'Deze ondertitels zijn plaatjes: alleen grootte en plaats kunnen anders.',
+  'Size': 'Grootte', 'Small': 'Klein', 'Normal': 'Normaal', 'Large': 'Groot', 'Extra large': 'Extra groot',
+  'Colour': 'Kleur', 'White': 'Wit', 'Yellow': 'Geel', 'Light grey': 'Lichtgrijs', 'Background': 'Achtergrond', 'Outline': 'Rand', 'Shadow': 'Schaduw', 'Dark box': 'Donker vlak',
+  'Place': 'Plaats', 'Bottom': 'Onder', 'A little higher': 'Iets hoger', 'Top': 'Boven', 'Second language': 'Tweede taal',
+  'What did they say?': 'Wat zeiden ze?', 'What did they say? (W)': 'Wat zeiden ze? (W)', 'Clear voices and subtitles': 'Duidelijke stemmen en ondertitels',
+  'No subtitles on this channel': 'Geen ondertitels op deze zender', 'No subtitles with this film': 'Geen ondertitels bij deze film',
+  '−10 s': '−10 s', 'Another ten seconds back (W)': 'Nog tien seconden terug (W)', 'Done (Esc)': 'Klaar (Esc)', 'There is nothing to go back to yet.': 'Er is nog niets om naar terug te gaan.',
+  'Picture and sound': 'Beeld en geluid', 'Picture mode': 'Beeldmodus', 'Night softens loud bangs, Clear voices lifts speech, Headphones is easier on your ears.': 'Nacht dempt harde knallen, Duidelijke stemmen haalt spraak naar voren, Koptelefoon luistert prettiger.',
+  'Automatic picks Sport for sports, Cinema for films and series, and Standard for the rest.': 'Automatisch kiest Sport bij sport, Bioscoop bij films en series, en Standaard voor de rest.',
+  'Makes edges in the picture crisper.': 'Maakt randen in het beeld scherper.', 'How big the subtitles are.': 'Hoe groot de ondertitels zijn.', 'The colour of the letters.': 'De kleur van de letters.',
+  'What keeps the letters readable on a bright picture.': 'Wat de letters leesbaar houdt op een licht beeld.', 'Where the subtitles stand in the picture.': 'Waar de ondertitels in beeld staan.',
+  'Sound: As broadcast': 'Geluid: Zoals uitgezonden', 'Sound: Night': 'Geluid: Nacht', 'Sound: Clear voices': 'Geluid: Duidelijke stemmen', 'Sound: Headphones': 'Geluid: Koptelefoon',
+  'The sound as it was sent': 'Het geluid zoals het is uitgezonden', 'Loud bangs softer, whispers louder': 'Harde knallen zachter, gefluister harder', 'Speech stands out above music and effects': 'Spraak komt boven muziek en effecten uit', 'Easier on your ears when you listen for long': 'Prettiger als je lang luistert',
+  'Even volume on or off': 'Gelijk volume aan of uit', 'Every channel and advert about as loud as the last': 'Elke zender en reclame ongeveer even hard', 'Even volume is on': 'Gelijk volume staat aan', 'Even volume is off': 'Gelijk volume staat uit',
+  'Picture: Automatic': 'Beeld: Automatisch', 'Picture: Standard': 'Beeld: Standaard', 'Picture: Cinema': 'Beeld: Bioscoop', 'Picture: Sport': 'Beeld: Sport', 'Picture: Vivid': 'Beeld: Levendig', 'For what you are watching now': 'Voor wat je nu kijkt',
+  'Glow instead of black bars on or off': 'Gloed in plaats van zwarte balken aan of uit', 'Empty edges take the colours of the picture': 'Lege randen krijgen de kleuren van het beeld', 'The glow is on': 'De gloed staat aan', 'The glow is off': 'De gloed staat uit',
+  'Ten seconds back, with clear voices and subtitles': 'Tien seconden terug, met duidelijke stemmen en ondertitels', 'Start a channel or a film first.': 'Zet eerst een zender of film aan.', 'Nothing is playing right now': 'Er speelt nu niets',
 }, patterns: [
 ] });
