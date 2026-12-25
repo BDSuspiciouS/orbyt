@@ -29,6 +29,19 @@
   <img src="docs/assets/screens/home.jpg" alt="The Home page: a greeting, your numbers, new movies and series as posters" width="92%">
 </p>
 
+## New in 2.0
+
+Orbyt 2.0 is a new app on the same engine.
+
+- **A new look.** Every screen was redesigned: Home, Live TV, the TV guide, Movies and Series, My list, Recordings and Settings.
+- **One player that never stops.** Leaving the full picture no longer stops live TV: it moves into the page, into a corner, or floats above your other programs.
+- **Command bar (Ctrl+K).** Find channels, films, series and anything in the TV guide, or just type what you want: `sport tonight`, `movies above 8`, `sleep 30`.
+- **Opens at once.** Your saved lists are there the moment Orbyt starts; fresh ones are fetched behind what you are looking at.
+- **Playback that repairs itself.** When a stream stops, Orbyt tries again, switches to another version of the channel, and tells you in plain words what is wrong.
+- **Picture and sound modes.** Night, Clear voices, Headphones and Even volume, a soft glow instead of black bars, subtitles your way, and "What did they say?" (W): ten seconds back with clear voices and subtitles.
+- **Sport.** A screen that reads the guide for matches, a reminder at kick-off, and up to four matches at once.
+- **Browse while you watch.** Press down during live TV to walk through your channels and what is on, without leaving the picture.
+
 ## What it does
 
 - **Every kind of login.** Xtream Codes (server, username and password, or the full `get.php` link), an **M3U / M3U8 playlist** from a link or a file on your PC, with an **XMLTV guide** if you have one, or a **Stalker / MAC portal**. Add as many accounts as you like and switch in two clicks; favourites and progress are kept per account.
