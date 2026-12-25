@@ -55,6 +55,7 @@ Every file starts with `'use strict';`.
 | `util.js` | `$`, `$$`, `h(html)` (one element from a string), `esc`, `norm`, `debounce`, `clock`, `hms`, `dur`, `minsLeft`, `imgOk`, icons `I.*`, `toast(text, isError)` |
 | `state.js` | `S`: account, settings, the lists, what is playing. `S.raw` is what the provider sent, `S.lists` what the user may see, `S.byId.live/vod/series` look-ups of the same. `pref(key, fallback)` and `setPref(key, value)` for small choices Orbyt remembers |
 | `ui.js` | `addView`, `addCommand`, `addSettings`, `addHomeRow`, `addGuard`/`may`, `onLeave`, `openModal`/`closeModal`, `openPage`/`closePage`, `openMenu`, `setAmbient`, `setRoom`, `usedKeys()` (the last input came from the keyboard: only then does a menu or a dialog move the focus ring) |
+| `dialog.js` | `dlgOpen` (a dialog with icon, title, body and actions), `askConfirm`, `askText`, `menuOpen` (a menu with check marks, names and second lines), `showBanner` (calm news at the bottom), icons `DLG_I.*` |
 | `stage.js` | `Stage.mount(el)`: where the live picture sits while you browse; `Stage.expand()`, `Stage.docked` |
 | `tint.js` | `tintOf(url, name)`, `tintEl(el, url, name)`, `ambientFrom(rgb)`: colour taken from artwork |
 | `nav.js` | the rail, `go(view)` |
@@ -155,9 +156,19 @@ the lists of keys, which stay at the end.
   must check `card.isConnected` before drawing. A dialog that answers a question resolves in `onClose` too,
   so Esc and a click outside count as "no".
 - `openPage(elementOrHtml, { onClose })` for a full page (a film, a series); `closePage()` goes back.
-- `openMenu(event, [{ label, icon, run, danger }, { sep: true }, { head: 'Title' }])`.
-- `await askConfirm('Delete this recording?', 'It goes to the Recycle Bin.', { ok: 'Delete', danger: true })` for a
-  yes-or-no question. Never use `confirm()`, `alert()` or `prompt()`: they cannot be styled or reached with a gamepad.
+- `dlgOpen({ icon, title, sub, body, foot, size, cls, tone, onClose })` is the dialog every part uses: an icon tile,
+  the title, one line under it, a body that scrolls, and the actions at the bottom right. `title` is plain text;
+  `sub`, `body` and `foot` are HTML. `size` is `small` (a question), `medium` (a form) or `large` (a tool); `tone`
+  colours the icon tile (`bad`, `warn`, `ok`). It returns the card. Build new dialogs with it, not with bare `openModal`.
+- `menuOpen(event, [{ label, icon, run, danger, raw, on, sub, subRaw }, { sep: true }, { head: 'Title', raw }])` opens a
+  menu at the pointer or the element, puts the focus on its first item and gives it back afterwards. `raw: true`
+  marks a name (never translated), `on` shows a check mark, `sub` is a second line. `openMenu` is the bare version.
+- `showBanner({ id, icon, tone, html, actions: [{ label, primary, run }], ttl, onDismiss })` is for news that may wait:
+  one line at the bottom with at most two actions; the same `id` replaces the old banner. It returns
+  `{ el, close, text(html) }`. `toast(text, isError)` is for a few words that need no answer; it sits above the banners.
+- `await askText('New list', 'Give your list a name.', '', 'Create')` asks for a short text and resolves it, or `null`.
+- `await askConfirm('Delete this recording?', 'It goes to the Recycle Bin.', { ok: 'Delete', danger: true, icon: I.trash })`
+  for a yes-or-no question (with `danger` the focus starts on Cancel). Never use `confirm()`, `alert()` or `prompt()`: they cannot be styled or reached with a gamepad.
 - While something loads, show its shape: an element with class `skel` shimmers softly. No bare spinners.
 
 ### Text and Dutch

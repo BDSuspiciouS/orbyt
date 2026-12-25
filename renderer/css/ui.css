@@ -96,14 +96,17 @@ select.input option { background: #141722; color: var(--ink); }
 .m-loading { padding: 120px; display: grid; place-items: center; }
 
 /* ---------- messages ---------- */
-#toasts { position: fixed; top: calc(var(--top-h) + 12px); left: 50%; transform: translateX(-50%); z-index: 300; display: grid; gap: 8px; justify-items: center; pointer-events: none; }
+/* A short word from Orbyt sits at the bottom, above the banners and beside the corner picture: never over a heading or the search field. */
+#toasts { position: fixed; z-index: 300; left: 0; right: 0; bottom: calc(22px + var(--below, 0px)); padding: 0 20px; display: grid; gap: 8px; justify-items: center; pointer-events: none; transition: bottom .28s var(--ease); }
+body:has(#shell:not(.hidden)) #toasts { left: var(--view-x); }
+body.has-mini #toasts { right: 500px; }
 .toast { display: flex; align-items: center; gap: 10px; max-width: min(620px, 80vw); background: var(--glass-2); border: 1px solid var(--stroke-2); padding: 10px 18px; border-radius: 22px; backdrop-filter: var(--blur);
   box-shadow: var(--hi), 0 20px 50px -16px rgba(0, 0, 0, .8); font-size: 13.5px; font-weight: 500; animation: toast-in .5s var(--spring); }
 .toast::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--ok); flex: none; box-shadow: 0 0 12px var(--ok); }
 .toast.err::before { background: var(--bad); box-shadow: 0 0 12px var(--bad); }
 .toast.err { border-color: rgb(from var(--bad) r g b / .4); }
-.toast.out { transition: opacity .25s, transform .25s var(--ease); opacity: 0; transform: translateY(-8px) scale(.97); }
-@keyframes toast-in { from { opacity: 0; transform: translateY(-14px) scale(.94); } }
+.toast.out { transition: opacity .25s, transform .25s var(--ease); opacity: 0; transform: translateY(8px) scale(.97); }
+@keyframes toast-in { from { opacity: 0; transform: translateY(14px) scale(.94); } }
 
 /* ---------- still loading: a soft block in the shape of what is coming ---------- */
 .skel { position: relative; overflow: hidden; border-radius: var(--r-sm); background: var(--fill); color: transparent !important; user-select: none; pointer-events: none; }
@@ -256,9 +259,6 @@ svg.fill { fill: currentColor; stroke: none; }
 .pin-in::placeholder { letter-spacing: 0; font-size: 14px; }
 .pin-card .row { display: flex; gap: 10px; margin-top: 8px; }
 .pin-card .form-error { width: 100%; }
-.pin-card.ask { text-align: left; justify-items: stretch; }
-.pin-card.ask .input { width: 100%; margin: 4px 0 14px; }
-.pin-card.ask .row { justify-content: flex-end; }
 .prog-modal { padding: 32px; display: grid; grid-template-columns: 64px 1fr; gap: 18px; }
 .prog-modal .ch-logo { width: 64px; height: 50px; }
 .prog-modal h2 { margin: 6px 44px 8px 0; font-size: var(--fs-5); font-weight: 700; letter-spacing: -.02em; }

@@ -139,7 +139,7 @@ body.tv .lv-rows > .ch.tv-focus { background: rgb(from var(--c) r g b / .26); }
 .lv-empty { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 32px 28px 72px; text-align: center; animation: lv-rise var(--t-4) var(--ease-out); }
 .lv-empty .ic { width: 56px; height: 56px; border-radius: 18px; display: grid; place-items: center; background: var(--fill); box-shadow: var(--hi); color: var(--ink-2); }
 .lv-empty .ic svg { width: 24px; height: 24px; }
-.lv-empty p { max-width: 36ch; font-size: var(--fs-3); line-height: 1.5; color: var(--ink-2); text-wrap: balance; }
+.lv-empty p { max-width: 44ch; font-size: var(--fs-3); line-height: 1.5; color: var(--ink-2); text-wrap: balance; }
 .lv-empty.in-stage { padding: 30px 16px; }
 
 /* ---------- the stage ---------- */
