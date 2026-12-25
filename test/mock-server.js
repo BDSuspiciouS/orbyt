@@ -7,9 +7,9 @@ const path = require('path');
 
 const SAMPLE = path.join(__dirname, 'sample.ts');
 const HOST = 'http://127.0.0.1:8899';
-const b64 = (s) => Buffer.from(s).toString('base64');
+const b64 = (s) => Buffer.from(String(s == null ? '' : s)).toString('base64');
 const now = Math.floor(Date.now() / 1000);
-const pick = (arr, i) => arr[((i % arr.length) + arr.length) % arr.length];
+const pick = (arr, i) => arr[(((Number.isFinite(i) ? i : 0) % arr.length) + arr.length) % arr.length];
 const hash = (s) => { let h = 2166136261; for (const c of String(s)) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0; };
 
 const PALETTES = [
@@ -132,6 +132,7 @@ function api(q) {
     }
     case 'get_short_epg': {
       const id = +q.get('stream_id');
+      if (!Number.isFinite(id)) return { epg_listings: [] }; // a channel this provider does not know has no guide
       const ch = live.find((x) => x.stream_id === id) || live[0];
       const shows = SHOWS[LIVE_CATS[+ch.category_id - 1]] || SHOWS.General;
       const start = Math.floor(Date.now() / 1000 / 1800) * 1800 - 900;
@@ -140,13 +141,16 @@ function api(q) {
     }
     case 'get_simple_data_table': {
       const id = +q.get('stream_id');
+      if (!Number.isFinite(id)) return { epg_listings: [] };
       return { epg_listings: sched(id).map((p) => ({ title: b64(p.title), description: b64('Tonight: highlights, guests and the stories everyone is talking about.'), start_timestamp: String(p.start), stop_timestamp: String(p.stop), has_archive: p.archive ? 1 : 0 })) };
     }
     default: return [];
   }
 }
 
-http.createServer((req, res) => {
+// Many test windows share this one server, so a request it cannot answer must never take it down.
+process.on('uncaughtException', (e) => console.error('mock: kept running after', e && e.stack || e));
+const serve = (req, res) => {
   const u = new URL(req.url, 'http://x');
   if (u.pathname === '/player_api.php') {
     res.writeHead(200, { 'Content-Type': 'application/json' });
@@ -200,4 +204,11 @@ http.createServer((req, res) => {
     return fs.createReadStream(SAMPLE).pipe(res);
   }
   res.writeHead(404); res.end();
+};
+http.createServer((req, res) => {
+  try { serve(req, res); }
+  catch (e) {
+    console.error('mock: could not answer ' + req.url, e && e.stack || e);
+    try { if (!res.headersSent) res.writeHead(500, { 'Content-Type': 'application/json' }); res.end('{"error":"mock"}'); } catch {}
+  }
 }).listen(8899, '127.0.0.1', () => console.log('Mock Xtream on http://127.0.0.1:8899 (test/test)'));

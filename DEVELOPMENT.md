@@ -100,6 +100,22 @@ addGuard((what, id) => !(kid && what === 'view' && id === 'settings'));         
 Home's own rows sit at 10 (continue watching), 20 (on now), 30 (starting soon), 40 and 50 (new), 60 and 70 (your
 list), 80 and 90 (highly rated). `may('view' | 'command' | 'settings', id)` asks the guards before something is offered.
 
+More places a feature can add to, without editing the screen that shows it:
+
+```js
+addSettingsRows('playback', (ui) => [ui.cap('Replay'), ui.group(          // rows inside an existing section of Settings
+  ui.switchRow('Label', 'One sentence that says what it does.', { on: pref('x.on', true), keys: 'search words', save: (on) => setPref('x.on', on) }),
+  ui.choiceRow('Label', 'Sentence.', { value: pref('x.len', 30), options: [[15, '15 s'], [30, '30 s']], save: (v) => setPref('x.len', v) }))]);
+addProgAction({ id: 'x.every', order: 40, label: () => 'Record every episode', icon: I.rec,
+  show: (prog, channel) => true, run: (prog, channel) => {} });           // one more thing to do with a programme
+addChannelAction({ id: 'x.follow', label: (channel) => 'Follow', show: (channel) => true, run: (channel) => {} });   // the menu of a channel
+addSlot('recordings', (box) => box.append(myBlock()));                    // a block of your own on Recordings
+document.querySelector('#top-extras').append(myButton);                   // a button in the top bar
+```
+
+Sections of Settings: `account`, `appearance`, `playback`, `language`, `lists`, `parental`, `recordings`, `tv`,
+`startup`, `online`, `backup`, `advanced`, `about`.
+
 ### Things Orbyt remembers
 
 `pref('live.preview', true)` reads a small choice, `setPref('live.preview', false)` saves it (main process,
@@ -268,6 +284,9 @@ exports.register = (ctx) => {
   // ctx.recorder.adopt(info, file)           a file made elsewhere (a clip) joins the recordings
   // ctx.headers('live', id)                  what the provider wants sent along with a stream
   // ctx.notify({ kind, title, body, data, click }), ctx.setNotifier(fn), ctx.show(view), ctx.tray, ctx.win
+  // ctx.setImageSource(async (link) => Response)   answer for a picture yourself (orbyt-img://), ctx.IMG_MAX
+  // ctx.hasPin(), ctx.checkPin(pin)          the parental PIN; check it here, never trust the window to have done so
+  // ctx.pref(key, fallback), ctx.setPrefs({ key: value })   the small choices every side shares
   // ctx.player.close()                       stops playing
   // ctx.DATA (the profile folder), ctx.readJson(file, fallback), ctx.writeJson(file, data), ctx.activeId (the account)
 };

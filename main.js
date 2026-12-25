@@ -1511,12 +1511,16 @@ handle('lang:set', (lang) => {
 // That is how the background takes on the colours of what you are looking at. Pictures only, over
 // http(s) only, and never more than a few megabytes.
 const IMG_MAX = 6 * 1024 * 1024;
+// A feature can answer for a picture itself (from a cache on disk, for example): featureCtx.setImageSource(async (link) =>
+// Response or nothing). Nothing means: fetch it the plain way below.
+let imageSource = null;
 function serveImages() {
   protocol.handle('orbyt-img', async (req) => {
     const deny = (status) => new Response('', { status });
     let target = '';
     try { target = new URL(req.url).searchParams.get('u') || ''; } catch { return deny(400); }
     if (req.method !== 'GET' || !/^https?:\/\//i.test(target)) return deny(400);
+    if (imageSource) { try { const own = await imageSource(target); if (own) return own; } catch {} }
     try {
       const r = await net.fetch(target, { redirect: 'follow', signal: AbortSignal.timeout(15000), headers: settings.userAgent ? { 'User-Agent': settings.userAgent } : {} });
       if (!r.ok) return deny(r.status);
@@ -1577,6 +1581,10 @@ const featureCtx = {
     plan: () => { scheduleRecordings(); send('rec:change'); },
   },
   headers: (type, id) => hdrs(type, id),
+  setImageSource: (fn) => { imageSource = fn; },   // see serveImages
+  IMG_MAX,
+  hasPin: () => !!settings.pinHash,
+  checkPin: (pin) => !!settings.pinHash && pinHash(pin) === settings.pinHash,
   // Small choices (see pref/setPref in renderer/core/state.js): every side reads and writes the same ones.
   pref: (key, fallback) => { const u = settings.ui || {}; return key in u ? u[key] : fallback; },
   setPrefs: (patch) => setPrefs(patch),

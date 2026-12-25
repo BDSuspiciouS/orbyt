@@ -20,6 +20,31 @@ function addHomeRow(row) { HOME_ROWS.push({ order: 55, ...row }); }
 const GUARDS = [];
 function addGuard(fn) { GUARDS.push(fn); }
 function may(what, id) { for (const g of GUARDS) { try { if (g(what, id) === false) return false; } catch {} } return true; }
+// More places where a feature adds something of its own without editing the screen that shows it.
+//   addSettingsRows('playback', (ui) => [ui.group(ui.switchRow('Label', 'One sentence.', { on, save }))], { order: 60 })
+//     rows inside an existing section of Settings; ui holds the row builders of views/settings.js
+//   addProgAction({ id, order, label: (prog, channel) => 'Record every episode', icon, show: (prog, channel) => true, run: (prog, channel) => {} })
+//     one more thing to do with a programme (the programme dialog and the guide show them)
+//   addChannelAction({ id, order, label: (channel) => 'Follow this channel', icon, show: (channel) => true, run: (channel) => {} })
+//     one more line in the menu of a channel
+//   addSlot('recordings', (box) => { box.append(el); })   a block of your own on a screen that offers the place; the
+//     screen calls fillSlot(name, box). Places: 'recordings' (above the lists on Recordings).
+// The place for a feature's button in the top bar is the element #top-extras.
+const SETTINGS_ROWS = [], PROG_ACTIONS = [], CHANNEL_ACTIONS = [], SLOTS = {};
+function addSettingsRows(section, build, opts = {}) { SETTINGS_ROWS.push({ section, build, order: opts.order ?? 50 }); }
+function addProgAction(a) { PROG_ACTIONS.push({ order: 50, ...a }); }
+function addChannelAction(a) { CHANNEL_ACTIONS.push({ order: 50, ...a }); }
+function addSlot(name, build) { (SLOTS[name] || (SLOTS[name] = [])).push(build); }
+function fillSlot(name, box) { for (const build of SLOTS[name] || []) { try { build(box); } catch (e) { console.error('slot ' + name, e); } } return box; }
+// What a programme or a channel offers from features, ready for a menu: [{ label, icon, run }]
+function progActions(prog, channel) {
+  return PROG_ACTIONS.filter((a) => { try { return !a.show || a.show(prog, channel); } catch { return false; } }).sort((a, b) => a.order - b.order)
+    .map((a) => ({ id: a.id, label: typeof a.label === 'function' ? a.label(prog, channel) : a.label, icon: a.icon || '', run: () => a.run(prog, channel) }));
+}
+function channelActions(channel) {
+  return CHANNEL_ACTIONS.filter((a) => { try { return !a.show || a.show(channel); } catch { return false; } }).sort((a, b) => a.order - b.order)
+    .map((a) => ({ id: a.id, label: typeof a.label === 'function' ? a.label(channel) : a.label, icon: a.icon || '', run: () => a.run(channel) }));
+}
 // A screen calls onLeave() for anything it starts (timers, observers); it runs when you go somewhere else.
 const leaveFns = [];
 function onLeave(fn) { leaveFns.push(fn); }
