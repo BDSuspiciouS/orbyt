@@ -11,7 +11,7 @@ async function backupNow() {
     [I.clock, 'Where you left off', seen ? plural(seen, 'title', 'titles') : 'Films and episodes'],
     [I.bell, 'Reminders', S.reminders.length ? plural(S.reminders.length, 'reminder', 'reminders') : 'None right now'],
     [I.sliders, 'Categories', cats ? `${cats} hidden or locked` : 'Pinned, hidden and locked'],
-    [I.settings, 'Settings', 'Also your PIN'],
+    [I.settings, 'Settings', S.par.hasPin ? 'Also your PIN' : 'How Orbyt looks and works'],
   ];
   let logins = false;
   const card = dlgOpen({ icon: DLG_I.save, title: 'Make a backup', cls: 'bk',
@@ -30,11 +30,12 @@ async function backupNow() {
       if (r) { if (card.isConnected) closeModal(); toast(`Backup saved: ${r.file.split(/[\\/]/).pop()}`); }
     } catch (e) { toast(e.message, true); }
     ok.disabled = false; // the file window was closed: the question is still here
+    if (card.isConnected) ok.focus({ preventScroll: true });
   };
 }
 async function restoreBackup() {
   // A backup brings its own settings, PIN included. So who has no PIN cannot get past it with an old file.
-  if (S.par.hasPin && !(await pinPrompt('Restore a backup', 'A backup can change your PIN and what is locked. Enter your PIN to go on.'))) return;
+  if (S.par.hasPin && Date.now() - pinAt > 60000 && !(await pinPrompt('Restore a backup', 'A backup can change your PIN and what is locked. Enter your PIN to go on.'))) return;
   let info;
   try { info = await orbyt.backupRead(); } catch (e) { return toast(e.message, true); }
   if (info) askRestore(info);
@@ -51,10 +52,12 @@ function askRestore(info) {
     foot: '<button class="btn ghost" data-first>Back up what is here first</button><span class="grow"></span><button class="btn" data-x>Cancel</button><button class="btn primary" data-ok>Restore</button>' });
   const ok = $('[data-ok]', card), first = $('[data-first]', card);
   $('[data-x]', card).onclick = closeModal;
+  $('[data-x]', card).focus({ preventScroll: true }); // it replaces things: Enter alone does not say yes
   first.onclick = async () => {
     first.disabled = true;
     try { const r = await orbyt.backupExport({ logins: false }); if (r) { first.innerHTML = `${I.check}<span>Backup saved</span>`; ok.focus(); return; } } catch (e) { toast(e.message, true); }
     first.disabled = false;
+    if (card.isConnected) first.focus({ preventScroll: true });
   };
   ok.onclick = async () => {
     ok.disabled = true;
@@ -64,6 +67,6 @@ function askRestore(info) {
       toast(`Restored.${r.added ? ` ${r.added} account${r.added > 1 ? 's' : ''} added.` : ''}`);
       S.view = 'home'; S.startedOnce = true;
       setTimeout(boot, 600);
-    } catch (e) { toast(e.message, true); ok.disabled = false; }
+    } catch (e) { toast(e.message, true); ok.disabled = false; if (card.isConnected) ok.focus({ preventScroll: true }); }
   };
 }

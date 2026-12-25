@@ -43,7 +43,15 @@ function openReminders() {
     if (secret) html += `<div class="dlg-note">${I.lock}<span>${!open.length ? "Your reminders are for locked or hidden channels." : secret === 1 ? "One more reminder is for a locked or hidden channel." : `${secret} more reminders are for locked or hidden channels.`}</span></div>`;
     box.innerHTML = html;
   };
-  const timer = setInterval(() => { if (card.contains(document.activeElement) && box.contains(document.activeElement)) return; draw(); }, 30000);
+  // The times count down while you look; the button you are on keeps the focus.
+  const timer = setInterval(() => {
+    const at = box.contains(document.activeElement) ? document.activeElement : null, row = at && at.closest('.rem'), del = at && at.matches('[data-del]');
+    draw();
+    if (!at) return;
+    const same = row && $$('.rem', box).find((x) => x.dataset.id === row.dataset.id);
+    const next = (same && $(del ? '[data-del]' : '[data-watch]', same)) || $('[data-del], [data-guide]', box) || $('.m-close', card);
+    next.focus({ preventScroll: true });
+  }, 30000);
   box.onclick = async (e) => {
     if (e.target.closest('[data-guide]')) { closeModal(); go('guide'); return; }
     const row = e.target.closest('.rem'); if (!row) return;
@@ -76,13 +84,14 @@ function remindNow(r) {
     const at = r.start - Date.now(), when = at > 5000 ? 'Starts in a minute:' : at > -90000 ? 'Starts now:' : 'Has started:';
     return `<span>${when}</span> ` + (secret ? '<b>a programme on a locked channel</b>' : `<b translate="no">${esc(r.title)}</b> <span>on</span> <b translate="no">${esc(r.channelName)}</b>`);
   };
-  const bn = showBanner({ id: 'reminder', icon: I.bell, tone: 'warn', html: text(), actions: [{ label: 'Watch', primary: true, run: () => { done(); reminderPlay(r); } }], onDismiss: () => done() });
-  const tick = setInterval(() => { if (!bn.el.isConnected || Date.now() > Math.min(r.end, r.start + 10 * 60000)) { done(); bn.close(); } else bn.text(text()); }, 15000);
+  let said = text();
+  const bn = showBanner({ id: 'reminder:' + r.id, icon: I.bell, tone: 'warn', html: said, actions: [{ label: 'Watch', primary: true, run: () => { done(); reminderPlay(r); } }], onDismiss: () => done() });
+  const tick = setInterval(() => { if (!bn.el.isConnected || Date.now() > Math.min(r.end, r.start + 10 * 60000)) { done(); bn.close(); } else if (text() !== said) bn.text(said = text()); }, 15000);
   const done = () => clearInterval(tick);
   if (Stage.shape === 'full') orbyt.x('dialogs.remind', { id: r.id, start: r.start, end: r.end, title: secret ? '' : r.title, channel: secret ? '' : r.channelName }).catch(() => {});
 }
 orbyt.on('reminder', remindNow);
-const remGone = () => { const b = $('#banners [data-banner="reminder"]'); if (b) b._gone(); };
-orbyt.on('reminder:open', (r) => { remGone(); reminderPlay(r); });
+const remGone = (id) => { const b = $$('#banners .bnr').find((x) => x.dataset.banner === 'reminder:' + id); if (b) b._gone(); };
+orbyt.on('reminder:open', (r) => { remGone(r.id); reminderPlay(r); });
 // Watch or Dismiss was chosen on the picture.
-orbyt.on('x:dialogs.reminded', ({ id, watch }) => { remGone(); const r = S.reminders.find((x) => x.id === id); if (watch && r) reminderPlay(r); });
+orbyt.on('x:dialogs.reminded', ({ id, watch }) => { remGone(id); const r = S.reminders.find((x) => x.id === id); if (watch && r) reminderPlay(r); });

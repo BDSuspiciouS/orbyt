@@ -1,11 +1,18 @@
 'use strict';
 // ---------- speed test: how well does each stream of a channel come in? ----------
 // First the answer in words, then the numbers. The streams are tried one by one, so you see it happen.
-const spGrade = (r) => (!r.ok ? 'bad' : r.gap > 2 || r.mbit < 1.5 || r.first > 4000 ? 'bad' : r.gap > 1 || r.mbit < 3 || r.first > 1500 ? 'meh' : 'good');
+// A live stream comes in as fast as it is broadcast, so what is slow depends on the quality: a small SD channel needs
+// far less than 4K. Below half of what is normal it cannot be right.
+const SP_NEED = { '8K': 8, '4K': 6, UHD: 6, FHD: 2, HD: 1.2 };
+const spGrade = (r, quality) => {
+  const need = SP_NEED[quality] || .6;
+  return !r.ok || r.gap > 2 || r.mbit < need / 2 || r.first > 4000 ? 'bad' : r.gap > 1 || r.mbit < need || r.first > 1500 ? 'meh' : 'good';
+};
 const SP_WORD = { good: 'Good', meh: 'So-so', bad: 'Poor' };
 async function speedTest(c) {
   const base = S.byId.live.get(c.id) || c;
-  const vars = (base.variants && base.variants.length ? base.variants : [base]).slice(0, 6);
+  const all = base.variants && base.variants.length ? base.variants : [base], mine = variantOf(base);
+  const vars = all.filter((v, i) => i < 6 || v === mine).slice(-6); // at most six, and always the one you use
   const name = (v) => v.quality || (vars.length > 1 ? 'Standard' : 'This channel');
   const num = (n) => n.toLocaleString(ORBYT_LOCALE, { maximumFractionDigits: 1 });
   let run = 0;
@@ -33,10 +40,10 @@ async function speedTest(c) {
       if (me !== run || !card.isConnected) return;
       r = r || { ok: false, error: 'No answer from the server.' };
       res.push(r);
-      const g = spGrade(r), row = rows[i];
+      const g = spGrade(r, vars[i].quality), row = rows[i];
       row.classList.remove('busy'); row.classList.add(g, 'done');
       $('.sp-w', row).textContent = r.ok ? SP_WORD[g] : 'No picture';
-      $('.sp-n', row).textContent = r.ok ? `${num(r.mbit)} Mbit/s · starts in ${num(r.first / 1000)} s · longest pause ${num(r.gap)} s` : r.error;
+      $('.sp-n', row).textContent = r.ok ? `${num(r.mbit)} Mbit/s · ${r.first < 100 ? 'starts at once' : `starts in ${num(r.first / 1000)} s`} · ${r.gap < .1 ? 'no pauses' : `longest pause ${num(r.gap)} s`}` : r.error;
     }
     // the bars compare the streams with each other
     const top = Math.max(...res.map((r) => (r.ok ? r.mbit : 0)), 1);
@@ -46,8 +53,8 @@ async function speedTest(c) {
   }
   function verdict(res) {
     const rank = { good: 0, meh: 1, bad: 2 };
-    const best = res.map((r, i) => ({ r, i, g: spGrade(r) })).filter((x) => x.r.ok).sort((a, b) => rank[a.g] - rank[b.g] || a.i - b.i)[0]; // same score: keep the better quality
-    const cur = vars.indexOf(variantOf(base)), now = cur >= 0 ? { r: res[cur], g: spGrade(res[cur]) } : null;
+    const best = res.map((r, i) => ({ r, i, g: spGrade(r, vars[i].quality) })).filter((x) => x.r.ok).sort((a, b) => rank[a.g] - rank[b.g] || a.i - b.i)[0]; // same score: keep the better quality
+    const cur = vars.indexOf(variantOf(base)), now = cur >= 0 ? { r: res[cur], g: spGrade(res[cur], vars[cur].quality) } : null;
     if (!best) tell('bad', DLG_I.warn, 'No picture right now', 'None of the streams answered. The channel may be offline, or your provider is having trouble right now.');
     else if (best.g === 'bad') tell('bad', DLG_I.warn, 'Expect hiccups', 'It comes in too slowly right now. If other sites are fast, the problem is with your provider: try again later or ask them.');
     else if (now && now.r.ok && now.g === best.g) {
@@ -59,7 +66,7 @@ async function speedTest(c) {
     if (best && best.g !== 'bad' && best.i !== cur && !(now && now.r.ok && now.g === best.g)) {
       const v = vars[best.i], b = h(`<button class="btn primary" data-use>Use ${esc(name(v))}</button>`);
       b.onclick = async () => {
-        S.user.prefs = await orbyt.setPref('q:' + base.id, best.i === 0 ? null : v.id);
+        S.user.prefs = await orbyt.setPref('q:' + base.id, v === all[0] ? null : v.id);
         toast(`${base.name} now plays the ${name(v)} stream.`); closeModal();
         if (S.view === 'live') go('live');
       };

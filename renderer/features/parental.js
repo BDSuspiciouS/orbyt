@@ -57,8 +57,11 @@ function applyFilters() {
     S.catCount[k] = c;
   }
 }
-// Asks for the PIN: number keys, the keypad on screen (mouse, TV mode, gamepad) or both. It opens by itself as soon as
-// the PIN is right; a wrong one is only mentioned when you say you are done.
+// Asks for the PIN: number keys, the keypad on screen (mouse, TV mode, gamepad) or both. Once Orbyt knows how long your
+// PIN is (only that, on this PC) it opens by itself after the last digit. Every check counts as a try, and after a few
+// wrong ones you have to wait, so nothing is tried before you are done.
+const pinLen = () => +localStorage.getItem('orbyt-pin-len') || 8;
+let pinAt = 0; // when the PIN was last entered right, so that one step never asks twice
 function pinPrompt(title, sub) {
   return new Promise((resolve) => {
     let val = '', right = false, show = false, peek = null, typed = false, busy = false;
@@ -80,34 +83,34 @@ function pinPrompt(title, sub) {
       okBtn.disabled = val.length < 4;
       if (fresh && !show) peek = setTimeout(() => draw(false), 650);
     };
-    const check = async (said) => {
+    const check = async () => {
       const now = val;
-      if (now.length < 4 || (busy && !said)) return;
+      if (now.length < 4 || busy) return;
       busy = true;
-      const good = await orbyt.checkPin(now).catch(() => false);
+      let good = false, why = 'That is not the right PIN. Try again.';
+      try { good = await orbyt.checkPin(now); } catch (e) { why = e.message; } // too many tries: it says how long to wait
       busy = false;
       if (!card.isConnected || right) return;
-      if (good) { right = true; closeModal(); return; }
-      if (now !== val) return check(false); // more digits came in meanwhile
-      if (!said && now.length < 8) return;
+      if (good) { right = true; pinAt = Date.now(); localStorage.setItem('orbyt-pin-len', now.length); closeModal(); return; }
+      localStorage.removeItem('orbyt-pin-len'); // the PIN may have become longer: from now on you say when you are done
       val = ''; draw();
-      msg.textContent = 'That is not the right PIN. Try again.';
+      msg.textContent = why;
       out.classList.remove('no'); void out.offsetWidth; out.classList.add('no');
     };
-    const add = (n) => { if (val.length >= 8) return; val += n; msg.textContent = ''; draw(true); check(false); };
-    const back = () => { val = val.slice(0, -1); draw(); };
+    const add = (n) => { if (busy || val.length >= 8) return; val += n; msg.textContent = ''; draw(true); if (val.length === pinLen()) check(); };
+    const back = () => { if (busy) return; val = val.slice(0, -1); draw(); };
     card.addEventListener('click', (e) => {
       const k = e.target.closest('[data-n]');
       if (k) add(k.dataset.n);
       else if (e.target.closest('[data-back]')) back();
       else if (e.target.closest('[data-eye]')) { show = !show; eye.innerHTML = show ? I.eyeOff : DLG_I.eye; eye.title = show ? 'Hide the digits' : 'Show the digits'; eye.setAttribute('aria-label', eye.title); draw(); }
       else if (e.target.closest('[data-x]')) closeModal();
-      else if (e.target.closest('[data-ok]')) check(true);
+      else if (e.target.closest('[data-ok]')) check();
     });
     card.addEventListener('keydown', (e) => {
       if (/^\d$/.test(e.key)) { typed = true; card.focus({ preventScroll: true }); add(e.key); }
       else if (e.key === 'Backspace' && val) back();
-      else if (e.key === 'Enter' && typed && val && !e.target.closest('[data-x]')) check(true); // typed with the number keys: Enter means "done"
+      else if (e.key === 'Enter' && typed && val && !e.target.closest('[data-x]')) check(); // typed with the number keys: Enter means "done"
       else { if (/^Arrow|^Tab$/.test(e.key)) typed = false; return; }
       e.preventDefault(); e.stopPropagation();
     }, true);

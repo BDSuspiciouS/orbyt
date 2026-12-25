@@ -1,7 +1,8 @@
 'use strict';
 /* global Player, pl, esc */
 // A reminder goes off while something fills the window: a card at the top right of the picture with Watch and Dismiss.
-// W watches, D dismisses. It does not take the arrow keys or OK away from the film.
+// W or Enter watches, D or Esc dismisses; on a gamepad Y and B. The arrow keys stay with the film. When two programmes
+// start together the second question comes after the first.
 (() => {
   const BELL = '<svg viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg>';
   const css = document.createElement('style');
@@ -19,22 +20,32 @@
     .rem-card button.go { background: #fff; border-color: #fff; color: #07080d; }
     .rem-card kbd { font: 700 10.5px var(--font); opacity: .55; }`;
   document.head.appendChild(css);
-  let now = null, timer = null;
+  let now = null, timer = null, since = 0, pad = false;
+  const queue = [];
   const layer = () => Player.layer('reminder');
-  function close() { now = null; clearInterval(timer); layer().innerHTML = ''; }
+  function close() { now = null; clearInterval(timer); layer().innerHTML = ''; if (queue.length && !Player.small()) ask(queue.shift()); }
   function answer(watch) { if (!now) return false; const id = now.id; close(); Player.x('reminder.answer', id, watch).catch(() => {}); }
   const when = (r) => { const at = r.start - Date.now(); return at > 5000 ? 'Starts in a minute' : at > -90000 ? 'Starts now' : 'Has started'; };
-  pl.on('pl:x.reminder', (r) => {
-    close();
-    now = r;
+  const hint = (k, p) => `<kbd translate="no">${pad ? p : k}</kbd>`;
+  function ask(r) {
+    if (Date.now() > r.end) return close();
+    now = r; since = performance.now();
     layer().innerHTML = `<div class="rem-card" role="alertdialog"><i>${BELL}</i><small>${when(r)}</small>${r.title ? `<b translate="no">${esc(r.title)}</b><span translate="no">${esc(r.channel)}</span>` : '<b>A programme on a locked channel</b>'}
-      <div><button data-no>Dismiss <kbd translate="no">D</kbd></button><button class="go" data-go>Watch <kbd translate="no">W</kbd></button></div></div>`;
+      <div><button data-no>Dismiss ${hint('Esc', 'B')}</button><button class="go" data-go>Watch ${hint('W', 'Y')}</button></div></div>`;
     layer().querySelector('[data-no]').onclick = (e) => { e.stopPropagation(); answer(false); };
     layer().querySelector('[data-go]').onclick = (e) => { e.stopPropagation(); answer(true); };
     timer = setInterval(() => { if (Date.now() > Math.min(r.end, r.start + 3 * 60000)) return close(); const s = layer().querySelector('small'); if (s) s.textContent = when(r); }, 15000);
     Player.wake();
-  });
+  }
+  pl.on('pl:x.reminder', (r) => { if (now && now.id === r.id) return; if (now) queue.push(r); else ask(r); });
+  window.addEventListener('padpress', () => { pad = true; }, true);
+  document.addEventListener('mousemove', () => { pad = false; });
+  // A menu that is open comes first, and a press that was already on its way when the card came up is not an answer.
+  const free = () => now && !Player.st.open && performance.now() - since > 700;
   Player.key('w', () => answer(true));
   Player.key('d', () => answer(false));
-  Player.on('shape', () => { if (now && Player.small()) close(); }); // back in the app the banner asks the same
+  Player.key('enter', () => (free() ? answer(true) : false));
+  Player.key('escape, backspace', () => (free() ? answer(false) : false));
+  Player.key('l', (e) => (e.pad && free() ? answer(true) : false));
+  Player.on('shape', () => { if (Player.small()) { queue.length = 0; if (now) close(); } }); // back in the app the banners ask the same
 })();

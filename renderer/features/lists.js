@@ -52,11 +52,14 @@ function dlgArrows(card) {
 }
 // The highlight of TV mode, a gamepad and the phone follows the focus into dialogs and menus and back out again,
 // so OK always presses the button you see.
-let padNav = false;
+let padNav = false, inDlg = null;
 window.addEventListener('padpress', () => { padNav = true; }, true);
 document.addEventListener('mousedown', () => { padNav = false; }, true);
 document.addEventListener('focusin', (e) => {
-  const t = e.target;
+  const t = e.target, card = modalOpen() ? $('#modal-card') : null;
+  // A screen that is still being built may ask for the focus: while a dialog is open it stays in the dialog.
+  if (card && !card.contains(t) && !t.closest('.ctx, #search')) { (inDlg && card.contains(inDlg) ? inDlg : card).focus({ preventScroll: true }); return; }
+  if (card && card.contains(t)) inDlg = t;
   if (t === navEl || t.id === 'modal-card') return;
   if (!t.closest('#modal-card, .ctx') && navEl && navEl.isConnected) return;
   if (navEl) navEl.classList.remove('tv-focus');
@@ -165,7 +168,7 @@ async function setHiddenChans(ids) {
 async function hideChannel(c, refresh) {
   const ids = (c.variants && c.variants.length ? c.variants : [c]).map((v) => v.id);
   await setHiddenChans([...new Set([...hiddenChans(), ...ids])]);
-  const redraw = () => { if (refresh) refresh(); else if (!pageOpen()) go(S.view); };
+  const redraw = () => { if (!pageOpen()) go(S.view); else if (refresh) refresh(); }; // the counts of the categories change too
   redraw();
   showBanner({ id: 'hidden', icon: I.eyeOff, ttl: 9000, html: `<b translate="no">${esc(c.name)}</b> <span>is hidden. You can bring it back when you choose your categories.</span>`,
     actions: [{ label: 'Undo', run: async () => { await setHiddenChans(hiddenChans().filter((id) => !ids.includes(id))); redraw(); } }] });
@@ -225,6 +228,7 @@ function channelMenu(e, c, inList, refresh, listsOnly) {
     ] : []),
     ...(listsOnly ? [] : [
       { sep: true },
+      ...(typeof channelActions === 'function' ? channelActions(base) : []), // what features add (core/ui.js: addChannelAction)
       { label: 'Test stream speed', icon: DLG_I.gauge, run: () => speedTest(base) },
       { label: 'Hide this channel', icon: I.eyeOff, run: () => hideChannel(base, refresh) },
       cat && { label: 'Hide the whole category', sub: cat.name, subRaw: true, icon: I.eyeOff, run: () => hideCategory('live', cat) },

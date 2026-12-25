@@ -9,14 +9,15 @@ function showBanner({ id = '', icon = I.info, tone = '', html = '', actions = []
   const same = id && $$('.bnr', stack).find((x) => x.dataset.banner === id);
   if (same) same._gone();
   const el = h(`<div class="bnr ${tone}" data-covers data-banner="${esc(id)}"><span class="bnr-ic">${icon}</span><div class="bnr-t">${html}</div></div>`);
-  let timer = null, left = false;
+  let timer = null, left = false, from = null;
+  el.addEventListener('focusin', (e) => { const t = e.relatedTarget; if (t && !stack.contains(t)) from = t; });
   const close = () => {
     if (left) return; left = true;
     clearTimeout(timer);
     const had = el.contains(document.activeElement);
     el.classList.add('out'); el.removeAttribute('data-covers');
     setTimeout(() => el.remove(), 200);
-    if (had) { const v = $('#view button'); if (v) v.focus({ preventScroll: true }); }
+    if (had) { const v = from && from.isConnected ? from : $('#view button'); if (v) v.focus({ preventScroll: true }); }
   };
   el._gone = () => { left = true; clearTimeout(timer); el.remove(); };
   for (const a of actions.slice(0, 2)) {

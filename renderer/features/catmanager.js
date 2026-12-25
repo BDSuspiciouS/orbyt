@@ -8,6 +8,7 @@ async function openCatManager(kind, intro) {
   if (!kinds.length) return toast('There are no categories in this account.', true);
   if (!kinds.some(([k]) => k === kind)) kind = kinds[0][0];
   const who = S.user;
+  const old = $$('#banners .bnr').find((x) => x.dataset.banner === 'cats'); if (old) old._gone(); // an older set of changes cannot come after this one
   const state = {};
   for (const [k] of kinds) {
     const ids = new Set(S.cats[k].map((c) => String(c.id)));
@@ -44,8 +45,9 @@ async function openCatManager(kind, intro) {
   // How many channels you would see: the same channel in HD and 4K counts once, as it does in the lists.
   const counts = () => {
     if (st().counts) return st().counts;
-    const out = {}, seen = new Set(), merge = kind === 'live' && S.settings.mergeDupes !== false;
+    const out = {}, seen = new Set(), gone = new Set(kind === 'live' ? hiddenChans().map(String) : []), merge = kind === 'live' && S.settings.mergeDupes !== false;
     for (const x of S.raw[kind] || []) {
+      if (gone.size && gone.has(String(x.id))) continue;
       if (merge) { const k = x.cat + '|' + dupKey(x.name); if (seen.has(k)) continue; seen.add(k); }
       out[x.cat] = (out[x.cat] || 0) + 1;
     }
@@ -88,7 +90,16 @@ async function openCatManager(kind, intro) {
     list.innerHTML = html || `<div class="dlg-empty"><span class="dlg-ic big">${I.search}</span><b>${q ? 'Nothing with that name' : only === 'off' ? 'Nothing is hidden' : 'Nothing is shown here'}</b><button class="btn small" data-clear>Show all categories</button></div>`;
   }
   // hidden channels, but never by name when their category is locked
-  const hiddenHere = () => { const s = new Set(hiddenChans().map(String)); return s.size ? S.raw.live.filter((c) => s.has(String(c.id)) && (S.unlocked || !catLocked('live', c.cat, (st().by.get(String(c.cat)) || {}).name))) : []; };
+  // (one line for a channel that was hidden together with its other qualities: { id, name, quality, ids })
+  const hiddenHere = () => {
+    const s = new Set(hiddenChans().map(String)), one = new Map();
+    if (s.size) for (const c of S.raw.live) {
+      if (!s.has(String(c.id)) || (!S.unlocked && catLocked('live', c.cat, (st().by.get(String(c.cat)) || {}).name))) continue;
+      const k = S.settings.mergeDupes === false ? c.id : c.cat + '|' + dupKey(c.name), g = one.get(k);
+      if (g) { g.ids.push(c.id); g.quality = ''; } else one.set(k, { id: c.id, name: c.name, quality: c.quality, ids: [c.id] });
+    }
+    return [...one.values()];
+  };
   function sync() {
     for (const el of $$('.cm-row[data-id]', list)) {
       const c = st().by.get(el.dataset.id), o = on(c), pinned = st().order.includes(el.dataset.id);
@@ -138,7 +149,7 @@ async function openCatManager(kind, intro) {
     if (at('[data-x]')) { closeModal(); return; }
     if (at('[data-ok]')) { save(); return; }
     const row = at('.cm-row'); if (!row) return;
-    if (row.dataset.chan) { const c = hiddenHere().find((x) => String(x.id) === row.dataset.chan); if (!c) return; const v = !back.has(c.id); if (v) back.add(c.id); else back.delete(c.id); row.classList.toggle('off', !v); $('.ck', row).classList.toggle('on', v); $('.cm-tog', row).setAttribute('aria-checked', v); return; }
+    if (row.dataset.chan) { const c = hiddenHere().find((x) => String(x.id) === row.dataset.chan); if (!c) return; const v = !back.has(c.id); for (const id of c.ids) if (v) back.add(id); else back.delete(id); row.classList.toggle('off', !v); $('.ck', row).classList.toggle('on', v); $('.cm-tog', row).setAttribute('aria-checked', v); return; }
     const c = st().by.get(row.dataset.id); if (!c) return;
     if (at('.cm-pin')) {
       const o = st().order, i = o.indexOf(row.dataset.id), top = list.scrollTop, inPins = row.classList.contains('pinned'), was = list.scrollHeight;
@@ -210,6 +221,7 @@ async function openCatManager(kind, intro) {
       if (back.size) await setHiddenChans(hiddenChans().filter((id) => !back.has(id)));
     } catch (e) { return toast(e.message, true); }
     if (!dirty) return;
+    const undo = $$('#banners .bnr').find((x) => x.dataset.banner === 'hidden'); if (undo) undo._gone(); // it would take back something you just chose
     for (const k of ['live', 'vod', 'series']) if (S.user.hidden[k].includes(String(S[k].cat))) S[k].cat = 'all';
     if (S.user.hidden.live.includes(String(G.cat))) G.cat = 'all';
     applyFilters(); go(S.view);

@@ -56,7 +56,8 @@ async function openRemote() {
   const box = $('.rq-box', card), off = $('[data-off]', card);
   $('[data-x]', card).onclick = closeModal;
   const turn = async (v) => {
-    try { await orbyt.setRemote(v); } catch (e) { toast(e.message, true); }
+    try { await orbyt.setRemote(v); } catch (e) { toast(e.message, true); if (v) await orbyt.setRemote(false).catch(() => {}); v = false; } // it could not start: leave it off
+    S.settings.remote = v;
     const t = $('#s-remote'), sb = $('#s-remote-box'); if (t) t.classList.toggle('on', v); if (sb) drawRemote(sb); // Settings may be open underneath
     if (card.isConnected) draw();
   };
@@ -64,7 +65,7 @@ async function openRemote() {
     const info = await orbyt.remoteInfo().catch(() => ({ on: false }));
     if (!card.isConnected) return;
     off.classList.toggle('hidden', !info.on);
-    $('[data-x]', card).classList.toggle('primary', !!info.on);
+    $('.dlg-foot', card).classList.toggle('hidden', !info.on);
     if (info.on) return drawRemote(box);
     box.innerHTML = `<div class="dlg-empty"><span class="dlg-ic big">${DLG_I.phone}</span><b>The phone remote is off</b><p>Turn it on and a code appears here to scan with your phone. Only phones that scanned it can control Orbyt.</p><button class="btn primary" data-on>Turn on</button></div>`;
     $('[data-on]', box).onclick = () => turn(true);
