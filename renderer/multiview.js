@@ -33,9 +33,9 @@ document.addEventListener('error', (e) => { const i = e.target; if (i.tagName ==
 function tileHtml(s, i) {
   if (!s) return `<button class="add" data-a="add" aria-label="Add a channel">${I.plus}<span>Add a channel</span></button>`;
   const c = s.ch, p = epg[c.liveId || c.id], on = state.audio === i, many = state.slots.filter(Boolean).length > 1;
-  return `<div class="lbl"><div class="logo">${logoHtml(c.logo, c.name)}</div><div class="t"><b translate="no">${esc(c.name)}</b><span translate="no">${p ? esc(p.title) : ''}</span></div>
+  return `<div class="lbl"><span class="key">${i + 1}</span><div class="logo">${logoHtml(c.logo, c.name)}</div><div class="t"><b translate="no">${esc(c.name)}</b><span translate="no">${p ? esc(p.title) : ''}</span></div>
       <span class="snd">${on ? I.vol : I.muted}${on ? '<em>Sound</em>' : ''}</span></div>
-    ${s.loading ? '<div class="spin"></div>' : ''}${s.error ? '<div class="err"><b>This channel does not answer</b><button data-a="swap">Pick another channel</button></div>' : ''}
+    ${s.loading && trade < 0 ? '<div class="spin"></div>' : ''}${s.error ? '<div class="err"><b>This channel does not answer</b><button data-a="swap">Pick another channel</button></div>' : ''}
     ${osdText[i] ? `<div class="tosd">${esc(osdText[i])}</div>` : ''}
     ${trade >= 0 && trade !== i ? '<div class="here">Change places with this one</div>' : ''}
     <div class="acts">
@@ -43,8 +43,7 @@ function tileHtml(s, i) {
       <button data-a="swap" title="Another channel (C)" aria-label="Another channel (C)">${I.swap}</button>
       ${many ? `<button data-a="trade" class="${trade === i ? 'on' : ''}" title="Change places (S)" aria-label="Change places (S)">${I.trade}</button>` : ''}
       <button data-a="remove" title="Remove (Delete)" aria-label="Remove (Delete)">${I.x}</button>
-    </div>
-    <span class="key">${i + 1}</span>`;
+    </div>`;
 }
 function render() {
   const box = $('#tiles');
@@ -181,7 +180,7 @@ document.addEventListener('mousemove', wake);
 let vol = null, wheel = 0;
 const known = () => { const s = state.slots.find((x) => x && x.ch.vol >= 0); return s ? +s.ch.vol : 100; };
 document.addEventListener('wheel', (e) => {
-  if (e.target.closest('#picker') || !e.deltaY) return;
+  if (!e.target.closest || e.target.closest('#picker') || !e.deltaY) return;
   wheel += e.deltaY; if (Math.abs(wheel) < 60) return; // a trackpad sends many small steps
   vol = Math.max(0, Math.min(150, (vol ?? known()) + (wheel < 0 ? 5 : -5))); wheel = 0;
   call('volume', vol);

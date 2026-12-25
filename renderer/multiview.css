@@ -16,7 +16,7 @@ svg .f { fill: currentColor; stroke: none; }
 .tile.full:hover:not(.audio)::after { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .4); }
 .tile.moving::after, .tile.at::after { box-shadow: inset 0 0 0 3px var(--accent); }
 .tile .lbl { position: absolute; left: 0; right: 0; top: 0; display: flex; align-items: center; gap: 11px; padding: 14px 16px 38px; background: linear-gradient(180deg, rgba(0, 0, 0, .74), rgba(0, 0, 0, .4) 55%, transparent); opacity: 0; transition: opacity var(--t-3); }
-.tile .acts { position: absolute; right: 14px; bottom: 14px; display: flex; gap: 6px; padding: 5px; border-radius: 24px; background: var(--float); border: 1px solid var(--float-edge); box-shadow: var(--float-shadow); opacity: 0; transition: opacity var(--t-3); }
+.tile .acts { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); display: flex; gap: 6px; padding: 5px; border-radius: 24px; background: var(--float); border: 1px solid var(--float-edge); box-shadow: var(--float-shadow); opacity: 0; transition: opacity var(--t-3); }
 body.show .tile .lbl, .tile:hover .lbl, .tile.audio .lbl, body.show .tile .acts, .tile:hover .acts, .tile .acts:focus-within { opacity: 1; }
 body:not(.show) .tile.audio:not(:hover) .lbl { opacity: 0; }
 .logo { width: 38px; height: 38px; flex: none; border-radius: 11px; background: rgba(255, 255, 255, .12); display: grid; place-items: center; overflow: hidden; }
@@ -32,8 +32,7 @@ body:not(.show) .tile.audio:not(:hover) .lbl { opacity: 0; }
 .acts button { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; color: var(--ink-2); transition: background var(--t-2), color var(--t-2); }
 .acts button:hover, .acts button:focus-visible, .acts button.on { background: var(--fill-3); color: #fff; }
 .acts svg { width: 17px; height: 17px; }
-.tile .key { position: absolute; left: 16px; bottom: 16px; min-width: 24px; height: 24px; border-radius: 8px; display: grid; place-items: center; font: 700 var(--fs-1) var(--font); color: var(--ink-2); background: rgba(0, 0, 0, .5); opacity: 0; transition: opacity var(--t-3); }
-body.show .tile .key { opacity: 1; }
+.tile .key { flex: none; min-width: 22px; height: 22px; border-radius: 7px; display: grid; place-items: center; font: 700 var(--fs-1) var(--font); color: var(--ink-2); background: rgba(0, 0, 0, .5); }
 .here { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); padding: 10px 18px; border-radius: 20px; font: 650 var(--fs-3) var(--display); background: var(--float); border: 1px solid var(--float-edge); box-shadow: var(--float-shadow); white-space: nowrap; }
 .tile.empty { background: var(--bg-1); box-shadow: inset 0 0 0 1px var(--stroke); cursor: default; display: grid; place-items: center; }
 .add { display: grid; justify-items: center; gap: 12px; color: var(--ink-3); font: 650 var(--fs-3) var(--display); padding: 26px 34px; border-radius: var(--r-lg); transition: color var(--t-2), background var(--t-2); }
@@ -46,10 +45,10 @@ body.show .tile .key { opacity: 1; }
 .err button { height: 36px; padding: 0 16px; border-radius: 18px; background: var(--fill-3); border: 1px solid var(--stroke-2); font: 650 var(--fs-2) var(--display); }
 .tosd { position: absolute; left: 50%; bottom: 72px; transform: translateX(-50%); padding: 7px 14px; border-radius: 16px; background: var(--float); border: 1px solid var(--float-edge); font-size: var(--fs-2); white-space: nowrap; }
 
-/* the bar sits where the four pictures meet, so it covers no label */
-#bar { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%) scale(.97); display: flex; align-items: center; gap: 12px; height: 50px; padding: 0 8px 0 20px; white-space: nowrap;
+/* the bar sits at the bottom where the pictures meet: the names are at the top and the buttons in the middle of each picture */
+#bar { position: fixed; bottom: 14px; left: 50%; transform: translate(-50%, 8px); display: flex; align-items: center; gap: 12px; height: 50px; padding: 0 8px 0 20px; white-space: nowrap;
   border-radius: 25px; background: var(--float); border: 1px solid var(--float-edge); box-shadow: var(--float-shadow); opacity: 0; pointer-events: none; transition: opacity var(--t-3), transform var(--t-3) var(--ease-out); }
-body.show #bar, #bar:focus-within { opacity: 1; transform: translate(-50%, -50%); pointer-events: auto; }
+body.show #bar, #bar:focus-within { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
 #bar b { font: 650 var(--fs-3) var(--display); }
 #bar .hint { font-size: var(--fs-2); color: var(--ink-3); }
 .seg { display: inline-flex; padding: 3px; border-radius: 17px; background: rgba(0, 0, 0, .35); border: 1px solid var(--stroke-2); }
@@ -79,4 +78,4 @@ select { width: 190px; height: 40px; border-radius: 20px; background: var(--bg-2
 .pk-ch .n { font-size: var(--fs-2); color: var(--ink-3); min-width: 34px; text-align: right; font-variant-numeric: tabular-nums; }
 .empty { color: var(--ink-3); } #pk-list .empty { padding: 44px; text-align: center; }
 #pk-list .skel { height: 46px; margin: 6px 0; border-radius: var(--r-sm); background: var(--fill); }
-@media (max-width: 760px) { #bar .hint { display: none; } }
+@media (max-width: 1300px) { #bar .hint { display: none; } }

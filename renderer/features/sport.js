@@ -293,6 +293,10 @@ const sportDay = (t) => { const d = Math.round((new Date(t).setHours(0, 0, 0, 0)
 // ----- Home -----
 addHomeRow({ id: 'sport', order: 25, build: async () => {
   if (!hasSport() || !may('view', 'sport')) return null;
+  // Reading a whole guide is work: right after the start Orbyt lets Home settle first.
+  if (!sportState.warm) await new Promise((r) => setTimeout(r, 5000));
+  sportState.warm = true;
+  if (S.view !== 'home') return null;
   const live = (await sportLoad()).events.filter(sportNow).sort((a, b) => !!b.mine - !!a.mine || a.start - b.start).slice(0, 8);
   return rowEl('Sport on now', live.map((ev) => sportCard(ev, () => sportPlay(ev, live, true))), { more: () => go('sport'), moreLabel: 'All sport' });
 } });
