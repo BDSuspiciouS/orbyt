@@ -159,6 +159,9 @@ let slot = null;     // the place the current screen offers: { x, y, width, heig
 let veiled = false;  // hidden for a moment because something in the app lies over the picture, or the page scrolls
 let moving = null;   // the timer of a glide that is under way
 let lastStill = null, cornersOk = false;
+// What plays, for the page; kept so a page that loads again can hear it too.
+let lastPlaying = null;
+function tellPlaying(s) { lastPlaying = s && s.playing ? s : null; send('player:state', s); }
 // The look the user chose (theme, true black, quiet effects), for the controls over the video.
 const lookNow = () => { const u = (settings && settings.ui) || {}; return { theme: u['look.theme'] || 'aurora', black: !!u['look.black'], lite: !!u['look.lite'] }; };
 // Only live TV docks inside a screen; a film or a recording that you shrink goes to the corner.
@@ -331,7 +334,7 @@ async function startPlayback(queue, opts = {}) {
 }
 
 mpv.on('state', (s) => {
-  send('player:state', s);
+  tellPlaying(s);
   if (publicQueue && s.playing) publicQueue.index = s.index;
   sendCtrl('pl:state', s);
 });
@@ -864,7 +867,7 @@ async function openMulti(specs) {
     await ready;
     mv.box.showInactive();
     mv.ctrl.show(); mv.ctrl.focus();
-    send('player:state', { playing: true, mode: 'multi', title: 'Multiview', key: 'multi' });
+    tellPlaying({ playing: true, mode: 'multi', title: 'Multiview', key: 'multi' });
   }
   for (const spec of specs) {
     const free = mv.slots.findIndex((s, i) => i < mv.layout && !s);
@@ -917,7 +920,7 @@ function closeMulti() {
   for (let i = 0; i < 4; i++) mvRemove(i);
   for (const w of [mv.ctrl, mv.box]) if (w && !w.isDestroyed()) w.destroy();
   mv = null;
-  send('player:state', { playing: false });
+  tellPlaying({ playing: false });
   if (win && !win.isDestroyed()) win.focus();
 }
 function winId(w) { const h = w.getNativeWindowHandle(); return h.length >= 8 ? h.readBigUInt64LE(0).toString() : String(h.readUInt32LE(0)); }
@@ -1447,6 +1450,14 @@ featureCtx.handle('stage.slot', (r) => {
   return shape;
 });
 featureCtx.handle('stage.veil', (v) => setVeil(v));
+// A page that has just loaded (again) knows nothing yet: nothing of it lies over the picture, and it wants to hear the shape.
+featureCtx.handle('stage.hello', () => {
+  if (lastPlaying) send('player:state', lastPlaying);
+  if (!playerOpen()) return null;
+  if (veiled) setVeil(false);
+  announceShape();
+  return shape;
+});
 featureCtx.handle('stage.still', () => stillFrame());
 featureCtx.handle('stage.expand', () => (playerOpen() ? setShape('full') : null));
 featureCtx.handle('stage.dock', () => (playerOpen() ? setShape(dockShape()) : null));

@@ -71,6 +71,8 @@ $('#p-q').addEventListener('input', () => buildPanel());
 $('#p-q').addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && panelItems[0]) call('go', panelItems[0].i);
   if (e.key === 'ArrowDown') { e.preventDefault(); const r = $('#p-list .p-row'); if (r) r.focus(); }
+  // Escape first empties the field, then closes the list
+  if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); if (e.target.value) { e.target.value = ''; buildPanel(); } else P.open(null); }
 });
 $('#p-close').onclick = () => P.open(null);
 $('#panel').addEventListener('click', (e) => e.stopPropagation());

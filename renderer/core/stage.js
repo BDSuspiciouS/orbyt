@@ -24,11 +24,12 @@ const Stage = {
   cur: null,        // the place the picture is docked in
   key: '', at: 0,   // the place we see now, and since when it has not moved
   sentKey: null,    // the place the main process knows about
-  veiled: false, wantVeil: false, busy: false, running: false, until: 0,
+  veiled: false, wantVeil: false, busy: false, running: false, until: 0, stillUrl: '',
 
   mount(el, opts = {}) {
     const slot = { el, opts, unmount: () => {
       const i = Stage.slots.indexOf(slot); if (i >= 0) Stage.slots.splice(i, 1);
+      if (Stage.cur === slot) Stage.cur = null;
       el.classList.remove('stage-slot'); delete el.dataset.stage;
       const img = el.querySelector(':scope > .stage-still'); if (img) img.remove();
       Stage.run();
@@ -54,8 +55,10 @@ const Stage = {
     if (!Stage.slots.length || $('#shell').classList.contains('hidden')) return null;
     const view = $('#view').getBoundingClientRect(), covered = pageOpen();
     let best = null;
-    for (const s of Stage.slots) {
-      if (!s.el.isConnected || (covered && !s.el.closest('.page'))) continue;
+    for (const s of [...Stage.slots]) {
+      if (!s.el.isConnected) { if (s.seen) s.unmount(); continue; } // its box has left the page
+      s.seen = true;
+      if (covered && !s.el.closest('.page')) continue;
       const r = s.el.getBoundingClientRect();
       if (r.width < 160 || r.height < 90) continue;
       if (r.left < view.left - 1 || r.top < view.top - 1 || r.right > view.right + 1 || r.bottom > view.bottom + 1) continue;
@@ -65,9 +68,11 @@ const Stage = {
   },
   keyOf(p) { return p ? [Math.round(p.r.left), Math.round(p.r.top), Math.round(p.r.width), Math.round(p.r.height), devicePixelRatio].join(',') : ''; },
   report(p, key) {
+    const s = p ? p.s : null;
+    // The same spot can be offered again by a new box (a screen that drew itself again): the picture is in that one now.
+    if (s !== Stage.cur) { Stage.cur = s; if (key === Stage.sentKey) Stage.mark(); }
     if (key === Stage.sentKey) return;
     Stage.sentKey = key;
-    Stage.cur = p ? p.s : null;
     orbyt.x('stage.slot', p ? { x: Math.round(p.r.left), y: Math.round(p.r.top), width: Math.round(p.r.width), height: Math.round(p.r.height) } : null).catch(() => {});
   },
   // Does something of ours lie over this rectangle?
@@ -95,7 +100,7 @@ const Stage = {
     const p = Stage.pick(), key = Stage.keyOf(p), now = performance.now();
     if (key !== Stage.key) { Stage.key = key; Stage.at = now; }
     const stable = now - Stage.at > 130;
-    if (stable && key !== Stage.sentKey) Stage.report(p, key);
+    if (stable && (key !== Stage.sentKey || (p ? p.s : null) !== Stage.cur)) Stage.report(p, key);
     let want = false;
     if (Stage.shape === 'stage') {
       const cur = Stage.cur, here = cur && cur.el.isConnected;
@@ -129,18 +134,25 @@ const Stage = {
       }
     } finally { Stage.busy = false; }
   },
-  async showStill(el, url) {
+  putStill(el, url) {
     let img = el.querySelector(':scope > .stage-still');
     if (!img) { img = document.createElement('img'); img.className = 'stage-still'; img.alt = ''; img.draggable = false; el.prepend(img); }
-    img.src = url;
+    if (img.src !== url) img.src = url;
+    return img;
+  },
+  async showStill(el, url) {
+    Stage.stillUrl = url;
+    const img = Stage.putStill(el, url);
     try { await img.decode(); } catch {}
     el.dataset.stage = 'still';
   },
   mark() {
     for (const s of Stage.slots) {
       const on = Stage.shape === 'stage' && Stage.cur === s;
-      if (on) s.el.dataset.stage = Stage.veiled ? 'still' : 'live';
-      else {
+      if (on) {
+        s.el.dataset.stage = Stage.veiled ? 'still' : 'live';
+        if (Stage.veiled && Stage.stillUrl) Stage.putStill(s.el, Stage.stillUrl); // also in a box that was drawn again meanwhile
+      } else {
         delete s.el.dataset.stage;
         const img = s.el.querySelector(':scope > .stage-still'); if (img) img.remove();
       }
@@ -152,10 +164,12 @@ const Stage = {
 };
 orbyt.on('x:stage.shape', (d) => {
   Stage.shape = d.shape; Stage.rect = d.rect;
-  if (!d.shape) { Stage.veiled = false; Stage.wantVeil = false; }
+  if (!d.shape) { Stage.veiled = false; Stage.wantVeil = false; Stage.stillUrl = ''; }
   Stage.mark();
   Stage.run();
 });
 for (const ev of ['scroll', 'wheel', 'pointerdown', 'pointerup', 'keydown', 'animationstart', 'transitionrun']) document.addEventListener(ev, () => Stage.run(), { capture: true, passive: true });
 window.addEventListener('resize', () => Stage.run());
+// The page may have loaded again while something plays: once every script is in, hear what plays and where the picture is.
+document.addEventListener('DOMContentLoaded', () => orbyt.x('stage.hello').catch(() => {}));
 setInterval(() => { if (Stage.shape && !Stage.running && Stage.look()) Stage.run(); }, 250);
