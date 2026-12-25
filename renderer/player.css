@@ -129,7 +129,7 @@ button.m-item:hover { background: rgba(255, 255, 255, .08); color: #fff; }
 .os-list { max-height: 46vh; overflow-y: auto; }
 .os-list .m-item span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 
-#opts-menu { width: 412px; padding: 14px 16px 12px; overflow-y: auto; }
+#opts-menu { width: 448px; padding: 14px 16px 12px; overflow-y: auto; }
 .o-row { padding: 6px 0 12px; }
 .o-row + .o-row { border-top: 1px solid var(--stroke); padding-top: 12px; }
 .o-row h4 { margin: 0 0 9px; }
