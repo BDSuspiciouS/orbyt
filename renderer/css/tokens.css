@@ -92,7 +92,7 @@
   --amb-1: #7c6cff;
   --amb-2: #2fd6f0;
   --amb-3: #ff4d8c;
-  transition: --amb-1 1.3s var(--ease), --amb-2 1.3s var(--ease), --amb-3 1.3s var(--ease);
+  transition: --amb-1 1.3s steps(14), --amb-2 1.3s steps(14), --amb-3 1.3s steps(14); /* in steps: a smooth change of a colour on :root recalculates every style on every frame */
 
   /* names the screens written before 2.0 still use */
   --bg2: var(--bg-1);

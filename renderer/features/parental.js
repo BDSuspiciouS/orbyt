@@ -40,12 +40,15 @@ function prepare() {
   }
 }
 const catHidden = (kind, catId) => S.user.hidden[kind].includes(String(catId));
+// Channels hidden one by one (the ids of every quality of that channel).
+const hiddenChans = () => { const v = S.user && S.user.prefs && S.user.prefs.hiddenChannels; return Array.isArray(v) ? v : []; };
 function applyFilters() {
+  const gone = new Set(hiddenChans().map(String));
   for (const k of ['live', 'vod', 'series']) {
     const names = new Map((S.cats[k] || []).map((c) => [c.id, c.name]));
     const locked = {};
     S.lists[k] = (S.raw[k] || []).filter((x) => {
-      if (catHidden(k, x.cat)) return false;
+      if (catHidden(k, x.cat) || (k === 'live' && gone.has(String(x.id)))) return false;
       if (!S.unlocked && catLocked(k, x.cat, names.get(x.cat))) { locked[x.cat] = (locked[x.cat] || 0) + 1; return false; }
       return true;
     });

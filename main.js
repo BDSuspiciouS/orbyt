@@ -152,7 +152,10 @@ function accountName(c) {
 // A name for an account that gives nothing away: the plain one holds the user name, or the MAC address a portal
 // takes as its password.
 function shyName(c) {
-  if (c.name) return c.name;
+  // A name somebody gave stays, unless the login is written in it (the name Orbyt shows by itself is "user @ server",
+  // and it becomes the given name when somebody renames without changing it).
+  const secret = [c.username, c.password, c.mac].map((v) => String(v || '').toLowerCase()).filter((v) => v.length >= 3);
+  if (c.name && !secret.some((v) => String(c.name).toLowerCase().includes(v))) return c.name;
   try {
     const t = typeOf(c);
     if (t === 'xtream') return new URL(c.server).hostname;
@@ -272,9 +275,11 @@ function showWindow(view) {
   win.show(); win.focus();
   if (view) send('nav:go', view);
 }
+const quietNotes = []; // in a test nothing is shown outside Orbyt's windows: what would have been shown is kept here
 function notify(o) {
   if (notifier) { try { if (notifier(o) !== false) return; } catch {} }
-  if (QUIET || !Notification.isSupported()) return;
+  if (QUIET) { quietNotes.push({ kind: o.kind || '', title: String(o.title || ''), body: String(o.body || '') }); if (quietNotes.length > 30) quietNotes.shift(); return; }
+  if (!Notification.isSupported()) return;
   const n = new Notification({ title: o.title, body: o.body || '', icon: path.join(__dirname, 'build', 'icon.png'), silent: !!o.silent });
   if (o.click) n.on('click', o.click);
   n.show();
@@ -768,7 +773,12 @@ handle('accounts:switch', async (id) => {
 });
 handle('accounts:rename', (id, name) => {
   const acc = loadStore().list.find((x) => x.id === id);
-  if (acc) { acc.name = String(name || '').trim() || undefined; saveStore(); }
+  if (acc) {
+    const given = String(name || '').trim().slice(0, 80);
+    delete acc.name;
+    if (given && given !== accountName(acc)) acc.name = given; // the name Orbyt shows by itself is not a name somebody gave
+    saveStore();
+  }
   return publicAccounts();
 });
 // Removes an account (and its cached lists). Favourites and progress stay, so adding it again brings them back.
@@ -895,6 +905,7 @@ handle('epg:search', async (q, ids) => {
 
 // ---------- reminders ----------
 let reminderTimers = [];
+const reminded = new Set(); // reminders that went off since Orbyt started: setting another one must not ring them again
 function scheduleReminders() {
   reminderTimers.forEach(clearTimeout); reminderTimers = [];
   if (!user) return;
@@ -903,23 +914,34 @@ function scheduleReminders() {
   user.reminders = user.reminders.filter((r) => r.end > now);
   if (user.reminders.length !== before) saveUser();
   for (const r of user.reminders) {
+    if (reminded.has(activeId + ':' + r.id)) continue;
     const at = r.start - 60000 - now; // one minute before it starts
     if (at > 2 ** 31 - 1) continue;
     reminderTimers.push(setTimeout(() => fireReminder(r), Math.max(0, at)));
   }
 }
-function fireReminder(r) {
+async function fireReminder(r) {
   if (!user || !user.reminders.some((x) => x.id === r.id)) return;
-  const when = r.start > Date.now() ? 'starts in a minute' : 'has started';
-  send('reminder', r);
-  sendCtrl('pl:osd', { text: `${r.title} ${when} on ${r.channelName}`, ms: 8000 });
-  notify({ kind: 'reminder', title: r.title, body: `${when[0].toUpperCase() + when.slice(1)} on ${r.channelName}. Click to watch.`, data: r,
-    click: () => { showWindow(); send('reminder:open', r); } });
+  reminded.add(activeId + ':' + r.id);
+  send('reminder', r); // the window shows it: a banner in the app, or a card over a picture that fills the window
+  // Outside Orbyt's own windows a channel that is locked or hidden keeps its name to itself.
+  // The lists are asked for that, and a provider can be slow: when Orbyt does not know in time, it says nothing.
+  let secret = true;
+  try {
+    const s = await Promise.race([shutOut(), new Promise((_, no) => setTimeout(() => no(new Error('slow')), 4000))]);
+    const c = s.list.find((x) => String(x.id) === String(r.channelId));
+    secret = !!c && s.chan(c);
+  } catch {}
+  if (!user) return; // signed out meanwhile
+  const when = r.start > Date.now() ? 'Starts in a minute' : 'Has started';
+  if (secret) notify({ kind: 'reminder', title: 'A programme you wanted to see', body: `${when}. Click to open Orbyt.`, data: { id: r.id, secret: true }, click: () => { showWindow(); } });
+  else notify({ kind: 'reminder', title: r.title, body: `${when} on ${r.channelName}. Click to watch.`, data: r, click: () => { showWindow(); send('reminder:open', r); } });
 }
 handle('reminders:list', () => user.reminders);
 handle('reminders:toggle', (r) => {
   const id = r.channelId + ':' + r.start;
   const i = user.reminders.findIndex((x) => x.id === id);
+  reminded.delete(activeId + ':' + id); // set again after it went off: it may ring again
   if (i >= 0) user.reminders.splice(i, 1);
   else user.reminders.push({ id, channelId: r.channelId, channelName: r.channelName, title: r.title, start: r.start, end: r.end });
   user.reminders.sort((a, b) => a.start - b.start);
@@ -1260,16 +1282,22 @@ function closeMulti() {
 }
 function winId(w) { const h = w.getNativeWindowHandle(); return h.length >= 8 ? h.readBigUInt64LE(0).toString() : String(h.readUInt32LE(0)); }
 
+// What stays out of sight outside the main window (the multiview picker, a Windows notification): hidden and locked
+// categories, adult ones while that lock is on, and channels hidden one by one.
+const ADULT = /(^|[^a-z0-9])(adults?|xxx|porn|erotic|for adults)(?![a-z0-9])|(^|[^0-9])(18\s?\+|\+\s?18)(?![0-9])/i;
+async function shutOut() {
+  const [cats, list] = await Promise.all([xt.categories('live'), xt.list('live')]);
+  const out = new Set([...user.hidden.live, ...user.locked.live].map(String));
+  if (settings.pinHash && settings.lockAdult) for (const c of cats) if (ADULT.test(c.name)) out.add(String(c.id));
+  const gone = new Set((user.prefs && Array.isArray(user.prefs.hiddenChannels) ? user.prefs.hiddenChannels : []).map(String));
+  return { cats, list, cat: (c) => out.has(String(c.id)), chan: (c) => out.has(String(c.cat)) || gone.has(String(c.id)) };
+}
 handle('play:multi', (specs) => openMulti(specs || []));
 const mvHandlers = {
   snapshot: () => mvState(),
   channels: async () => {
-    const [cats, list] = await Promise.all([xt.categories('live'), xt.list('live')]);
-    // hidden and PIN-locked categories stay out of the picker
-    const ADULT = /(^|[^a-z0-9])(adults?|xxx|porn|erotic|for adults)(?![a-z0-9])|(^|[^0-9])(18\s?\+|\+\s?18)(?![0-9])/i;
-    const hidden = new Set([...user.hidden.live, ...user.locked.live].map(String));
-    if (settings.pinHash && settings.lockAdult) for (const c of cats) if (ADULT.test(c.name)) hidden.add(String(c.id));
-    return { cats: cats.filter((c) => !hidden.has(String(c.id))), list: list.filter((c) => !hidden.has(String(c.cat))).map((c) => ({ id: c.id, name: c.name, logo: c.logo, num: c.num, cat: c.cat, epg: c.epg })) };
+    const s = await shutOut(); // hidden and PIN-locked categories and channels hidden one by one stay out of the picker
+    return { cats: s.cats.filter((c) => !s.cat(c)), list: s.list.filter((c) => !s.chan(c)).map((c) => ({ id: c.id, name: c.name, logo: c.logo, num: c.num, cat: c.cat, epg: c.epg })) };
   },
   set: ({ slot, ch }) => mvSet(slot, ch),
   remove: (slot) => { mvRemove(slot); mvSend('mv:layout', mvState()); },
@@ -1886,6 +1914,7 @@ featureCtx.handle('stage.dock', () => { if (!playerOpen()) return null; floatBac
 featureCtx.handle('stage.float', () => { if (!playerOpen()) return null; floatBack = null; return setShape('float'); });
 if (QUIET) {
   // Hooks for the tests only: resize the window, see where the picture is, and look at what the video shows.
+  featureCtx.handle('test.notes', () => quietNotes.splice(0)); // the Windows notifications that were held back since the last call
   featureCtx.handle('test.size', (w, h) => { win.setSize(Math.round(w), Math.round(h)); return win.getContentBounds(); });
   // The PIN: forget that it was entered a moment ago, and forget the wrong tries (so a test need not wait them out).
   featureCtx.handle('test.pin', () => { pinGrant = 0; pinFails = 0; pinWait = 0; return { hasPin: !!settings.pinHash, kind: !settings.pinHash ? '' : settings.pinHash.startsWith('s1$') ? 'slow' : 'old' }; });

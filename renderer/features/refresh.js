@@ -3,7 +3,7 @@
 let lastInput = Date.now();
 for (const ev of ['keydown', 'mousedown', 'wheel']) document.addEventListener(ev, () => { lastInput = Date.now(); }, true);
 async function quietRefresh() {
-  if (S.refreshing) return;
+  if (S.refreshing || $('#shell').classList.contains('hidden')) return; // lists are being loaded anyway, or nobody is signed in
   S.refreshing = true;
   const who = S.user;
   try {

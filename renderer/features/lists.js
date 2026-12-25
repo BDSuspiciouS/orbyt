@@ -151,16 +151,8 @@ function listMenu(e, l) {
 }
 
 // ---------- one channel you never want to see ----------
-// applyFilters() decides per category. A single hidden channel is taken out before it looks, so it is gone everywhere:
-// lists, guide, search, numbers. The ids live in S.user.prefs.hiddenChannels; the category manager brings them back.
-const hiddenChans = () => { const v = S.user && S.user.prefs && S.user.prefs.hiddenChannels; return Array.isArray(v) ? v : []; };
-applyFilters = ((base) => () => {
-  const gone = hiddenChans();
-  if (!gone.length || !S.raw.live) return base();
-  const all = S.raw.live, set = new Set(gone.map(String));
-  S.raw.live = all.filter((c) => !set.has(String(c.id)));
-  try { return base(); } finally { S.raw.live = all; }
-})(applyFilters);
+// applyFilters() (features/parental.js) takes a single hidden channel out everywhere: lists, guide, search, numbers.
+// The ids live in S.user.prefs.hiddenChannels; the category manager brings them back.
 async function setHiddenChans(ids) {
   S.user.prefs = await orbyt.setPref('hiddenChannels', ids.length ? ids : null);
   applyFilters();

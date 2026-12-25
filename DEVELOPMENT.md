@@ -221,7 +221,7 @@ For tests (only when `ORBYT_QUIET` is set): `orbyt.x('test.player')` tells where
 (`shape`, `veiled`, `video`, `ctrl`, `topNative`, `ctrlAbove`, ...), `orbyt.x('test.win', 'minimize' | 'restore')`
 sends the main window to the taskbar and back without taking the keyboard, `orbyt.x('test.composite', file)`
 saves one picture of page, video and controls together, `orbyt.x('test.w32', steps)` runs raw window steps,
-and `orbyt.x('test.pin')` forgets that the PIN was entered a moment ago and forgets the wrong tries.
+and `orbyt.x('test.notes')` (the Windows notifications that were held back since the last call), `orbyt.x('test.pin')` forgets that the PIN was entered a moment ago and forgets the wrong tries.
 
 ### The controls over the video
 

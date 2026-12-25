@@ -122,9 +122,13 @@ class Xtream {
     const hit = this.readCache(name, force);
     if (hit) return hit;
     const data = await loader();
+    // A provider in trouble sometimes answers with nothing at all. This session shows what it said, but the list
+    // saved on disk (what Orbyt falls back on without a connection) keeps the last answer that had something in it.
+    if (Array.isArray(data) && !data.length && /^(list|cat)_/.test(name) && this.savedSome(name)) { this.mem[name] = { t: Date.now(), data }; return data; }
     this.writeCache(name, data);
     return data;
   }
+  savedSome(name) { try { return fs.statSync(this.cacheFile(name)).size > 2; } catch { return false; } }
 
   categories(kind, force) {
     const action = { live: 'get_live_categories', vod: 'get_vod_categories', series: 'get_series_categories' }[kind];

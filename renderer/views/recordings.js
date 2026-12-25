@@ -69,7 +69,7 @@ function recSecret(r) {
   let raw = recRaw.get(S.raw.live);
   if (!raw) recRaw.set(S.raw.live, raw = new Map(S.raw.live.map((c) => [c.id, c.cat])));
   if (!raw.has(r.channelId)) return null; // the provider no longer has this channel; the recording is still yours
-  return catHidden('live', raw.get(r.channelId)) ? 'hidden' : 'locked';
+  return catHidden('live', raw.get(r.channelId)) || hiddenChans().map(String).includes(String(r.channelId)) ? 'hidden' : 'locked';
 }
 
 orbyt.on('rec:change', async () => {
