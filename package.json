@@ -1,6 +1,6 @@
 {
   "name": "orbyt",
-  "version": "1.6.0",
+  "version": "2.0.0",
   "description": "Orbyt: a fast, beautiful IPTV player for Windows (Xtream Codes, M3U playlists and MAC portals)",
   "main": "main.js",
   "scripts": {

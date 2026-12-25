@@ -251,7 +251,7 @@ const settingsParts = (() => {
     const nm = $('.set-acct-id b', card), sv = $('.set-acct-id span', card);
     nm.textContent = name; nm.title = name;
     sv.textContent = a.server || ''; sv.title = a.server || '';
-    $('.src-badge', card).textContent = SRC_LABEL[type] || type || '';
+    $('.src-badge', card).textContent = ACC_KIND[type] || type || '';
     const facts = $('.set-facts', card);
     const fact = (label, value, o = {}) => {
       const d = el('div'), dd = el('dd', o.tone || '', value);
@@ -390,7 +390,7 @@ const settingsParts = (() => {
   }
 
   // ---------- Playback ----------
-  const PLAYER_KEYS = [['Space', 'Play or pause'], ['F', 'Full screen on or off (a double-click does the same)'], ['↑|↓', 'Previous or next channel on live TV, volume in a film'],
+  const PLAYER_KEYS = [['Space', 'Play or pause'], ['F', 'Full screen on or off (a double-click does the same)'], ['↑|↓', 'Browse the channels on live TV (Enter goes there), volume in a film'], ['W', 'What did they say? Ten seconds back with clear voices and subtitles'],
     ['←|→', 'Back or forward 10 seconds (with Shift: 1 minute)'], ['PgUp|PgDn', 'Previous or next channel or episode'], ['0–9', 'Type a channel number'], ['R', 'Back to the previous channel'],
     ['L', 'Channel or episode list'], ['A', 'Sound and subtitles'], ['M', 'Sound off or on'], ['P', 'Picture, speed, sync and sleep timer'], ['I', 'Details of the stream'],
     ['S', 'Take a screenshot (saved in Pictures\\Orbyt)'], ['[|]', 'Slower or faster (films and series)'], ['Ctrl+R', 'Record'], ['N', 'Keep watching while you browse'], ['O', 'Float above other programs'], ['V', 'Multiview: up to four channels at once'], ['Esc', 'Back, or leave the player']];

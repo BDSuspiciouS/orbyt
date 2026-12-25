@@ -155,8 +155,8 @@ function renderHeader() {
   const many = st.queue.items.length > 1;
   $('#prev').disabled = !many || (!live() && st.queue.index === 0);
   $('#next').disabled = !many || (!live() && st.queue.index >= st.queue.items.length - 1);
-  $('#prev').title = live() ? 'Previous channel (↑)' : 'Previous episode';
-  $('#next').title = live() ? 'Next channel (↓)' : 'Next episode';
+  $('#prev').title = live() ? 'Previous channel (PgUp)' : 'Previous episode';
+  $('#next').title = live() ? 'Next channel (PgDn)' : 'Next episode';
   $('#seek').classList.toggle('static', live());
   refresh();
 }

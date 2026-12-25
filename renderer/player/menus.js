@@ -100,7 +100,7 @@ const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2];
 const SLEEPS = [0, 15, 30, 60, 90, 120];
 const delayTxt = (v) => `${v > 0 ? '+' : ''}${(+v || 0).toFixed(1)} s`;
 const stepHtml = (o, v) => `<div class="o-step"><button data-o="${o}" data-v="-0.1" aria-label="Earlier">−</button><b>${delayTxt(v)}</b><button data-o="${o}" data-v="0.1" aria-label="Later">+</button><button data-o="${o}" data-v="0" class="lnk">Reset</button></div>`;
-P.section('opts', { id: 'aspect', order: 10, title: 'Picture',
+P.section('opts', { id: 'aspect', order: 10, title: 'Shape',
   html: () => `<div class="o-seg">${ASPECTS.map(([v, t]) => `<button data-o="aspect" data-v="${v}" class="${st.aspect === v ? 'sel' : ''}">${t}</button>`).join('')}</div>`,
   click(o, v) { st.aspect = v; call('aspect', v === 'auto' ? 'no' : v); osd(`Picture: ${ASPECTS.find((a) => a[0] === v)[1]}`, 1200); } });
 P.section('opts', { id: 'speed', order: 20, title: 'Speed', show: () => !live(),
