@@ -30,7 +30,7 @@ ORBYT_NL_ADD({ exact: {
   "This channel is not being broadcast by your provider right now.": "Je provider zendt deze zender op dit moment niet uit.",
   "Stop": "Stoppen",
   "Next channel": "Volgende zender",
-  "Try again now": "Nu opnieuw proberen",
+  "Try again now": "Opnieuw proberen",
   "Try again": "Opnieuw proberen",
   "Close": "Sluiten",
   "Not now": "Niet nu",

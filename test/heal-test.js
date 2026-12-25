@@ -74,6 +74,10 @@ test('the quiet tries end after a few minutes', () => {
   assert.equal(last.do, 'card'); assert.equal(s.filter((x) => x.card).length, QUIET.length);
   const mins = s[s.length - 2].t / 60000; assert(mins > 3 && mins < 8, String(mins));
 });
+test('behind the card every version gets its turn', () => {
+  const s = climb(new Ladder(), 'refuse', { ...two, formats: ['m3u8'] }).filter((x) => x.card).map((x) => x.v + (x.fmt || ''));
+  assert.deepEqual(s.slice(0, 4), ['0', '1', '0m3u8', '0']);
+});
 test('a refusal is asked again once, not twice', () => {
   const s = climb(new Ladder(), 'refuse', { ...two, versions: 1 });
   assert(s[0].wait >= 3000 && !s[0].card); assert(s[1].card);

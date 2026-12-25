@@ -14,7 +14,7 @@
 .heal-dots b:nth-child(3) { animation-delay: .8s; }
 @keyframes heal-dot { 0% { opacity: 1; } 34% { opacity: .3; } }
 
-.heal-card { position: absolute; left: 26px; bottom: 150px; width: min(440px, calc(100vw - 52px)); padding: 18px; border-radius: 22px; display: grid; grid-template-columns: 44px 1fr; column-gap: 15px;
+.heal-card { position: absolute; left: 26px; bottom: 150px; width: min(464px, calc(100vw - 52px)); padding: 18px; border-radius: 22px; display: grid; grid-template-columns: 44px 1fr; column-gap: 15px;
   background: var(--float); border: 1px solid var(--float-edge); box-shadow: var(--float-shadow); animation: heal-in .42s var(--ease-out); }
 @keyframes heal-in { from { opacity: 0; transform: translateY(16px); } }
 .heal-card > i { grid-row: 1 / 4; width: 44px; height: 44px; border-radius: 14px; display: grid; place-items: center; color: #ffd27a; background: rgb(from var(--warn) r g b / .16); }

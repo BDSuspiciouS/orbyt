@@ -77,7 +77,9 @@ class Ladder {
       this.card = true;
     }
     if (this.quiet >= QUIET.length) return { do: 'card' };
-    const all = [{ v: at.v, fmt: at.fmt }, ...this.options(at, o)], c = all[this.quiet % all.length];
+    const all = [{ v: o.backup ? 0 : at.v, fmt: null }]; // each in turn, whichever was tried last
+    all.push(...this.options(all[0], o));
+    const c = all[this.quiet % all.length];
     return go(c.v, c.fmt, QUIET[this.quiet++]);
   }
 

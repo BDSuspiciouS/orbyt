@@ -212,10 +212,9 @@ exports.register = (ctx) => {
 
   // ---------- what the user can ask for ----------
   function retry() {
-    if (!mpv.current() || it !== mpv.current()) return false;
+    if (!mpv.current() || it !== mpv.current() || T.pressed) return false; // twice quickly is once
     drop('again', 'pill', 'open', 'watch');
     if (!live() && mpv.placed) from = resumeAt(mpv.pos);
-    if (T.pressed) return false;   // twice quickly is once
     later('pressed', 1500, () => {});
     trouble = true; ladder.reset();
     tell('repair', { asked: true });
