@@ -150,6 +150,18 @@ a place the picture shrinks to the corner. Leaving the full player with Back doc
 Anything that floats above the page and is not a dialog, a menu or a toast marks itself with `data-covers`, so the
 picture steps aside for it.
 
+Floating: the picture leaves Orbyt's window and stays on top of every other program (the button in the player,
+the O key, the command "Float the picture above other programs", or by itself when Orbyt goes to the taskbar
+while something plays; pref `float.onMinimize`, default on). It is dragged to move and by a corner to size, and
+it remembers its place (`float.x`, `float.y`, `float.w`). What is picked next in Orbyt plays in the floating
+picture. The place it would dock in has `data-stage="away"` then and shows a note that brings it back
+(`Stage.dock()`); `Stage.shape` is `'float'`.
+
+For tests (only when `ORBYT_QUIET` is set): `orbyt.x('test.player')` tells where the picture really is
+(`shape`, `veiled`, `video`, `ctrl`, `topNative`, `ctrlAbove`, ...), `orbyt.x('test.win', 'minimize' | 'restore')`
+sends the main window to the taskbar and back without taking the keyboard, `orbyt.x('test.composite', file)`
+saves one picture of page, video and controls together, and `orbyt.x('test.w32', steps)` runs raw window steps.
+
 ### The controls over the video
 
 `renderer/player/` holds the overlay: `core.js` (state, drawing, the registry), `keys.js`, `controls.js`,
@@ -214,6 +226,11 @@ exports.register = (ctx) => {
   // ctx.send('sport.changed', data) -> orbyt.on('x:sport.changed', fn) in the window
   // ctx.settings, ctx.saveSettings(patch), ctx.user, ctx.saveUser(), ctx.source (the provider), ctx.mpv, ctx.recorder,
   // ctx.player (the controls over the video, see "The picture")
+  // ctx.mpv, the player engine, can be extended without editing src/mpv.js:
+  //   ctx.mpv.observe('demuxer-cache-state')            follow one more property: ctx.mpv.on('prop', (name, value) => {})
+  //   ctx.mpv.addArgs((settings) => ['--some-option=yes'])  more options for when the engine starts
+  //   ctx.mpv.beforeLoad(async (item, queue) => {})     set what one item needs right before it opens
+  //   ctx.mpv.cmd([...]), ctx.mpv.set(prop, value), ctx.mpv.get(prop), ctx.mpv.current(), ctx.mpv.queue
 };
 ```
 
