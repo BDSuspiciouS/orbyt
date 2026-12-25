@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src * data:; style-src 'self' 'unsafe-inline'; script-src 'self'">
+  <link rel="stylesheet" href="css/tokens.css">
   <link rel="stylesheet" href="multiview.css">
 </head>
 <body>
@@ -10,24 +11,25 @@
 
   <header id="bar">
     <b>Multiview</b>
-    <div class="seg"><button data-l="2" title="Two side by side">2</button><button data-l="4" title="Four in a grid">4</button></div>
-    <span class="hint">Click a picture to hear it · <kbd>1</kbd>–<kbd>4</kbd></span>
-    <button id="fs" class="ic" title="Fullscreen (F)"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
-    <button id="close" class="ic" title="Close multiview (Esc)"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+    <div class="seg" role="group" aria-label="How many pictures"><button data-l="2" title="Two side by side">2</button><button data-l="4" title="Four in a grid">4</button></div>
+    <span class="hint" id="hint">Click a picture to hear it</span>
+    <button id="fs" class="ic" title="Full screen (F)" aria-label="Full screen (F)"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+    <button id="close" class="ic" title="Leave multiview (Esc)" aria-label="Leave multiview (Esc)"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
   </header>
 
   <div id="picker" class="hidden">
-    <div class="pk">
-      <div class="pk-head"><h3>Add a channel</h3><button class="ic" id="pk-close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+    <div class="pk" role="dialog" aria-labelledby="pk-title">
+      <div class="pk-head"><h3 id="pk-title">Add a channel</h3><button class="ic" id="pk-close" title="Close" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
       <div class="pk-tools">
-        <div class="field"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><input id="pk-q" placeholder="Search channels…" spellcheck="false"></div>
-        <select id="pk-cat"></select>
+        <div class="field"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><input id="pk-q" placeholder="Search channels…" aria-label="Search channels…" spellcheck="false"></div>
+        <select id="pk-cat" aria-label="Category"></select>
       </div>
       <div id="pk-list"></div>
     </div>
   </div>
   <script src="lang-nl.js"></script>
   <script src="lang/nl-player.js"></script>
+  <script src="lang/nl-sport.js"></script>
   <script src="lang.js"></script>
   <script src="tidy.js"></script>
   <script src="multiview.js"></script>

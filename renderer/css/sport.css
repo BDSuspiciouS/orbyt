@@ -1,1 +1,90 @@
 /* Orbyt feature: the Sport screen and the kick-off guard (main window) */
+.sport-head { display: flex; align-items: center; gap: 14px 24px; flex-wrap: wrap; padding: 4px 8px 16px; }
+.sport-head h1 { font-size: var(--fs-6); letter-spacing: -.03em; }
+.sport-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.sport-chips button { height: 34px; padding: 0 13px; border-radius: 17px; display: inline-flex; align-items: center; gap: 7px; font: 600 var(--fs-2) var(--display); color: var(--ink-2); background: var(--fill); border: 1px solid var(--stroke); transition: background var(--t-2), color var(--t-2); }
+.sport-chips svg { width: 15px; height: 15px; }
+.sport-chips small { font-size: var(--fs-1); color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.sport-chips button:hover { background: var(--fill-2); color: var(--ink); }
+.sport-chips button.on { background: var(--fill-3); border-color: var(--stroke-3); color: var(--ink); box-shadow: var(--hi); }
+
+/* what it is about now: one side's colour from the left, the other's from the right */
+.sport-hero { position: relative; isolation: isolate; min-height: 420px; border-radius: var(--r-xl); display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 40px; padding: 30px 40px 30px 48px; }
+.sport-hero::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; border: 1px solid var(--stroke);
+  background: radial-gradient(80% 130% at 0% 0%, rgb(from var(--c) r g b / .36), transparent 62%), radial-gradient(80% 130% at 100% 100%, rgb(from var(--sport-b, var(--c)) r g b / .36), transparent 62%), linear-gradient(180deg, rgba(255, 255, 255, .045), rgba(255, 255, 255, .012));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .09), -20px 40px 90px -50px rgb(from var(--c) r g b / .7), 20px 40px 90px -50px rgb(from var(--sport-b, var(--c)) r g b / .7); }
+.sport-info { min-width: 0; }
+.sport-eye { display: flex; align-items: center; gap: 10px; font: 700 var(--fs-1) var(--font); letter-spacing: .13em; text-transform: uppercase; color: var(--ink-2); }
+.sport-ic { display: inline-grid; } .sport-ic svg { width: 16px; height: 16px; }
+.sport-info h2 { margin: 14px 0 0; display: grid; font-size: clamp(38px, 4.4vw, 66px); line-height: 1.02; font-weight: 700; letter-spacing: -.035em; }
+.sport-info h2.len-m { font-size: clamp(30px, 3.2vw, 46px); } .sport-info h2.len-l { font-size: clamp(23px, 2.2vw, 32px); line-height: 1.12; }
+.sport-info h2 span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; padding-bottom: .2em; margin-bottom: -.1em; }
+.sport-info h2 span + span { color: var(--ink-2); }
+.sport-meta { display: flex; align-items: center; gap: 14px; margin-top: 14px; max-width: 460px; font-size: var(--fs-2); color: var(--ink-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.sport-meta .bar { flex: 1; min-width: 40px; }
+.sport-pick { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
+.sport-pick button { max-width: 230px; height: 38px; padding: 0 11px 0 5px; border-radius: 19px; display: inline-flex; align-items: center; gap: 8px; background: var(--fill); border: 1px solid var(--stroke); color: var(--ink-2); }
+.sport-pick button:hover { background: var(--fill-2); } .sport-pick button.on { background: var(--fill-3); border-color: var(--stroke-3); color: var(--ink); }
+.sport-pick .t-logo { width: 28px; height: 28px; border-radius: 50%; flex: none; display: grid; place-items: center; overflow: hidden; background: var(--fill-2); }
+.sport-pick .t-logo img { max-width: 78%; max-height: 74%; object-fit: contain; } .sport-pick .t-logo .initials { font-size: 10px; }
+.sport-pick b { font: 600 var(--fs-2) var(--display); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .sport-pick small { color: var(--ink-3); font-size: 10.5px; }
+.sport-acts { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 20px; }
+.sport-star.on, .sport-do .star { color: var(--gold); } .sport-star.on svg, .sport-do .star svg, .sport-mine svg { fill: currentColor; }
+.sport-stage { width: min(580px, 40vw); padding: 10px; border-radius: 18px; background: linear-gradient(180deg, rgba(255, 255, 255, .1), rgba(255, 255, 255, .035)); border: 1px solid var(--stroke-2);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .14), 0 40px 80px -30px #000, 0 30px 110px -24px rgb(from var(--c) r g b / .55); }
+.sport-box { position: relative; aspect-ratio: 16 / 9; border-radius: 8px; overflow: hidden; background: #000; }
+.sport-art { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: inherit; display: flex; align-items: center; justify-content: center; gap: 7%;
+  background: linear-gradient(105deg, rgb(from var(--c) r g b / .55), transparent 48%), linear-gradient(285deg, rgb(from var(--sport-b) r g b / .55), transparent 48%), var(--bg-1); }
+.sport-art .sport-crest { width: 24%; height: auto; aspect-ratio: 1; font-size: clamp(22px, 3vw, 40px); }
+.sport-art .sport-crest svg { width: 46%; height: 46%; }
+.sport-vs { font: 500 var(--fs-5) var(--display); color: var(--ink-3); }
+.sport-go { position: absolute; right: 12px; bottom: 12px; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: rgba(255, 255, 255, .16); border: 1px solid rgba(255, 255, 255, .24); transition: transform .5s var(--spring), background var(--t-2), color var(--t-2); }
+.sport-go svg { width: 18px; height: 18px; fill: currentColor; stroke: none; margin-left: 2px; }
+.sport-art:hover .sport-go, .sport-art:focus-visible .sport-go { background: #fff; color: #07080d; transform: scale(1.1); }
+
+.sport-crest { flex: none; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font: 750 11px var(--display); font-style: normal; color: #fff; letter-spacing: -.02em; text-shadow: 0 1px 2px rgba(0, 0, 0, .5);
+  background: radial-gradient(120% 120% at 30% 0%, rgb(from var(--c) r g b / .95), rgb(from var(--c) r g b / .4)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .35), inset 0 0 0 1px rgba(255, 255, 255, .12), 0 8px 18px -8px #000; }
+.sport-crest svg { width: 17px; height: 17px; }
+
+.sport-sec { margin-top: 30px; }
+.sport-sec > header { display: flex; align-items: center; gap: 12px; min-height: 40px; padding: 0 6px 10px 8px; }
+.sport-sec h3 { font-size: 19px; } .sport-sec > header small { color: var(--ink-3); font-size: var(--fs-2); }
+.sport-fit { margin-left: auto; display: flex; align-items: center; gap: 14px; color: var(--ink-3); font-size: var(--fs-2); }
+.sport-live { display: grid; grid-template-columns: repeat(auto-fill, minmax(258px, 1fr)); gap: 14px; }
+.sport-card { position: relative; min-width: 0; min-height: 158px; padding: 14px 16px; border-radius: 18px; text-align: left; display: flex; flex-direction: column; gap: 12px; border: 1px solid var(--stroke); box-shadow: var(--hi); transition: transform .5s var(--spring), border-color var(--t-3), box-shadow var(--t-3);
+  background: linear-gradient(105deg, rgb(from var(--c) r g b / .26), transparent 60%), linear-gradient(285deg, rgb(from var(--sport-b) r g b / .22), transparent 60%), var(--bg-2); }
+.strip > .sport-card { width: 284px; flex: none; }
+.sport-card:hover, .sport-card:focus-visible { transform: translateY(-3px); border-color: var(--stroke-3); box-shadow: var(--hi), 0 22px 44px -20px rgb(from var(--c) r g b / .8); }
+.sport-card:active { transform: scale(.985); }
+.sport-card.on { border-color: rgba(255, 255, 255, .5); }
+.sport-top { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: var(--fs-1); font-weight: 600; color: var(--ink-3); }
+.sport-top > span:not(.sport-ic, .sport-mine) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sport-top .chip { margin-left: auto; font-style: normal; } .sport-mine { color: var(--gold); display: grid; } .sport-mine svg { width: 14px; height: 14px; }
+.sport-who { display: grid; gap: 7px; }
+.sport-side { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.sport-side b { min-width: 0; font: 650 var(--fs-4)/1.25 var(--display); letter-spacing: -.012em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sport-side.solo b { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.sport-foot { margin-top: auto; display: flex; align-items: center; gap: 8px; min-width: 0; font-size: var(--fs-1); color: var(--ink-3); }
+.sport-ch { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .sport-foot .bar { flex: 1; min-width: 60px; margin-left: 6px; }
+
+/* the rest of the day: one line, a dot for every start */
+.sport-line { position: relative; display: grid; gap: 14px; }
+.sport-line::before { content: ""; position: absolute; left: 91px; top: 14px; bottom: 14px; width: 1px; background: var(--stroke-2); }
+.sport-node { position: relative; display: grid; grid-template-columns: 74px minmax(0, 1fr); gap: 36px; }
+.sport-node::before { content: ""; position: absolute; left: 87px; top: 19px; width: 9px; height: 9px; border-radius: 50%; background: var(--ink); box-shadow: 0 0 0 4px var(--bg), 0 0 14px rgba(255, 255, 255, .5); }
+.sport-time { padding: 10px 0 0 8px; } .sport-time b { display: block; font: 650 var(--fs-5)/1.2 var(--display); font-variant-numeric: tabular-nums; } .sport-time small { color: var(--ink-3); font-size: var(--fs-1); white-space: nowrap; }
+.sport-items { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
+.sport-item { position: relative; min-width: 0; border-radius: var(--r-md); background: linear-gradient(105deg, rgb(from var(--c) r g b / .13), transparent 55%), var(--fill); border: 1px solid var(--stroke); box-shadow: var(--hi); transition: background-color var(--t-2), border-color var(--t-2); scroll-margin: 90px; }
+.sport-item:hover { border-color: var(--stroke-3); } .sport-item.mine { border-color: rgb(from var(--gold) r g b / .4); }
+.sport-main { width: 100%; height: 100%; padding: 12px 54px 12px 14px; border-radius: inherit; display: flex; flex-direction: column; gap: 9px; text-align: left; }
+.sport-item .sport-crest { width: 26px; height: 26px; font-size: 10px; } .sport-item .sport-side b { font-size: var(--fs-3); }
+.sport-do { position: absolute; right: 8px; top: 8px; bottom: 8px; display: flex; flex-direction: column; justify-content: space-between; }
+.sport-do button { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; color: var(--ink-3); } .sport-do svg { width: 16px; height: 16px; }
+.sport-do button:hover { background: var(--fill-3); color: var(--ink); } .sport-do button.on { color: var(--ink); background: var(--fill-2); } .sport-do .on.star { color: var(--gold); } .sport-do .on.rec { color: var(--live); }
+.sport-more { margin: 14px auto 0; display: flex; }
+.sport-empty { margin-top: 10px; padding: 44px 30px; border-radius: var(--r-lg); border: 1px dashed var(--stroke-2); text-align: center; color: var(--ink-3); display: grid; justify-items: center; gap: 8px; }
+.sport-empty > span svg { width: 38px; height: 38px; color: var(--ink-2); } .sport-empty b { font: 650 var(--fs-5) var(--display); color: var(--ink); } .sport-empty .btn { margin-top: 10px; }
+.sport-sk1 { width: 180px; height: 14px; border-radius: 7px; } .sport-sk2 { width: 80%; height: 110px; margin-top: 18px; border-radius: 18px; } .sport-sk3 { width: 55%; height: 44px; margin-top: 22px; border-radius: 22px; }
+@media (max-width: 1240px) {
+  .sport-hero { min-height: 0; padding: 24px 26px 24px 32px; gap: 26px; } .sport-stage { width: min(430px, 40vw); }
+}
