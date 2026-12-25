@@ -10,16 +10,15 @@
 // when the screen is tight" (see PANE_AUTO).
 const PANE_AUTO = { live: 1180 }; // the pane starts narrow when the screen area is less wide than this
 const PANE_AUTO_OTHER = 900;
-// The first letters of a name, as the mark of a category in the narrow pane.
+// The name under the mark in the narrow pane, without the country code that already stands above it.
 function paneShort(name, cc) {
   let s = String(name || '');
   const mark = String(cc || '').replace(/[^\p{L}\p{N}]/gu, '');
-  if (mark) { // "NL Sport" under the mark NL reads "Spor"
+  if (mark) { // "NL Sport" under the mark NL reads "Sport"
     const rest = s.replace(new RegExp('^[^\\p{L}\\p{N}]*' + mark + '(?![\\p{L}\\p{N}])', 'iu'), '');
     if (/[\p{L}\p{N}]/u.test(rest)) s = rest;
   }
-  s = s.replace(/[^\p{L}\p{N} ]/gu, ' ').replace(/\s+/g, ' ').trim();
-  return s.length <= 5 ? s : s.slice(0, 4).trim();
+  return s.replace(/[^\p{L}\p{N} &+-]/gu, ' ').replace(/\s+/g, ' ').replace(/^[ &-]+|[ &-]+$/g, '').slice(0, 24);
 }
 
 function catPane(kind, title, state, onPick, extra = []) {
@@ -66,7 +65,10 @@ function catPane(kind, title, state, onPick, extra = []) {
   };
   find.onclick = () => { peek = true; apply(); input.focus(); };
   pane.addEventListener('focusout', () => setTimeout(() => {
-    if (peek && !input.value && !pane.contains(document.activeElement)) { peek = false; apply(); }
+    if (!peek || !pane.isConnected || pane.contains(document.activeElement)) return;
+    peek = false; // you went on to the list: the search is done, and the list gets its room back
+    if (input.value) { input.value = ''; render(''); const a = $('.cat.active', list); if (a) a.scrollIntoView({ block: 'nearest' }); }
+    apply();
   }, 150));
   const view = $('#view');
   if (view) { const ro = new ResizeObserver(apply); ro.observe(view); onLeave(() => ro.disconnect()); }

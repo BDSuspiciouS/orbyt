@@ -12,9 +12,9 @@
 
 /* the "on air" mark: three bars that move while a channel plays */
 .onair { display: none; flex: none; align-items: flex-end; gap: 2px; height: 12px; }
-.onair i { width: 3px; height: 100%; border-radius: 2px; background: var(--live); transform-origin: 50% 100%; animation: lv-onair 1.15s ease-in-out infinite; }
+.onair i { width: 3px; height: 100%; border-radius: 2px; background: var(--live); transform-origin: 50% 100%; animation: lv-onair 1.2s steps(3) infinite; } /* in steps: smooth motion without end would redraw the window all the time */
 .onair i:nth-child(2) { animation-delay: -.4s; }
-.onair i:nth-child(3) { animation-delay: -.8s; }
+.onair i:nth-child(3) { animation-delay: -1s; }
 .playing .onair { display: inline-flex; }
 @keyframes lv-onair { 0%, 100% { transform: scaleY(.3); } 50% { transform: scaleY(1); } }
 :root[data-lite="1"] .onair i { animation: none; transform: scaleY(.55); }
@@ -28,7 +28,7 @@
 
 /* ---------- the middle: header, list ---------- */
 .lv-mid { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; container: lvmid / inline-size; }
-.lv-head { display: flex; align-items: center; gap: 10px; padding: 14px 16px 10px 14px; }
+.lv-head { display: flex; align-items: center; gap: 10px; padding: 14px 16px 2px 14px; }
 .lv-title { flex: 1 1 auto; min-width: 96px; min-height: 36px; display: flex; align-items: center; gap: 10px; }
 .lv-title h2 { min-width: 0; font-size: var(--fs-5); font-weight: 650; letter-spacing: -.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .lv-count { flex: none; height: 22px; padding: 0 8px; border-radius: 11px; background: var(--fill-2); color: var(--ink-2); font-size: var(--fs-1); font-weight: 600; line-height: 22px; font-variant-numeric: tabular-nums; }
@@ -123,7 +123,7 @@ body.tv .lv-rows > .ch.tv-focus { background: rgb(from var(--c) r g b / .26); }
   .lv-rows > .ch { grid-template-columns: 44px minmax(0, 1fr) auto; column-gap: 10px; padding: 0 10px 0 8px; }
   .lv-rows > .ch .ch-logo { width: 44px; height: 34px; }
   .lv-rows > .ch .ch-num { display: none; }
-  .lv-rows > .ch.playing .ch-num { display: flex; position: absolute; left: 4px; bottom: 9px; padding: 3px 4px; border-radius: 6px; background: var(--bg-3); }
+  .lv-rows > .ch.playing .ch-num { display: grid; place-content: center; position: absolute; left: 8px; top: 13px; width: 44px; height: 34px; border-radius: 10px; background: rgb(from var(--bg) r g b / .66); }
   .ch-marks { gap: 4px; }
 }
 
@@ -239,6 +239,10 @@ body.tv .lv-rows > .ch.tv-focus { background: rgb(from var(--c) r g b / .26); }
 .lv-skel .d { height: 46px; margin-bottom: 10px; }
 .lv-skel .e { height: 34px; }
 
+@container lvstage (max-width: 380px) {
+  .lv-act { padding: 0 1px; }
+  .lv-act span { font-size: 10.5px; letter-spacing: -.02em; } /* "Recording" fits in full */
+}
 @container lvstage (max-width: 338px) {
   .lv-act { height: 46px; }
   .lv-act span { display: none; }

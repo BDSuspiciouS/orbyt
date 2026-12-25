@@ -29,7 +29,7 @@ const LV = {
   TILE_MIN: 204,  // a tile is at least this wide
   GAP: 12,        // between tiles
   PAD: 8,         // left and right of rows and tiles
-  TOP: 4,         // above the first row
+  TOP: 12,        // above the first row: clear of the fade at the top, and room for a tile that lifts
   END: 30,        // under the last one: the list fades out at the bottom
   REST: 400,      // ms on a row before it tunes, while you move with the arrow keys
   BIG: 1500,      // a longer list goes to the player as a window around the channel
@@ -702,6 +702,9 @@ function Live() {
   function pickMenu(btn, list) {
     const r = btn.getBoundingClientRect();
     openMenu({ x: r.left, y: r.bottom + 6 }, list);
+    const m = ctxMenu.getBoundingClientRect(); // a menu near an edge stays inside the window
+    if (m.right > innerWidth - 8) ctxMenu.style.left = Math.max(8, innerWidth - m.width - 8) + 'px';
+    if (m.bottom > innerHeight - 8) ctxMenu.style.top = Math.max(8, r.top - 6 - m.height >= 8 ? r.top - 6 - m.height : innerHeight - m.height - 8) + 'px';
     tendMenu(btn, 'button');
   }
   sortBtn.onclick = () => {
@@ -864,7 +867,7 @@ function Live() {
   function numShow(done) {
     const hit = numFind(+numBuf);
     numEl.hidden = false; numEl.classList.toggle('miss', !!done && !hit);
-    numEl.innerHTML = `<b>${esc(numBuf)}</b>${hit ? `<span class="cut" translate="no">${esc(hit.c.name)}</span>` : done ? `<span>No channel ${esc(+numBuf)} in this list</span>` : ''}`;
+    numEl.innerHTML = `<b>${esc(numBuf)}</b>${hit ? `<span class="cut" translate="no">${esc(hit.c.name)}</span>` : done ? `<span>There is no channel ${esc(+numBuf)}</span>` : ''}`;
   }
   function numGo() {
     clearTimeout(numT);
@@ -937,25 +940,34 @@ function Live() {
   rowsEl.addEventListener('dragend', () => { dragI = -1; dropLine.hidden = true; $$('.ch.drag', rowsEl).forEach((x) => x.classList.remove('drag')); });
 
   // ---------- search: channel names at once, what is on now a moment later ----------
-  let searchSeq = 0, searchT = 0, queryT = 0;
+  let searchSeq = 0, searchT = 0, queryT = 0, searching = false;
   function setStatus(text) { statusEl.hidden = !text; setText(statusEl, text || ''); }
+  // What the rows already say is on now counts at once; the whole guide answers a moment later.
+  function knownHits(q) {
+    const m = new Map(), t = Date.now(), nq = norm(q).trim();
+    if (nq) for (const c of base) { const p = nowOf(progsOf(c.id), t); if (p && norm(p.title || '').includes(nq)) m.set(c.id, p); }
+    return m;
+  }
   function searchNow() {
     clearTimeout(searchT);
     const q = st.q.trim(), seq = ++searchSeq;
-    onNow = new Map(); setStatus('');
+    onNow = new Map(); searching = false; setStatus('');
     if (q.length < 2) return;
+    onNow = knownHits(q); searching = true;
     searchT = setTimeout(async () => {
       let res = null;
       try { res = await orbyt.epgSearch(q); } catch { res = null; }
       if (seq !== searchSeq || !root.isConnected) return;
+      searching = false;
+      if (!items.length) drawEmpty();
       if (!Array.isArray(res)) return setStatus('The TV guide could not be searched just now, so this shows channel names only.');
-      const t = Date.now(), inBase = new Set(base.map((c) => c.id)), m = new Map();
+      const t = Date.now(), inBase = new Set(base.map((c) => c.id)), m = new Map(onNow), had = m.size;
       for (const p of res) {
         if (!(p.start <= t && p.end > t)) continue;
         const c = S.byId.live.get(p.id);
         if (c && inBase.has(c.id) && !m.has(c.id)) m.set(c.id, p);
       }
-      if (!m.size) return;
+      if (m.size === had) return;
       onNow = m;
       load({ keep: true });
     }, 280);
@@ -973,7 +985,8 @@ function Live() {
   function drawEmpty() {
     const q = st.q.trim();
     let html;
-    if (q) html = emptyHtml(I.search, `Nothing found for “${esc(q)}”.`, ['clear', 'Clear search']);
+    if (q && searching) html = emptyHtml(I.search, 'Looking through the TV guide…');
+    else if (q) html = emptyHtml(I.search, `Nothing found for “${esc(q)}”.`, ['clear', 'Clear search']);
     else if (st.cat === 'fav') html = emptyHtml(I.heart, 'Channels you mark as a favorite show up here.', ['all', 'Show all channels']);
     else if (st.cat === 'recent') html = emptyHtml(I.clock, 'Channels you have watched show up here.', ['all', 'Show all channels']);
     else if (isList()) html = emptyHtml(I.listAdd, 'This list is empty: right-click a channel, or press More, to add it.', ['all', 'Show all channels']);
@@ -994,10 +1007,13 @@ function Live() {
   function load(o = {}) {
     const key = st.cat + '|' + sort;
     if (o.fresh || baseKey !== key) {
-      if (baseKey !== null && baseKey !== key) { onNow = new Map(); if (st.q.trim().length >= 2) searchNow(); }
-      base = sorted(liveBase()); baseKey = key; hasNums = base.some((c) => +c.num > 0);
+      const moved = baseKey !== key;
+      base = sorted(liveBase()); baseKey = key;
+      if (moved) searchNow(); // the same words, now in this category
+      hasNums = base.some((c) => +c.num > 0);
     }
     const q = norm(st.q).trim();
+    if (!q) { searchSeq++; searching = false; onNow = new Map(); setStatus(''); }
     items = q ? base.filter((c) => keyOf(c).includes(q) || onNow.has(c.id)) : base;
     idx = new Map(); for (let i = 0; i < items.length; i++) idx.set(String(items[i].id), i);
     const hadFocus = rowsEl.contains(document.activeElement);
@@ -1077,7 +1093,6 @@ function Live() {
   });
 
   load({ fresh: true });
-  if (st.q.trim().length >= 2) searchNow();
   tickT = setTimeout(tick, 2000);
   return root;
 }

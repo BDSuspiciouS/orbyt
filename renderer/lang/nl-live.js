@@ -19,6 +19,7 @@ ORBYT_NL_ADD({ exact: {
   "List": "Lijst",
   "Grid": "Tegels",
   "Up next": "Hierna",
+  "Looking through the TV guide…": "De tv-gids wordt doorzocht…",
   "Clear search": "Zoekopdracht wissen",
   "Show all channels": "Alle zenders tonen",
   "Channels you mark as a favorite show up here.": "Zenders die je als favoriet markeert, komen hier te staan.",
@@ -54,6 +55,8 @@ ORBYT_NL_ADD({ exact: {
   "Added to My list": "Toegevoegd aan Mijn lijst",
   "Removed from My list": "Verwijderd uit Mijn lijst",
 }, patterns: [
+  // a channel number that does not exist
+  ["There is no channel ", /^There is no channel (\d+)$/, "Zender $1 bestaat niet"],
   // "1 h 20 min left", "2 h left" (shorter times are in lang-nl.js)
   [" left", /^(\d+) h(?: (\d+) min)? left$/, (m, h, min) => h + ' u' + (min ? ' ' + min + ' min' : '') + ' over'],
 ] });
