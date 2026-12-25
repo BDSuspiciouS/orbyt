@@ -78,6 +78,8 @@
     "starts now": "begint nu",
     "Overlaps with": "Overlapt met",
     "Your account plays one channel at a time, so one of them will probably fail.": "Met je account kan één zender tegelijk, dus één ervan mislukt waarschijnlijk.",
+    "Stopped before anything was recorded.": "Gestopt voordat er iets was opgenomen.",
+    "a recording from a locked category": "een opname uit een vergrendelde categorie",
     "Try again": "Opnieuw proberen",
     "Remove this message": "Melding verwijderen",
     "Orbyt was closed at that time. Leave it open, or switch on “Keep running in the tray” in Settings.": "Orbyt was toen gesloten. Laat het openstaan, of zet in Instellingen aan dat Orbyt naast de klok blijft draaien.",
@@ -121,6 +123,7 @@
     ["in ", /^in (\d+ min|\d+ h(?: \d+ min)?)$/, (m, d) => 'over ' + du(d)],
     ["", /^(\d+) h$/, "$1 uur"],
     ["Next: ", /^Next: (.+) at (\d{1,2}:\d\d)$/, (m, d, t) => 'Volgende: ' + day(d) + ' om ' + t],
+    ["and ", /^and (\d+) more$/, "en nog $1"],
     [" used", /^([\d.]+ [GM]B) used$/, (m, s) => s.replace('.', ',') + ' in gebruik'],
     [" free", /^([\d.]+ [GM]B) free(?: on this disk|, about (\d+) hours)$/, (m, s, h) => s.replace('.', ',') + ' vrij' + (h ? ', zo\'n ' + h + ' uur' : ' op deze schijf')],
     ["", /^(\d+)\.(\d) GB$/, "$1,$2 GB"],
@@ -130,6 +133,7 @@
     ["from locked categories", /^(\d+) recordings are from locked categories\.$/, "$1 opnames komen uit vergrendelde categorieën."],
     ["from categories you have hidden", /^(\d+) recordings are from categories you have hidden\.$/, "$1 opnames komen uit categorieën die je hebt verborgen."],
     ["channels at a time", /^Your account plays (\d+) channels at a time, so one of them will probably fail\.$/, "Met je account kunnen $1 zenders tegelijk, dus één ervan mislukt waarschijnlijk."],
+    ["Planned, but your account", /^Planned, but your account can only play (\d+) at once and it overlaps with other recordings\.$/, "Gepland, maar met je account kan er maar $1 tegelijk en het overlapt met andere opnames."],
     ["Planned, but it overlaps", /^Planned, but it overlaps with “(.+)” and your account can only play (\d+) at once\. See Recordings\.$/, "Gepland, maar het overlapt met “$1” en met je account kan er maar $2 tegelijk. Kijk bij Opnames."],
   ] });
 })();

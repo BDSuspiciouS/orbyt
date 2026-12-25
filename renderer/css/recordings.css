@@ -1,5 +1,7 @@
 /* Recordings: what records now, what is planned, what is ready to watch. */
 .recs { container-type: inline-size; }
+body.has-mini .view.scroll.recs { padding-bottom: 330px; }
+body.has-mini .recs button { scroll-margin-bottom: 300px; }
 .rc-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 28px; padding: 18px 8px 6px; }
 .rc-head h2 { font-size: var(--fs-7); font-weight: 700; letter-spacing: -.035em; line-height: 1.08; }
 .rc-sum { color: var(--ink-2); font-size: var(--fs-3); margin-top: 6px; min-height: 21px; }
@@ -76,8 +78,10 @@
 .rc-plan .rc-facts > :first-child, .rc-fail .rc-facts > :first-child { flex: 0 1 auto; }
 .rc-plan.clash { box-shadow: var(--hi), inset 0 0 0 1px rgb(from var(--warn) r g b / .45); }
 .rc-clash { margin-top: 7px; font-size: var(--fs-2); line-height: 1.4; color: #ffd08a; }
-.rc-clash b { font-weight: 650; }
-.rc-clash b + span { display: block; color: var(--ink-3); }
+.rc-clash-with { display: flex; gap: 4px; white-space: nowrap; }
+.rc-clash-with span { flex: none; }
+.rc-clash b { font-weight: 650; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.rc-clash-why { display: block; color: var(--ink-3); }
 
 /* did not work */
 .rc-fails { display: grid; grid-template-columns: repeat(auto-fill, minmax(460px, 1fr)); gap: 12px; padding: 0 4px; }

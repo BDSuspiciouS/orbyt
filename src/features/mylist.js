@@ -27,6 +27,17 @@ exports.register = (ctx) => {
     return ctx.user.favorites[kind];
   });
 
+  // Undo on Continue watching: puts back the places that were just cleared. What you started again since then wins.
+  ctx.handle('mylist.resumeAgain', (entries) => {
+    const back = {};
+    for (const [key, e] of Object.entries(entries && typeof entries === 'object' ? entries : {}).slice(0, 500)) {
+      if (!/^(vod|ep|rec):/.test(key) || !e || typeof e !== 'object' || ctx.user.progress[key]) continue;
+      back[key] = ctx.user.progress[key] = e;
+    }
+    ctx.saveUser();
+    return back;
+  });
+
   // ---------- recordings ----------
   const recorder = ctx.recorder;
   // A recording that ends long before it should without anybody stopping it was cut off. The recorder calls that
@@ -38,7 +49,13 @@ exports.register = (ctx) => {
     running.delete(info.id);
     if (x && r && !r.stopped && info.end - Date.now() > 90000) { x.cut = info.end; recorder.saveIndex(); }
   });
-  recorder.on('failed', (info) => running.delete(info.id));
+  // Stopped by hand within moments: there is nothing to keep, but nothing went wrong either.
+  const quick = new Set();
+  recorder.on('failed', (info) => {
+    const r = running.get(info.id);
+    running.delete(info.id);
+    if (r && r.stopped && Date.now() - info.start < 15000) quick.add(info.id);
+  });
 
   function addFailed(f) {
     const n = load();
@@ -71,7 +88,7 @@ exports.register = (ctx) => {
     try { const s = await fs.promises.statfs(dir); free = s.bavail * s.bsize; } catch {}
     return { free, failed: load().failed.filter((f) => !f.account || f.account === ctx.activeId) };
   });
-  ctx.handle('mylist.recFailed', (f) => { if (f && typeof f === 'object') addFailed({ ...f, reason: f.reason || 'failed' }); return true; });
+  ctx.handle('mylist.recFailed', (f) => { if (f && quick.delete(f.id)) return false; if (f && typeof f === 'object') addFailed({ ...f, reason: f.reason || 'failed' }); return true; });
   ctx.handle('mylist.recDismiss', (id) => { const n = load(); n.failed = n.failed.filter((f) => f.id !== id); save(); return true; });
 
   const find = (id) => recorder.list().done.find((r) => r.id === id);

@@ -1,5 +1,13 @@
 /* My list: your own corner. A hand of cards from your list on top, then everything you kept, in your order. */
 .mylist { container-type: inline-size; }
+/* what scrolls away is gone before it reaches the top of the bar that stays */
+.view.scroll.mylist { mask-image: linear-gradient(to bottom, transparent 4px, #000 13px); }
+/* with the picture in the corner there is room below, so the last things can be scrolled clear of it */
+body.has-mini .view.scroll.mylist { padding-bottom: 330px; }
+/* what gets the focus stops clear of the bar above, and of the picture and the messages below */
+.ml-item, .ml-item > *, .ml-plus, .mylist .see { scroll-margin-block: 92px 84px; }
+body.has-mini :is(.ml-item, .ml-item > *, .ml-plus, .mylist .see) { scroll-margin-bottom: 300px; }
+body.has-mini .ml-pill { left: calc((100% - 380px) / 2); max-width: calc(100% - 590px); }
 
 /* ---------- the top ---------- */
 .ml-head { position: relative; display: flex; align-items: flex-end; min-height: 208px; padding: 20px 8px 22px; }
@@ -18,7 +26,7 @@
 @keyframes fan-out { from { transform: rotate(0deg) translateY(40px) scale(.9); opacity: 0; } }
 
 /* ---------- the switch and the tools ---------- */
-.ml-bar { position: sticky; top: 14px; z-index: 12; display: flex; align-items: center; gap: 10px; margin: 0 2px; padding: 7px; border-radius: 26px; background: rgb(from var(--glass-solid) r g b / 1); border: 1px solid var(--stroke); box-shadow: var(--hi), 0 18px 44px -26px rgba(0, 0, 0, .9); }
+.ml-bar { position: sticky; top: 4px; z-index: 12; display: flex; align-items: center; gap: 10px; margin: 0 2px; padding: 7px; border-radius: 26px; background: rgb(from var(--glass-solid) r g b / 1); border: 1px solid var(--stroke); box-shadow: var(--hi), 0 18px 44px -26px rgba(0, 0, 0, .9); }
 /* no blur here: inside a screen that fades out at its top edge the browser cannot see what lies behind the bar */
 .ml-bar .seg { background: none; border: 0; padding: 0; gap: 2px; }
 .ml-bar .seg button { height: 34px; padding: 0 16px; border-radius: 17px; display: inline-flex; align-items: center; gap: 7px; font-size: 13.5px; }
@@ -28,13 +36,13 @@
 .edit .ml-tip { display: block; }
 
 /* ---------- sections ---------- */
-.mylist .shelf { margin-top: 30px; scroll-margin-top: 78px; }
-.mylist .shelf > header { align-items: center; min-height: 32px; padding-bottom: 8px; }
+.mylist .shelf { margin-top: 30px; scroll-margin-top: 82px; }
+.mylist .shelf > header { position: relative; z-index: 1; align-items: center; min-height: 32px; padding-bottom: 8px; }
 .mylist .shelf > header h2 { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ml-n { color: var(--ink-3); font: 600 14px var(--display); font-variant-numeric: tabular-nums; padding-top: 2px; margin-left: -3px; }
 .ml-lmenu { margin-left: -6px; }
 .mylist .grid { position: relative; padding: 6px 8px 24px; }
-.mylist .strip { position: relative; }
+.mylist .strip { position: relative; padding-top: 24px; margin-top: -24px; scroll-padding-inline: 8px 64px; } /* room for what is lifted, with its ring */
 .ml-tiles { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 14px; }
 .ml-tiles .sentinel { order: 2; }
 
@@ -70,7 +78,7 @@ body.tv .ml-more { display: none; } /* the menu key does the same, and "Change o
 .ml-plus:hover { color: var(--ink); border-color: var(--stroke-3); background: var(--fill); }
 
 /* ---------- changing the order ---------- */
-.edit .ml-item[data-move] { cursor: grab; }
+.edit .ml-item[data-move] { cursor: grab; touch-action: none; }
 .edit .ml-item[data-move] > :first-child { cursor: grab; }
 .edit .ml-more { display: none; }
 .edit .ml-item[data-move] .ml-rm { display: grid; opacity: 1; right: -8px; top: -8px; width: 28px; height: 28px; background: #2a2e3d; }

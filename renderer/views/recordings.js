@@ -26,8 +26,8 @@ async function toggleSchedule(c, p) {
   const was = recPlanned(c.id, p.start);
   if (!(await run(orbyt.scheduleRecording(was || { channelId: variantOf(c).id, channelName: c.name, title: p.title, start: p.start, end: p.end })))) return;
   await loadRecs();
-  const clash = was ? null : recClashes().get(recPlanned(c.id, p.start));
-  if (clash) toast(`Planned, but it overlaps with “${clash[0].title}” and your account can only play ${S.account.maxConnections} at once. See Recordings.`, true);
+  const clash = was ? null : recClashes().get(recPlanned(c.id, p.start)), other = clash && clash.find((r) => !recSecret(r));
+  if (clash) toast(!other ? `Planned, but your account can only play ${S.account.maxConnections} at once and it overlaps with other recordings.` : `Planned, but it overlaps with “${other.title}” and your account can only play ${S.account.maxConnections} at once. See Recordings.`, true);
   else toast(was ? 'Recording cancelled.' : `“${p.title}” will be recorded. Keep Orbyt open (it can be minimised).`);
   if (S.view === 'guide') { const el = $(`.g-row[data-id="${c.id}"] .g-prog[data-s="${p.start}"]`); if (el) el.classList.toggle('recs', !was); }
 }
@@ -63,7 +63,9 @@ async function recordArchive(c, p) {
 // A recording from a channel that is locked or hidden: its title stays out of sight, like the channel itself.
 const recRaw = new WeakMap();
 function recSecret(r) {
-  if (!r || S.byId.live.has(r.channelId)) return null;
+  if (!r) return null;
+  if (!S.byId.live || !S.raw.live) return 'locked'; // the channels are still loading: say nothing until we know
+  if (S.byId.live.has(r.channelId)) return null;
   let raw = recRaw.get(S.raw.live);
   if (!raw) recRaw.set(S.raw.live, raw = new Map(S.raw.live.map((c) => [c.id, c.cat])));
   if (!raw.has(r.channelId)) return null; // the provider no longer has this channel; the recording is still yours
@@ -82,9 +84,10 @@ orbyt.on('rec:change', async () => {
 orbyt.on('rec:open', () => go('recordings'));
 orbyt.on('nav:go', (v) => { if (S.user) go(v); });
 orbyt.on('rec:failed', async (r) => {
+  const noted = await orbyt.x('mylist.recFailed', { id: r.id, channelId: r.channelId, channelName: r.channelName, title: r.title, start: r.start, end: r.end, error: r.error }).catch(() => true);
+  if (noted === false) { toast('Stopped before anything was recorded.'); return; } // your own choice, not a failure
   if (recSecret(r)) toast('A recording didn\'t work. The channel may be offline.', true);
   else toast(`Recording ${r.title || r.channelName} didn't work${r.error ? ': ' + r.error : '. The channel may be offline.'}`, true);
-  await orbyt.x('mylist.recFailed', { channelId: r.channelId, channelName: r.channelName, title: r.title, start: r.start, end: r.end, error: r.error }).catch(() => {});
   await recInfo(); drawRecordings();
 });
 
@@ -97,9 +100,9 @@ const focusOn = (el) => { if (!el || !el.isConnected) return; if (navOn()) navFo
 function menuFor(el, e, items) {
   const r = el.getBoundingClientRect(), mouse = e && e.clientX > 0 && (e.type === 'contextmenu' || e.detail > 0) && !navOn();
   const back = items.map((it) => (it && it.run ? { ...it, run: () => { focusOn(el); it.run(); } } : it));
-  const menu = openMenu(mouse ? { x: e.clientX, y: e.clientY } : { x: r.left + Math.min(12, r.width / 4), y: Math.min(r.bottom + 6, r.top + 60) }, back);
+  const menu = openMenu(mouse ? { x: e.clientX, y: e.clientY } : { x: r.left + Math.min(12, r.width / 4), y: Math.max(56, Math.min(r.bottom + 6, r.top + 60)) }, back);
   menu.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') setTimeout(() => focusOn(el), 0); }, true);
-  if (!mouse) focusOn($('button', menu));
+  if (!mouse && !(navOn() && e && e.type === 'contextmenu')) focusOn($('button', menu)); // the menu key in TV mode picks the first item by itself
   return menu;
 }
 // Keeps a list of elements in step with a list of things without building it again, so the focus, a click that is
@@ -226,7 +229,7 @@ function Recordings() {
     const with_ = c.filter((x) => !recSecret(x)).map((x) => x.title);
     const key = with_.join('|') + n;
     if (box._k === key) return; box._k = key;
-    box.innerHTML = `<span>Overlaps with</span> <b translate="no">${esc(with_[0] || '')}${with_.length > 1 ? ' +' + (with_.length - 1) : ''}</b><span>${n === 1 ? 'Your account plays one channel at a time, so one of them will probably fail.' : `Your account plays ${n} channels at a time, so one of them will probably fail.`}</span>`;
+    box.innerHTML = `<div class="rc-clash-with" title="${esc(with_.join(', '))}"><span>Overlaps with</span>${with_.length ? `<b translate="no">${esc(with_[0])}</b>` : '<b>a recording from a locked category</b>'}${with_.length > 1 ? `<span>and ${with_.length - 1} more</span>` : ''}</div><span class="rc-clash-why">${n === 1 ? 'Your account plays one channel at a time, so one of them will probably fail.' : `Your account plays ${n} channels at a time, so one of them will probably fail.`}</span>`;
   }
 
   // ----- did not work -----
@@ -262,8 +265,16 @@ function Recordings() {
     el.classList.toggle('seen', !!(p && p.done));
   }
 
+  // When the button you were on goes away with its recording, the focus moves to the nearest thing that is left.
   function draw() {
     if (!root.isConnected && loaded) return;
+    const was = root.contains(document.activeElement) && document.activeElement.closest('[data-s]');
+    paint();
+    if (!was || root.contains(document.activeElement)) return;
+    const all = [...root.children], from = all.indexOf(was);
+    for (const s of [...all.slice(from), ...all.slice(0, from).reverse()]) { const b = $$('button', s).find((x) => x.offsetParent !== null); if (b) return focusOn(b); }
+  }
+  function paint() {
     const { active, scheduled, done } = S.recs, failed = st.info.failed || [];
     const open = (list) => list.filter((r) => !recSecret(r));
     const lives = [...active].sort((a, b) => a.start - b.start), plan = open(scheduled), fin = open(done), bad = open(failed);
@@ -351,8 +362,8 @@ function Recordings() {
     if (a === 'unlock') { if (await unlock()) go('recordings'); return; }
     if (a === 'cats') return openCatManager('live');
     if (a === 'watch') { const r = byKey(b, S.recs.active); if (r) run(orbyt.watchRecording(r.id)); }
-    if (a === 'stop') { const r = byKey(b, S.recs.active); if (r) { b.disabled = true; await run(orbyt.stopRecording(r.id)); toast('Recording stopped. What was recorded is kept.'); } }
-    if (a === 'unplan') { const r = byKey(b, S.recs.scheduled); if (r) { b.disabled = true; await run(orbyt.scheduleRecording(r)); await loadRecs(); draw(); toast('Recording cancelled.'); } }
+    if (a === 'stop') { const r = byKey(b, S.recs.active); if (r && !b._busy) { b._busy = true; await run(orbyt.stopRecording(r.id)); toast('Recording stopped. What was recorded is kept.'); } }
+    if (a === 'unplan') { const r = byKey(b, S.recs.scheduled); if (r && !b._busy) { b._busy = true; await run(orbyt.scheduleRecording(r)); await loadRecs(); draw(); toast('Recording cancelled.'); } }
     if (a === 'play') { const r = byKey(b, S.recs.done); if (r) run(orbyt.playRecording(r.id)); }
     if (a === 'more') { const r = byKey(b, S.recs.done); if (r) doneMenu(b, e, r); }
     if (a === 'dismiss-all') { for (const f of [...st.info.failed]) if (!recSecret(f)) await orbyt.x('mylist.recDismiss', f.id).catch(() => {}); await recInfo(); draw(); }

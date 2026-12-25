@@ -94,7 +94,7 @@ function Favorites() {
   st.edit = false;
   const root = h('<div class="view scroll mylist"><div class="ml-body"></div><div class="ml-say" role="status" aria-live="polite"></div></div>');
   const body = $('.ml-body', root), say = $('.ml-say', root);
-  let io = null, sig = '', held = null, drag = null, pill = null, first = true, noClick = false, undo = null, litBy = null;
+  let io = null, sig = '', held = null, drag = null, pill = null, first = true, noClick = false, undo = [], litBy = null;
   const tiles = new Set();
 
   // ----- the light of the room follows what you point at -----
@@ -109,11 +109,11 @@ function Favorites() {
   // ----- one thing on the list -----
   function item(kind, x, list) {
     const cont = kind === 'cont', live = kind === 'live';
-    const card = cont ? contCard(x, () => refresh()) : live ? liveTile(x, list.chans) : posterCard(kind, x);
+    const card = cont ? contCard(x) : live ? liveTile(x, list.chans) : posterCard(kind, x);
     const key = `${list ? list.key : kind}:${cont ? x.key : x.id}`;
     const el = h(`<div class="ml-item ${cont ? 'is-cont' : live ? 'is-tile' : 'is-poster'}" data-key="${esc(key)}"></div>`);
     el.append(card);
-    if (cont) { $('.x', card).setAttribute('aria-label', 'Remove from Continue watching'); }
+    if (cont) { const b = $('.x', card), drop = b.onclick; b.setAttribute('aria-label', 'Remove from Continue watching'); b.onclick = () => unwatch(el, drop); }
     else {
       el.dataset.move = '1';
       el.append(h(`<button class="ml-more" title="More" aria-label="More">${I.dots}</button>`), h(`<button class="ml-rm" tabindex="-1" title="Remove" aria-label="Remove">${I.x}</button>`));
@@ -269,8 +269,11 @@ function Favorites() {
   }
 
   // ----- your own lists -----
+  // The Enter that confirms the name must not also press the button that gets the focus back when the dialog closes.
+  const eatEnter = () => { const inp = $('#modal-card input'); if (inp) inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') e.preventDefault(); }, true); };
   async function addList() {
-    const l = await newList(); if (!l) return;
+    const asked = newList(); eatEnter();
+    const l = await asked; if (!l) return;
     if (st.kind !== 'all') st.kind = 'live';
     draw();
     const sec = $(`[data-sec="list-${CSS.escape(l.id)}"]`, body); if (sec) sec.scrollIntoView({ block: 'center' });
@@ -299,11 +302,11 @@ function Favorites() {
   }
   function ownMenu(at, e, id) {
     const all = S.user.lists, i = all.findIndex((l) => l.id === id), l = all[i]; if (!l) return;
-    const swap = async (d) => { const a = [...S.user.lists]; [a[i], a[i + d]] = [a[i + d], a[i]]; S.user.lists = a; await run(saveLists()); refresh(); };
+    const swap = async (d) => { const a = [...S.user.lists]; [a[i], a[i + d]] = [a[i + d], a[i]]; S.user.lists = a; await run(saveLists()); refresh(); const sec = $(`[data-sec="list-${CSS.escape(id)}"]`, body); if (sec) sec.scrollIntoView({ block: 'nearest' }); };
     menuFor(at, e, [
       { head: l.name },
       { label: 'Add or remove channels', icon: I.listAdd, run: () => choose(id) },
-      { label: 'Rename', icon: ML_ICON.pen, run: async () => { const name = await askText('Rename list', 'A new name for this list.', l.name); const now = listById(id); if (!name || !now) return; now.name = name; await run(saveLists()); refresh(); } },
+      { label: 'Rename', icon: ML_ICON.pen, run: async () => { const asked = askText('Rename list', 'A new name for this list.', l.name); eatEnter(); const name = await asked, now = listById(id); if (!name || !now) return; now.name = name; await run(saveLists()); refresh(); } },
       i > 0 && { label: 'Move this list up', icon: ML_ICON.up, run: () => swap(-1) },
       i < all.length - 1 && { label: 'Move this list down', icon: ML_ICON.down, run: () => swap(1) },
       { sep: true },
@@ -312,6 +315,7 @@ function Favorites() {
         S.user.lists = S.user.lists.filter((x) => x.id !== id);
         if (S.live.cat === 'list:' + id) S.live.cat = 'all';
         await run(saveLists()); refresh();
+        focusOn($(`[data-sec="list-${CSS.escape((S.user.lists[i] || S.user.lists[i - 1] || {}).id || '')}"] .ml-lmenu`, body) || $('[data-new]', body));
       } },
     ]);
   }
@@ -320,31 +324,56 @@ function Favorites() {
   async function dropFav(kind, x) {
     for (const id of S.user.favorites[kind].filter((i) => mlThing(kind, i) === x)) S.user.favorites[kind] = (await run(orbyt.toggleFav(kind, id))) || S.user.favorites[kind];
   }
+  // Off Continue watching: the place where you were goes too, so this one can be taken back as well.
+  async function unwatch(el, drop) {
+    if (el._leaving) return;
+    el._leaving = true;
+    const x = el._x, was = { ...S.user.progress }, next = neighbour(el), had = el.contains(document.activeElement);
+    await drop();
+    const gone = Object.fromEntries(Object.entries(was).filter(([k]) => !S.user.progress[k]));
+    undo.push({ name: x.name, fn: async () => { Object.assign(S.user.progress, (await run(orbyt.x('mylist.resumeAgain', gone))) || {}); } });
+    gonePill(el, next, had);
+  }
+  const neighbour = (el) => { const n = [el.nextElementSibling, el.previousElementSibling].find((x) => x && x.matches('.ml-item')); return n && n.dataset.key; };
+  function gonePill(el, nextKey, had) {
+    refresh();
+    if (had) focusOn((nextKey && $(`[data-key="${CSS.escape(nextKey)}"] > :first-child`, body)) || $('.ml-item > :first-child', body) || $('button', body));
+    undoPill();
+  }
+  // Undo goes back one step at a time, for as long as the message is there.
+  function undoPill() {
+    showPill(`<span translate="no">${esc(undo[undo.length - 1].name)}</span><span>removed</span><button class="btn small" data-undo>Undo</button>`, 7000);
+    $('[data-undo]', pill).onclick = takeBack;
+  }
   async function remove(el) {
+    if (el._leaving) return; // a key that is held down asks again and again
+    el._leaving = true;
     const { _kind: kind, _x: x, _list: list } = el;
-    const near = el.nextElementSibling && el.nextElementSibling.matches('.ml-item') ? el.nextElementSibling : el.previousElementSibling;
-    const nearKey = near && near.dataset.key, had = el.contains(document.activeElement);
+    const nearKey = neighbour(el), had = el.contains(document.activeElement);
     if (list && list.id) {
       const l = listById(list.id); if (!l) return;
       const ids = [...l.ids];
       l.ids = l.ids.filter((id) => S.byId.live.get(id) !== x);
       await run(saveLists());
-      undo = async () => { const now = listById(list.id); if (now) { now.ids = ids; await run(saveLists()); } };
+      undo.push({ name: x.name, fn: async () => { const now = listById(list.id); if (now) { now.ids = ids; await run(saveLists()); } } });
     } else {
       const ids = [...S.user.favorites[kind]];
       await dropFav(kind, x);
-      undo = async () => {
+      undo.push({ name: x.name, fn: async () => {
         for (const id of ids.filter((i) => !S.user.favorites[kind].includes(i))) await run(orbyt.toggleFav(kind, id));
         S.user.favorites[kind] = (await run(orbyt.x('mylist.order', kind, ids))) || S.user.favorites[kind];
-      };
+      } });
     }
-    refresh();
-    if (had) focusOn($(nearKey ? `[data-key="${CSS.escape(nearKey)}"] > :first-child` : '.ml-item > :first-child', body));
-    showPill(`<span translate="no">${esc(x.name)}</span><span>removed</span><button class="btn small" data-undo>Undo</button>`, 7000);
-    $('[data-undo]', pill).onclick = takeBack;
+    gonePill(el, nearKey, had);
   }
-  async function takeBack() { const fn = undo; undoOff(); if (fn) { await fn(); refresh(); } }
-  function undoOff() { undo = null; if (pill && !held) hidePill(); }
+  async function takeBack() {
+    const last = undo.pop(); if (!last) return;
+    const onPill = !!pill && pill.contains(document.activeElement);
+    if (undo.length) undoPill(); else undoOff();
+    await last.fn(); refresh();
+    if (onPill) focusOn((undo.length && pill && $('[data-undo]', pill)) || $('.ml-item > :first-child', body));
+  }
+  function undoOff() { undo = []; if (pill && !held) hidePill(); }
   function showPill(html, ms) {
     hidePill();
     pill = h(`<div class="ml-pill" data-covers>${html}</div>`);
@@ -399,6 +428,11 @@ function Favorites() {
       if ((dx || dy) && Math.abs(dy) < 1200) x.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }], { duration: 260, easing: 'cubic-bezier(.16, 1, .3, 1)' });
     }
   }
+  // Back to its old place. Only this one moved, so the things beside it (also those that were loaded since) can stay.
+  function putBack(el, was) {
+    const i = was.indexOf(el);
+    shift(el.parentElement, () => (was[i + 1] ? was[i + 1].before(el) : was[i - 1].after(el)));
+  }
   function placeAt(el, i) {
     const list = mates(el), from = list.indexOf(el), to = Math.max(0, Math.min(list.length - 1, i));
     if (to === from) return false;
@@ -441,7 +475,7 @@ function Favorites() {
     hidePill();
     if (!el.isConnected) return;
     const now = mates(el), moved = now.some((x, i) => x !== was[i]);
-    if (!keep && moved) shift(el.parentElement, () => { const end = now[now.length - 1].nextSibling; for (const x of was) el.parentElement.insertBefore(x, end); });
+    if (!keep && moved) putBack(el, was);
     if (keep && moved) saveOrder(el);
     say.textContent = keep ? 'Put down.' : 'Put back.';
     focusOn(el.firstElementChild);
@@ -464,12 +498,12 @@ function Favorites() {
       return;
     }
     if (e.key === 'Escape' && st.edit && !ctxMenu) { e.preventDefault(); e.stopPropagation(); setEdit(false); return; }
-    if (e.ctrlKey && e.key === 'z' && undo) { e.preventDefault(); takeBack(); return; }
+    if (e.ctrlKey && e.key.toLowerCase() === 'z' && undo.length) { e.preventDefault(); takeBack(); return; }
     if (it && it.dataset.move && e.target === it.firstElementChild) {
       if ((e.key === 'm' || e.key === 'M') && !e.ctrlKey && !e.altKey) { e.preventDefault(); e.stopPropagation(); pickUp(it); }
-      if (e.key === 'Delete') { e.preventDefault(); remove(it); }
+      if (e.key === 'Delete') { e.preventDefault(); if (!e.repeat) remove(it); }
     }
-    if (it && it._kind === 'cont' && e.key === 'Delete') { e.preventDefault(); $('.x', it).onclick(); }
+    if (it && it._kind === 'cont' && e.key === 'Delete' && !e.repeat) { e.preventDefault(); $('.x', it).onclick(); }
   });
   // While you change the order a click picks something up or puts it down, instead of playing it.
   root.addEventListener('click', (e) => {
@@ -542,7 +576,7 @@ function Favorites() {
     if (!it.isConnected || !box) return land();
     box.classList.remove('sorting');
     const now = mates(it), moved = now.some((x, i) => x !== was[i]);
-    if (!keep && moved) shift(box, () => { const end = now[now.length - 1].nextSibling; for (const x of was) box.insertBefore(x, end); });
+    if (!keep && moved) putBack(it, was);
     if (keep && moved) saveOrder(it);
     if (calm()) return land();
     const r = it.getBoundingClientRect();
