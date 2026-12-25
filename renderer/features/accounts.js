@@ -29,7 +29,7 @@ async function openAccounts() {
     }).join('')}
     <button class="ac-add" data-a="add"><span class="ac-i">${I.plus}</span><span>Add an account</span></button></div></div>`, { size: 'ac-card' });
   const now = $('.ac-row.on .ac-main', card);
-  if (now) requestAnimationFrame(() => { if (card.isConnected && !$('.edit', card)) now.focus({ preventScroll: true }); }); // the account in use, not the first one
+  if (now) now.focus({ preventScroll: true }); // the account in use, not the first one
   for (const a of list) $(`.ac-row[data-id="${CSS.escape(a.id)}"]`, card).style.setProperty('--c', css3(nameTint(a.name)));
   $('.m-close', card).onclick = closeModal;
   card.onclick = async (e) => {
