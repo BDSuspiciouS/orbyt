@@ -1,1 +1,85 @@
-/* Orbyt feature: browsing channels over the picture (over the video) */
+/* Browsing channels over the picture, and the channel banner. Drawn by surf.js. */
+
+/* The controls carry the same title: they stay away until somebody reaches for them. */
+body:is(.surf-quiet, .surf-open) :is(#top, #bottom, #shade-top) { opacity: 0 !important; pointer-events: none !important; }
+body.surf-quiet:not(.surf-open) #shade-bot { opacity: 0; }
+body.surf-open #shade-bot { opacity: 1; height: 62%; }
+body.surf-open #center { bottom: 44%; }
+
+.surf-box, .surf-banner { --c: #8b93a8; position: absolute; left: 50%; transform: translateX(-50%); bottom: 22px; }
+.surf-box { width: min(1080px, calc(100% - 44px)); display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; gap: 5px; animation: surf-in .42s var(--ease-out); }
+@keyframes surf-in { from { opacity: 0; transform: translate(-50%, 26px); } }
+.surf-logo { width: 46px; height: 32px; border-radius: 9px; background: rgba(255, 255, 255, .08); display: grid; place-items: center; overflow: hidden; flex: none; }
+.surf-logo img { max-width: 84%; max-height: 80%; object-fit: contain; }
+.surf-logo b { font: 700 13px/1 var(--display); color: var(--ink-2); }
+.surf-num { font-variant-numeric: tabular-nums; color: var(--ink-3); flex: none; }
+.surf-num:empty { display: none; }
+
+/* the channels before and after */
+.surf-row { width: 93%; height: 42px; padding: 0 16px; border-radius: 14px; display: flex; align-items: center; gap: 12px; font-size: 15px; background: rgba(16, 18, 27, .84); border: 1px solid rgba(255, 255, 255, .09); transition: background var(--t-2); }
+.surf-row.far { width: 86%; height: 36px; font-size: 14px; opacity: .74; }
+.surf-row.none { display: none; }
+.surf-row:hover { background: rgba(48, 52, 72, .92); opacity: 1; }
+.surf-row .surf-num { min-width: 28px; text-align: right; }
+.surf-row b { font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 40%; flex: none; }
+.surf-row .surf-logo { width: 40px; height: 26px; }
+.surf-on { color: var(--ink-3); min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* the channel you would go to */
+.surf-card, .surf-banner { border-radius: 26px; border: 1px solid rgb(from var(--c) r g b / .42);
+  background: radial-gradient(120% 190% at 0 0, rgb(from var(--c) r g b / .34), transparent 58%), linear-gradient(180deg, rgba(28, 30, 43, .95), rgba(13, 14, 21, .96));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .16), 0 26px 70px -22px rgb(from var(--c) r g b / .6), 0 30px 80px -16px rgba(0, 0, 0, .85); transition: --c .3s; }
+.surf-card { width: 100%; height: 206px; padding: 18px 20px 14px; display: grid; grid-template-columns: 118px minmax(0, 1fr) 218px; grid-template-rows: 104px 54px; gap: 14px 22px; }
+.surf-card > .surf-logo, .surf-banner > .surf-logo { width: 118px; height: 104px; border-radius: 20px; background: rgb(from var(--c) r g b / .2); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .16); }
+:is(.surf-card, .surf-banner) > .surf-logo b { font-size: 34px; color: #fff; }
+.surf-main { min-width: 0; }
+.surf-who { display: flex; align-items: center; gap: 9px; height: 24px; font-size: 17px; }
+.surf-who b { font-weight: 650; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.surf-who .surf-num { color: #fff; font-weight: 700; }
+.surf-mark { flex: none; height: 22px; padding: 0 7px; border-radius: 7px; display: inline-flex; align-items: center; gap: 5px; font: 750 11.5px/1 var(--font); letter-spacing: .05em; color: var(--ink-2); background: rgba(255, 255, 255, .13); }
+.surf-mark svg { width: 14px; height: 14px; }
+.surf-mark.rec { color: #ff97a8; background: rgb(from var(--live) r g b / .24); }
+.surf-mark.rec i { width: 7px; height: 7px; border-radius: 50%; background: var(--live); }
+:is(.surf-card, .surf-banner) h2 { height: 40px; margin-top: 5px; font: 680 29px/40px var(--display); letter-spacing: -.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+:is(.surf-card, .surf-banner) h2.no { font-size: 20px; font-weight: 550; color: var(--ink-2); }
+.surf-when { display: flex; align-items: center; gap: 12px; height: 28px; margin-top: 3px; font-size: 16px; font-variant-numeric: tabular-nums; color: var(--ink-2); white-space: nowrap; }
+.surf-when em { font-style: normal; color: #fff; font-weight: 600; }
+.surf-bar { flex: 1; max-width: 330px; height: 5px; border-radius: 5px; background: rgba(255, 255, 255, .18); overflow: hidden; }
+.surf-bar i { display: block; height: 100%; border-radius: 5px; background: #fff; }
+.surf-main .skel { display: block; border-radius: 8px; }
+.surf-main .skel.t { width: 58%; height: 26px; margin-top: 12px; }
+.surf-main .skel.w { width: 42%; height: 14px; margin-top: 15px; }
+.surf-main .skel.n { width: 34%; height: 14px; margin-top: 15px; }
+
+.surf-acts { display: grid; gap: 8px; align-content: center; }
+.surf-act { height: 44px; padding: 0 16px; border-radius: 22px; display: flex; align-items: center; justify-content: center; gap: 9px; font: 650 15px/1.1 var(--display); background: rgba(255, 255, 255, .11); transition: background var(--t-2); }
+.surf-act svg { width: 19px; height: 19px; flex: none; }
+.surf-act:hover { background: rgba(255, 255, 255, .22); }
+.surf-act.go { background: #fff; color: #07080d; }
+.surf-act.at { outline: 2px solid #fff; outline-offset: 3px; }
+
+/* the hours after this one */
+.surf-strip { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.surf-strip .skel { border-radius: 13px; }
+.surf-chip { min-width: 0; padding: 0 14px; border-radius: 13px; display: grid; align-content: center; gap: 1px; text-align: left; background: rgba(255, 255, 255, .06); color: var(--ink-2); transition: background var(--t-2); }
+.surf-chip small { font-size: 13px; line-height: 17px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.surf-chip span { font-size: 15px; line-height: 20px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.surf-chip:hover { background: rgba(255, 255, 255, .13); }
+.surf-chip.on { color: #fff; background: rgb(from var(--c) r g b / .3); box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, .75); }
+.surf-chip.on small { color: var(--ink-2); }
+
+.surf-keys { display: flex; gap: 20px; height: 20px; align-items: center; margin-top: 3px; font-size: 13px; color: var(--ink-2); text-shadow: 0 1px 8px #000; pointer-events: none; }
+.surf-keys span { display: inline-flex; align-items: center; gap: 7px; }
+.surf-keys kbd { font: 650 11.5px/1 var(--font); padding: 4px 7px; border-radius: 6px; background: rgba(20, 22, 32, .85); border: 1px solid rgba(255, 255, 255, .2); color: #fff; }
+
+/* ---------- the banner ---------- */
+.surf-banner { width: min(860px, calc(100% - 44px)); min-height: 112px; padding: 18px 24px 18px 18px; display: grid; grid-template-columns: 118px minmax(0, 1fr); gap: 22px; align-items: center; pointer-events: none !important; animation: surf-in .42s var(--ease-out); }
+.surf-banner.out { opacity: 0; transform: translate(-50%, 14px); transition: opacity .3s, transform .3s var(--ease); }
+.surf-next { display: flex; gap: 10px; margin-top: 6px; font-size: 15px; color: var(--ink-3); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.surf-next b { min-width: 0; font-weight: 550; color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; }
+.surf-who:only-child { height: auto; font-size: 26px; }
+.surf-who:only-child b { color: #fff; }
+
+@media (max-height: 720px) { .surf-row { height: 36px; } .surf-row.far { height: 30px; } }
+@media (prefers-reduced-motion: reduce) { .surf-box, .surf-banner { animation: none; } }
+:root[data-lite="1"] :is(.surf-box, .surf-banner) { animation: none; }
