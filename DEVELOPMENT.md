@@ -29,6 +29,8 @@ node test/mock-server.js                      a fake provider on http://127.0.0.
 ORBYT_DATA=<folder> npx electron . --remote-debugging-port=9555
 node test/m3u-test.js && node test/stalker-test.js && node test/safe-test.js
 node test/sec-check.js <port> <profile> <scratch>   settings, PIN and backups in a running test instance (read its top)
+CDP_PORT=<port> node test/texts.js . > texts.txt   every text on the screens of a running test instance (in English)
+node test/nl-missing.js . - < texts.txt            which of those have no Dutch yet
 CDP_PORT=9555 node test/cdp.js eval "S.view"         run JavaScript in the main window
 CDP_PORT=9555 node test/cdp.js shot out.jpg          picture of the main window
 TARGET=player.html CDP_PORT=9555 node test/cdp.js shot player.jpg
