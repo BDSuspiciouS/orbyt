@@ -1,6 +1,10 @@
 /* Movies and Series. Browsing: a featured title on top, shelves under it. Looking for something: the grid. */
 
-.lib-mid { container: lib / inline-size; }
+.lib-mid { position: relative; container: lib / inline-size; }
+/* The artwork of the featured title runs on behind the header and the top bar, so no edge cuts it off.
+   The screen itself stays where every screen is; only the box around it covers the window. */
+#view:has(> .lib) { left: 0; top: 0; }
+#view > .lib { inset: var(--top-h) 0 0 var(--view-x); --head: 64px; }
 
 /* ---------- the header: where you are, the layout switch and the search ---------- */
 .lib-head { display: flex; align-items: center; gap: 10px; min-height: 64px; padding: 14px var(--pad) 12px 14px; }
@@ -20,6 +24,10 @@
 .lib-clear.tv-focus { position: absolute; }
 .lib-search .lib-clear svg { position: static; transform: none; width: 13px; height: 13px; color: inherit; }
 
+/* over the featured title the header lies on top of the artwork; between its buttons the wheel still reaches the shelves */
+.lib[data-mode="shelves"] .lib-head { position: relative; z-index: 3; pointer-events: none; }
+.lib[data-mode="shelves"] .lib-head > :not(.grow) { pointer-events: auto; }
+
 /* ---------- quick filters and the order ---------- */
 .lib-tools { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; padding: 0 var(--pad) 2px 14px; }
 .lib-sort { gap: 7px; }
@@ -27,11 +35,21 @@
 
 /* ---------- the two faces of the screen ---------- */
 .lib-body { flex: 1; min-height: 0; position: relative; padding: 4px var(--pad) 56px 6px; scroll-padding: 30px 0 34px; }
+/* Browsing: the shelves fill the whole height. As soon as they move, whatever comes under the header fades away. */
+@property --lib-veil { syntax: '<number>'; inherits: false; initial-value: 1; }
+.lib-shelves.lib-body { position: absolute; inset: calc(-1 * var(--top-h)) 0 0 0; padding-top: calc(var(--top-h) + var(--head) + 4px); scroll-padding-top: calc(var(--top-h) + var(--head) + 34px);
+  mask-image: linear-gradient(180deg, rgb(0 0 0 / var(--lib-veil)) 0, rgb(0 0 0 / var(--lib-veil)) calc(var(--top-h) + var(--head) - 8px), #000 calc(var(--top-h) + var(--head) + 20px));
+  animation: lib-veil linear both; animation-timeline: scroll(self); animation-range: 0 72px; }
+@keyframes lib-veil { from { --lib-veil: 1; } to { --lib-veil: 0; } }
+.lib-shelves::-webkit-scrollbar-track { margin-top: calc(var(--top-h) + var(--head)); }
 /* Room above the first row and around every card, so a poster that lifts (and its focus ring) is never cut off. */
 .lib-grid .grid { padding: 32px 8px 40px; }
 .lib-grid .card { overflow-clip-margin: 24px; }
 .lib-grid .card.in { animation: lib-rise .3s var(--ease-out) backwards; animation-delay: calc(var(--i) * 9ms); }
 @keyframes lib-rise { from { opacity: 0; transform: translateY(12px); } }
+/* TV mode: one ring, around the poster, instead of a second one around the poster and its title together */
+.card.tv-focus { outline: none !important; }
+.card.tv-focus .poster { outline: 3px solid var(--ink); outline-offset: 3px; }
 /* a film you have watched */
 .lib-seen { position: absolute; z-index: 2; left: 9px; bottom: 9px; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; color: var(--ok);
   background: rgb(from var(--bg) r g b / .72); border: 1px solid var(--stroke-2); }
@@ -48,7 +66,7 @@
 /* ---------- the featured title ---------- */
 .lh { position: relative; isolation: isolate; min-height: clamp(300px, 44vh, 400px); margin: 0 0 4px 8px; display: flex; align-items: flex-end; --c: var(--accent); transition: --c 1s var(--ease); animation: lib-rise .34s var(--ease-out) backwards; }
 /* its light: the colour of the poster, the poster itself out of focus and, when there is one, a wide picture */
-.lh-bg { position: absolute; inset: -30px calc(-1 * var(--pad)) -70px -14px; z-index: -1; pointer-events: none; }
+.lh-bg { position: absolute; inset: calc(-1 * (var(--top-h) + var(--head) + 4px)) calc(-1 * var(--pad)) -70px -14px; z-index: -1; pointer-events: none; }
 .lh-bg::before { content: ""; position: absolute; inset: 0; background: radial-gradient(56% 68% at 74% 42%, rgb(from var(--c) r g b / .3), transparent 72%); }
 .lh-layer { position: absolute; inset: 0; transition: opacity .9s var(--ease); animation: lh-fade .9s var(--ease) backwards; }
 .lh-layer.out { opacity: 0; }
@@ -104,7 +122,7 @@
 .lh-dot i { position: relative; display: block; height: 3px; border-radius: 3px; overflow: hidden; background: var(--fill-3); transition: background var(--t-2); }
 .lh-dot:hover i { background: var(--stroke-3); }
 .lh-dot.on i::after { content: ""; position: absolute; inset: 0; background: var(--ink); transform-origin: left; }
-.lh-dot.on.run i::after { animation: lh-run 9s linear forwards; }
+.lh-dot.on.run i::after { animation: lh-run 9s steps(72) forwards; }
 @keyframes lh-run { from { transform: scaleX(0); } }
 .lh.hold .lh-dot.run i::after, .lh.away .lh-dot.run i::after, body.has-page .lh-dot.run i::after { animation-play-state: paused; }
 
@@ -156,3 +174,14 @@
 :root[data-lite="1"] .lh-card { transition-duration: .25s; }
 :root[data-lite="1"] .lh, :root[data-lite="1"] .lh-info > *, :root[data-lite="1"] .lh-plot p, :root[data-lite="1"] .lib-grid .card.in, :root[data-lite="1"] .lib-none,
 :root[data-lite="1"] .lib-shelves > .shelf, :root[data-lite="1"] .lib-slot > .shelf { animation: none; }
+
+/* ---------- walking with the keys ----------
+   What comes into view brings its context along: a button of the featured title its name, a poster the name of its shelf. */
+.lh-actions .btn, .lh-dot { scroll-margin-top: 320px; }
+.lib-shelves .strip > *, .dt-more .strip > * { scroll-margin-top: 56px; }
+.dt-actions .btn { scroll-margin-top: 300px; }
+
+/* while something plays the picture can sit in the corner: the end of a screen scrolls clear of it */
+body:has(#now-playing:not(.hidden)) .lib-body, body:has(#now-playing:not(.hidden)) #page > .page.dt { padding-bottom: 300px; }
+/* shelves that are still waiting far below the screen hold still: a shimmer nobody sees costs a fifth of a processor core */
+.lib-wait .skel::after { content: none; }

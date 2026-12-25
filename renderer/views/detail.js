@@ -202,7 +202,7 @@ function dtPage(kind, base, on) {
     if (!ui.alive() || pageStack[pageStack.length - 1] !== page) return;
     const a = document.activeElement;
     if (a && page.contains(a) && !a.classList.contains('dt-back')) return;
-    libFocus($('.dt-actions .btn.primary', page) || $('.dt-back', page));
+    libFocus($('.dt-actions .btn.primary', page) || $('.dt-state .btn', page) || $('.dt-back', page));
   });
   // a wide picture across the top, when there is one; a tall one stays the soft glow it already is
   ui.wide = (src) => {
@@ -346,8 +346,9 @@ function openSeries(base, autoplay) {
       ${trailer ? `<button class="btn big" data-a="trailer" title="Opens YouTube in your browser">${I.film}<span>Trailer</span></button>` : ''}`);
     // what the white button plays, and how far you are in it
     const now = ui.$('.dt-now'), e = ok ? next.ep : null, p = e && progress(e);
-    now.classList.toggle('hidden', !e);
-    now.innerHTML = e ? `${next.resume ? `<div class="bar"><i style="width:${Math.min(100, (p.pos / p.dur) * 100).toFixed(1)}%"></i></div>` : ''}<span><span translate="no">S${esc(e.season)} E${esc(e.episode)}${e.title ? ' · ' + esc(e.title) : ''}</span>${next.resume ? `<i>·</i><span>${dur(Math.max(60, p.dur - p.pos))} left</span>` : ''}</span>` : '';
+    const title = e ? libText(e.title).trim() : '';
+    now.classList.toggle('hidden', !e || (!title && !next.resume));
+    now.innerHTML = e ? `${next.resume ? `<div class="bar"><i style="width:${Math.min(100, (p.pos / p.dur) * 100).toFixed(1)}%"></i></div>` : ''}<span>${title ? `<span translate="no">${esc(title)}</span>` : ''}${title && next.resume ? '<i>·</i>' : ''}${next.resume ? `<span>${dur(Math.max(60, p.dur - p.pos))} left</span>` : ''}</span>` : '';
   }
   // one episode: its number, a picture, the title, how long it is, what happens, and how far you are
   function paint(row, e) {
@@ -385,9 +386,9 @@ function openSeries(base, autoplay) {
     if (state === 'loading') {
       box.innerHTML = `<div class="dt-seasons"><span class="skel">Season 1</span><span class="skel">Season 2</span></div><div class="dt-eps">${'<div class="dt-ep wait"><span class="skel thumb"></span><span class="lines"><span class="skel"></span><span class="skel short"></span></span></div>'.repeat(4)}</div>`;
     } else if (state === 'error') {
-      box.innerHTML = `<div class="dt-state"><span class="ic">${I.info}</span><b>The episodes could not be loaded</b><p>Your provider did not answer. Check your connection and try again.</p><button class="btn primary" data-a="retry">Try again</button></div>`;
+      box.innerHTML = `<div class="dt-state"><span class="ic">${I.info}</span><div><b>The episodes could not be loaded</b><p>Your provider did not answer. Check your connection and try again.</p></div><button class="btn primary" data-a="retry">Try again</button></div>`;
     } else if (state === 'empty') {
-      box.innerHTML = `<div class="dt-state"><span class="ic">${I.tv}</span><b>This series has no episodes yet</b><p>Your provider lists it, but has not added any episodes. Look again later.</p><button class="btn" data-a="back">Back</button></div>`;
+      box.innerHTML = `<div class="dt-state"><span class="ic">${I.tv}</span><div><b>This series has no episodes yet</b><p>Your provider lists it, but has not added any episodes. Look again later.</p></div><button class="btn" data-a="back">Back</button></div>`;
     } else {
       const label = (s) => (!s.name || /^season\s*\d+$/i.test(String(s.name).trim()) ? `<span>Season ${esc(s.number)}</span>` : `<span translate="no">${esc(s.name)}</span>`);
       box.innerHTML = `<div class="dt-seasons" role="tablist" aria-label="Seasons">${info.seasons.map((s) => `<button role="tab" data-s="${esc(s.number)}" class="${s.number === season ? 'on' : ''}" aria-selected="${s.number === season}">${label(s)}<i>${s.episodes.length}</i></button>`).join('')}</div><div class="dt-eps" role="tabpanel"></div>`;

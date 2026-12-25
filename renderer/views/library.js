@@ -34,7 +34,16 @@ const libResumable = (p) => !!p && !p.done && p.pos > 30 && p.dur > 0;
 const libByHand = (p) => !!p && (!!p.manual || (!!p.done && p.dur <= 1));
 const libAccount = () => { const a = S.account || {}; return [a.type, a.server, a.username, a.name].join('|'); };
 // Puts the keyboard (or the TV remote) on something.
-const libFocus = (el) => { if (!el || !el.isConnected || el === document.body) return; if (navOn()) navFocus(el); else el.focus({ preventScroll: true }); };
+// A screen that comes back from under a page can still count as hidden for one frame (with reduced motion on it
+// does): then it is asked once more a moment later, unless you moved on in the meantime.
+const libFocus = (el, tries = 3) => {
+  if (!el || !el.isConnected || el === document.body) return;
+  if (navOn()) navFocus(el); else el.focus({ preventScroll: true });
+  if (tries && document.activeElement !== el) setTimeout(() => {
+    const a = document.activeElement;
+    if (!a || a === document.body || a.closest('.page.out')) libFocus(el, tries - 1);
+  }, 40);
+};
 // What you may see of this kind. Empty, never missing, also while the lists are still on their way.
 const libList = (kind) => (S.lists && S.lists[kind]) || [];
 const libIds = (kind) => (S.byId && S.byId[kind]) || new Map();
@@ -189,8 +198,9 @@ async function libMarkMovie(it, watched) {
   libChanged('vod', it.id);
 }
 // A menu opens where you pointed; near an edge of the window it moves in, so no entry is cut off.
-function libFitMenu(menu) {
+function libFitMenu(menu, again) {
   if (!menu || !menu.isConnected) return menu;
+  if (!again) queueMicrotask(() => libFitMenu(menu, true)); // core/ui.js fits it once more by what is drawn: the last word is ours
   // its layout box, not the drawn one: the menu is still scaling in, so what is drawn now is smaller than where it lands
   const x = menu.offsetLeft, y = menu.offsetTop, w = menu.offsetWidth, tall = menu.offsetHeight, pad = 8;
   if (x + w > innerWidth - pad) menu.style.left = Math.max(pad, innerWidth - pad - w) + 'px';
@@ -435,7 +445,7 @@ function Library(kind) {
     t.textContent = c ? c.name : cat === 'fav' ? 'My list' : `All ${words}`;
     $m('.count').textContent = libNum(count);
     backBtn.classList.toggle('hidden', !(st.back && mode === 'grid'));
-    $m('.lib-layout').classList.toggle('hidden', !(has && cat === 'all' && !st.q));
+    $m('.lib-layout').classList.toggle('hidden', !(has && cat === 'all' && !st.q && !st.back)); // after "See all" the way back does that job
     $$('.lib-layout button', mid).forEach((b) => { const on = b.dataset.l === (mode === 'grid' ? 'grid' : 'shelves'); b.classList.toggle('active', on); b.setAttribute('aria-pressed', on); });
     $$('.lib-filters button', mid).forEach((b) => { const on = b.dataset.f === st.filter; b.classList.toggle('active', on); b.setAttribute('aria-pressed', on); });
     $('span', sortBtn).textContent = (LIB_SORTS.find(([v]) => v === st.order) || LIB_SORTS[0])[1];
@@ -635,6 +645,36 @@ function Library(kind) {
     goBack();
   };
   const onMouse = (e) => { if (e.button !== 3 || e.defaultPrevented || !free()) return; e.preventDefault(); goBack(); };
+  // TV mode steps to whatever lies nearest in a straight line. Between the three columns of this screen that lands on
+  // odd spots (a search field, which then keeps the arrows for itself), so left and right have fixed stops here:
+  // the rail, the category you are in, what the screen is about.
+  const onNav = (e) => {
+    if ((e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') || (!navOn() && !e.pad) || e.defaultPrevented || e.altKey) return;
+    if (!root.isConnected || pageOpen() || modalOpen() || ctxMenu || !$('#search').classList.contains('hidden')) return;
+    const t = navEl && navEl.isConnected ? navEl : document.activeElement, right = e.key === 'ArrowRight';
+    if (!t || !t.closest) return;
+    if (t.tagName === 'INPUT' && (t.selectionStart !== t.selectionEnd || t.selectionEnd !== (right ? t.value.length : 0))) return; // moving through what you typed
+    let to = null;
+    if (t.closest('#rail')) to = right ? $('.cat.active', pane) : null;
+    else if (pane.contains(t)) {
+      if (!right) to = t.classList.contains('cm-open') ? null : $(`#rail [data-view="${kind}"]`);
+      else if (t.tagName === 'INPUT' || t.classList.contains('cat')) {
+        const top = mid.getBoundingClientRect().top + 60;
+        const inView = (el) => { const r = el.getBoundingClientRect(); return r.top >= top && r.top < innerHeight - 60; };
+        const play = $('.lh-actions .btn', shelves);
+        to = mode === 'shelves' ? (play && inView(play) ? play : $$('.shelf:not(.lib-wait)', shelves).map((s) => $('.card, .cont', s)).find((c) => c && inView(c)))
+          : grid.classList.contains('hidden') ? $('.btn', none) : $$('.card', grid).find(inView);
+      }
+    } else if (mid.contains(t) && !right) {
+      const r = t.getBoundingClientRect();
+      const more = navCands(mid).some((el) => { const b = el.getBoundingClientRect(); return el !== t && !el.contains(t) && b.left < r.left - 4 && Math.min(b.bottom, r.bottom) - Math.max(b.top, r.top) > 4; });
+      if (!more) to = $('.cat.active', pane);
+    }
+    if (!to) return;
+    e.preventDefault(); e.stopPropagation();
+    navFocus(to);
+  };
+  document.addEventListener('keydown', onNav, true);
   document.addEventListener('keydown', onKey, true);
   document.addEventListener('mouseup', onMouse);
 
@@ -665,6 +705,7 @@ function Library(kind) {
     if (grid._io) grid._io.disconnect();
     libWatchers.delete(onChange);
     document.removeEventListener('keydown', onKey, true);
+    document.removeEventListener('keydown', onNav, true);
     document.removeEventListener('mouseup', onMouse);
   });
 
