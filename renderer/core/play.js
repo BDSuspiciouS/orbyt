@@ -5,6 +5,8 @@ async function run(p) { try { return await p; } catch (e) { toast(e.message, tru
 function playChannel(list, index, opts = {}) {
   const ch = list[index];
   if (!ch) return;
+  // Already on this channel (docked in a screen or in the corner): asking to watch it only makes the picture big.
+  if (S.playing && S.playing.mode === 'live' && S.playing.key === 'live:' + ch.id) { if (!opts.dock) Stage.expand(); return; }
   S.user.recent = [ch.id, ...S.user.recent.filter((x) => x !== ch.id)].slice(0, 30);
   run(orbyt.playLive({ channels: list.map((c) => {
     const v = variantOf(c);
@@ -42,6 +44,11 @@ async function toggleFav(kind, id) {
   toast(isFav(kind, id) ? 'Added to My list' : 'Removed from My list');
   return isFav(kind, id);
 }
+
+// The picture can also leave the app: a small window of its own that stays above other programs.
+addCommand({ id: 'float', title: 'Float the picture above other programs', hint: 'Keeps playing in a small window on top of everything',
+  keywords: 'pip picture in picture pop out mini window always on top float', when: () => !!S.playing && S.playing.mode !== 'multi',
+  run: () => orbyt.x('stage.float').catch(() => {}) });
 
 // What the player is doing. Screens that care listen with onPlayer(fn); the listener leaves with the screen.
 const playerFns = new Set();

@@ -64,22 +64,35 @@ function Home() {
     return root;
   }
 
-  const hero = h('<section class="hero"><div class="hero-info"></div><div class="stage-col"><div class="stage-slot"></div><div class="picks"></div></div></section>');
-  const info = $('.hero-info', hero), slot = $('.stage-slot', hero), picksEl = $('.picks', hero);
+  const hero = h('<section class="hero"><div class="hero-info"></div><div class="stage-col"><div class="stage"><div class="stage-box"></div></div><div class="picks"></div></div></section>');
+  const info = $('.hero-info', hero), box = $('.stage-box', hero), picksEl = $('.picks', hero);
   root.appendChild(hero);
-  let cur = -1, manual = false;
-  const autoRun = () => picks.length > 1 && !manual && !document.documentElement.dataset.lite && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let cur = -1, manual = false, slot = null;
+  const autoRun = () => picks.length > 1 && !manual && !S.playing && !document.documentElement.dataset.lite && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // The live picture docks in the stage while the hero is about the channel that plays (core/stage.js).
+  // Look at something else here and the picture waits in the corner.
+  const playingId = () => (S.playing && S.playing.mode === 'live' ? S.playing.key.slice(5) : null);
+  function offerStage() {
+    const k = picks[cur];
+    const want = !!k && k.type === 'live' && (!S.playing || String(k.c.id) === playingId());
+    if (want && !slot) slot = Stage.mount(box);
+    else if (!want && slot) { slot.unmount(); slot = null; }
+  }
 
   const pickLabel = (k) => (k.type === 'live' ? [k.c.name, 'Live'] : k.type === 'cont' ? [k.p.name, 'Continue'] : [k.it.name, k.kind === 'vod' ? 'Movie' : 'Series']);
   const pickArt = (k) => (k.type === 'live' ? `<span class="p-logo">${logoHtml(k.c.logo, k.c.name)}</span>`
     : `<span class="p-logo tall">${imgOk(k.type === 'cont' ? k.p.poster : k.it.poster) ? `<img src="${esc(k.type === 'cont' ? k.p.poster : k.it.poster)}" alt="">` : I.film}</span>`);
-  if (picks.length > 1) picks.forEach((k, i) => {
-    const [name, kind] = pickLabel(k);
-    const b = h(`<button class="pick">${pickArt(k)}<div><b translate="no">${esc(name)}</b><small>${kind}</small></div></button>`);
-    b.onclick = () => { manual = true; show(i); };
-    picksEl.appendChild(b);
-  });
-  else picksEl.remove();
+  function drawPicks() {
+    picksEl.innerHTML = '';
+    picksEl.classList.toggle('hidden', picks.length < 2);
+    if (picks.length > 1) picks.forEach((k, i) => {
+      const [name, kind] = pickLabel(k);
+      const b = h(`<button class="pick">${pickArt(k)}<div><b translate="no">${esc(name)}</b><small>${kind}</small></div></button>`);
+      b.onclick = () => { manual = true; show(i); };
+      picksEl.appendChild(b);
+    });
+  }
+  drawPicks();
 
   const tintFor = (k) => (k.type === 'live' ? [k.c.logo, k.c.name] : k.type === 'cont' ? [k.p.poster, k.p.name] : [k.it.poster, k.it.name]);
   function light(k) {
@@ -131,13 +144,16 @@ function Home() {
     const art = k.type === 'live' ? `<div class="art"><div class="big-logo">${logoHtml(k.c.logo, k.c.name)}</div></div>`
       : imgOk(poster) ? `<div class="art poster-art" style="background-image:url('${esc(poster)}')"><img src="${esc(poster)}" alt=""></div>`
         : `<div class="art"><div class="big-logo">${k.type === 'cont' && k.p.kind === 'rec' ? I.rec : I.film}</div></div>`;
-    slot.innerHTML = `<button class="stage" data-a="${k.type === 'live' ? 'watch' : k.type === 'cont' ? 'resume' : k.kind === 'vod' ? 'play' : 'info'}" aria-label="Play">${art}${k.type === 'live' ? '<span class="chip live">LIVE</span>' : ''}<span class="go">${I.play}</span></button>`;
+    const still = $(':scope > .stage-still', box);
+    box.innerHTML = `<button class="stage-art" data-a="${k.type === 'live' ? 'watch' : k.type === 'cont' ? 'resume' : k.kind === 'vod' ? 'play' : 'info'}" aria-label="Play">${art}${k.type === 'live' ? '<span class="chip live">LIVE</span>' : ''}<span class="go">${I.play}</span></button>`;
+    if (still) box.prepend(still);
   }
   function show(i) {
     cur = i;
     const k = picks[i];
     $$('.pick', picksEl).forEach((b, n) => { b.classList.remove('run'); b.classList.toggle('on', n === i); if (n === i && autoRun()) { void b.offsetWidth; b.classList.add('run'); } });
     stageFor(k);
+    offerStage();
     light(k);
     if (k.type === 'cont') return contInfo(k);
     if (k.type === 'title') return titleInfo(k);
@@ -174,7 +190,24 @@ function Home() {
       if (a === 'fav') { const on = await toggleFav(k.kind, k.it.id); b.classList.toggle('on', on); b.title = on ? 'Remove from My list' : 'Add to My list'; }
     }
   });
-  show(0);
+  // What plays decides what the hero is about: come back from the player and the picture is here, with its programme.
+  function followPlayer() {
+    const id = playingId();
+    if (id == null) return offerStage();
+    let i = picks.findIndex((k) => k.type === 'live' && String(k.c.id) === id);
+    if (i < 0) {
+      const c = S.byId.live.get(isNaN(id) ? id : +id) || S.byId.live.get(id);
+      if (!c) return offerStage();
+      picks.unshift({ type: 'live', c });
+      if (picks.length > 4) picks.pop();
+      drawPicks();
+      i = 0; cur = -1;
+    }
+    manual = true;
+    if (i !== cur) show(i); else offerStage();
+  }
+  onPlayer(followPlayer);
+  if (playingId() != null) followPlayer(); else show(0);
 
   // ----- rows -----
   const add = (el) => { if (el) root.appendChild(el); return el; };

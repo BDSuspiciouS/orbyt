@@ -3,76 +3,91 @@
 <head>
   <meta charset="utf-8">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src * data:; style-src 'self' 'unsafe-inline'; script-src 'self'">
+  <link rel="stylesheet" href="css/tokens.css">
   <link rel="stylesheet" href="player.css">
 </head>
-<body>
+<body data-shape="full">
   <div id="ui" class="show">
     <div id="hit"></div>
+    <div id="shade-top"></div>
+    <div id="shade-bot"></div>
 
     <header id="top">
-      <button id="back" class="circ" title="Back (Esc)"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+      <button id="back" class="orb" title="Back (Esc)" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
       <div id="logo" class="logo-box hidden"></div>
-      <div class="titles"><div id="title"></div><div id="subtitle"></div></div>
+      <div class="titles"><div id="title" translate="no"></div><div id="subtitle" translate="no"></div></div>
       <div class="grow"></div>
-      <span id="rec-pill" class="hidden" title="Recording: click to stop"><i></i>REC</span>
+      <span id="sleep-pill" class="pill hidden"></span>
+      <button id="rec-pill" class="pill rec hidden" title="Recording: click to stop"><i></i>REC</button>
       <div id="badges"></div>
     </header>
-
-    <div id="mini-bar">
-      <button id="m-expand" class="circ small" title="Back to the big player"><svg viewBox="0 0 24 24"><path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/></svg></button>
-      <div class="grow"></div>
-      <button id="m-pp" class="circ small" title="Play/pause"></button>
-      <button id="m-close" class="circ small" title="Stop"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
-      <div id="m-title"></div>
-    </div>
 
     <div id="center">
       <div id="spinner" class="hidden"><div class="ring"></div><span id="spin-text">Loading…</span></div>
       <div id="flash"></div>
     </div>
-    <div id="osd" class="hidden"></div>
-
-    <footer id="bottom">
-      <div id="seek">
-        <div class="track"><div class="buf"></div><div class="fill"></div><div class="knob"></div></div>
-        <div id="tip" class="hidden"></div>
-      </div>
-      <div class="bar">
-        <button id="pp" class="ctl big" title="Play/pause (Space)"></button>
-        <button id="prev" class="ctl" title="Previous"><svg viewBox="0 0 24 24"><path d="M18 18 9 12l9-6z" class="f"/><path d="M6 6v12"/></svg></button>
-        <button id="next" class="ctl" title="Next"><svg viewBox="0 0 24 24"><path d="m6 6 9 6-9 6z" class="f"/><path d="M18 6v12"/></svg></button>
-        <div class="vol">
-          <button id="mute" class="ctl" title="Volume (M)"></button>
-          <div class="vol-slider"><input id="vol" type="range" min="0" max="150" step="1"></div>
-        </div>
-        <div id="time"></div>
-        <div class="grow"></div>
-        <span id="sleep-pill" class="hidden"></span>
-        <button id="rec" class="ctl" title="Record this programme (Ctrl+R)"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.6" class="f"/></svg></button>
-        <button id="mvbtn" class="ctl" title="Multiview: up to four channels at once (V)"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="8" height="7" rx="1.5"/><rect x="13" y="4" width="8" height="7" rx="1.5"/><rect x="3" y="13" width="8" height="7" rx="1.5"/><rect x="13" y="13" width="8" height="7" rx="1.5"/></svg></button>
-        <button id="minibtn" class="ctl" title="Mini player: keep watching while you browse (N)"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><rect x="12" y="12" width="7" height="5" rx="1" class="f"/></svg></button>
-        <button id="opts" class="ctl" title="Picture, sound and sleep timer (P)"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg></button>
-        <button id="tracks" class="ctl" title="Audio and subtitles (A)"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M7 13h4M13 13h4M7 16h7"/></svg></button>
-        <button id="list" class="ctl" title="Channels (L)"><svg viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01"/></svg></button>
-        <button id="fs" class="ctl" title="Fullscreen (F)"></button>
-      </div>
-    </footer>
-
-    <div id="menu" class="hidden"></div>
-    <div id="opts-menu" class="hidden"></div>
+    <div id="osd" class="hidden" role="status"></div>
     <div id="stats" class="hidden"></div>
     <div id="numbuf" class="hidden"></div>
 
+    <!-- features put their own things over the video here: Player.layer('name') -->
+    <div id="layers"></div>
+
+    <footer id="bottom">
+      <div id="seek-row">
+        <span id="t-left"></span>
+        <div id="seek">
+          <div class="track"><div class="buf"></div><div class="fill"></div><div class="knob"></div></div>
+          <div id="tip" class="hidden"></div>
+        </div>
+        <span id="t-right"></span>
+      </div>
+      <div class="bar">
+        <button id="pp" class="ctl play" title="Play/pause (Space)" aria-label="Play or pause"></button>
+        <button id="prev" class="ctl" title="Previous"><svg viewBox="0 0 24 24"><path d="M18 18 9 12l9-6z" class="f"/><path d="M6 6v12"/></svg></button>
+        <button id="next" class="ctl" title="Next"><svg viewBox="0 0 24 24"><path d="m6 6 9 6-9 6z" class="f"/><path d="M18 6v12"/></svg></button>
+        <div class="vol">
+          <button id="mute" class="ctl" title="Volume (M)" aria-label="Sound on or off"></button>
+          <div class="vol-slider"><input id="vol" type="range" min="0" max="150" step="1" aria-label="Volume"></div>
+        </div>
+        <div id="time"></div>
+        <div class="grow"></div>
+        <!-- the buttons on the right come from Player.button(...) -->
+        <div id="extra"></div>
+      </div>
+    </footer>
+
+    <div id="menu" class="sheet hidden"></div>
+    <div id="opts-menu" class="sheet hidden"></div>
+
     <aside id="panel" class="hidden">
-      <div class="p-head"><h3 id="p-title">Channels</h3><button id="p-close" class="circ small"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
-      <div class="p-search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><input id="p-q" placeholder="Search…" spellcheck="false"></div>
+      <div class="p-head"><h3 id="p-title">Channels</h3><span id="p-count"></span><span class="grow"></span><button id="p-close" class="orb small" title="Close" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+      <div class="p-search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><input id="p-q" placeholder="Search…" spellcheck="false" aria-label="Search this list"></div>
       <div id="p-list"></div>
     </aside>
+
+    <!-- the small picture: docked in a screen of the app, or in the corner -->
+    <div id="small">
+      <button id="s-expand" class="orb small" title="Back to the big player" aria-label="Back to the big player"><svg viewBox="0 0 24 24"><path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/></svg></button>
+      <button id="s-float" class="orb small" title="Float above other programs" aria-label="Float above other programs"><svg viewBox="0 0 24 24"><path d="M11 5H6.5A2.5 2.5 0 0 0 4 7.5v10A2.5 2.5 0 0 0 6.5 20h10a2.5 2.5 0 0 0 2.5-2.5V13"/><path d="M14 4h6v6M20 4l-8 8"/></svg></button>
+      <button id="s-close" class="orb small" title="Stop" aria-label="Stop"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+      <button id="s-pp" class="orb" title="Play/pause" aria-label="Play or pause"></button>
+      <button id="s-mute" class="orb small" title="Sound off"></button>
+      <div id="s-title" translate="no"></div>
+      <div id="s-line" class="hidden"><i></i></div>
+      <i class="grip" data-edge="nw"></i><i class="grip" data-edge="ne"></i><i class="grip" data-edge="sw"></i><i class="grip" data-edge="se"></i>
+    </div>
   </div>
   <script src="lang-nl.js"></script>
   <script src="lang/nl-player.js"></script>
   <script src="lang.js"></script>
-  <script src="player.js"></script>
+  <script src="player/core.js"></script>
+  <script src="player/keys.js"></script>
+  <script src="player/controls.js"></script>
+  <script src="player/menus.js"></script>
+  <script src="player/panel.js"></script>
+  <!-- features: each has its own file in player/ and adds its buttons, keys and menu parts there -->
+  <script src="player/start.js"></script>
   <script src="pad.js"></script>
 </body>
 </html>
