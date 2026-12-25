@@ -68,9 +68,16 @@ let userFile = null;
 let saveTimer = null;
 let win = null;
 
+// Changes are written a moment later, so a burst of them is one write. Anything that reads the file again,
+// reloads the window, changes account or quits calls flushUser() first, or the last change would be lost.
 function saveUser() {
   clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => { if (userFile) writeJson(userFile, user); }, 400);
+  saveTimer = setTimeout(flushUser, 400);
+}
+function flushUser() {
+  if (!saveTimer) return;
+  clearTimeout(saveTimer); saveTimer = null;
+  if (userFile && user) writeJson(userFile, user);
 }
 
 // ---------- accounts ----------
@@ -122,6 +129,7 @@ function saveStore() { writeEncrypted(ACCOUNTS_FILE, store); }
 const publicAccounts = () => loadStore().list.map((a) => ({ id: a.id, type: typeOf(a), name: accountName(a), active: a.id === store.active }));
 
 function openAccount(acc) {
+  flushUser();
   activeId = acc.id;
   xt = makeSource(acc, acc.id);
   if (acc.guideUrl) wrapGuide(xt, acc.guideUrl, path.join(DATA, 'cache', acc.id, 'myguide.json'), () => settings.userAgent);
@@ -632,7 +640,7 @@ handle('accounts:remove', (id) => {
   const st = loadStore();
   st.list = st.list.filter((x) => x.id !== id);
   try { fs.rmSync(path.join(DATA, 'cache', id), { recursive: true, force: true }); } catch {}
-  if (st.active === id) { st.active = st.list[0] ? st.list[0].id : null; if (activeId === id) { closePlayer(); xt = null; user = null; userFile = null; activeId = null; } }
+  if (st.active === id) { st.active = st.list[0] ? st.list[0].id : null; if (activeId === id) { closePlayer(); flushUser(); xt = null; user = null; userFile = null; activeId = null; } }
   saveStore();
   return publicAccounts();
 });
@@ -642,7 +650,7 @@ handle('auth:logout', async () => {
   st.list = st.list.filter((x) => x.id !== activeId);
   st.active = st.list[0] ? st.list[0].id : null;
   saveStore();
-  xt = null; user = null; userFile = null; activeId = null;
+  flushUser(); xt = null; user = null; userFile = null; activeId = null;
   return publicAccounts();
 });
 handle('dialog:playlist', async () => {
@@ -762,7 +770,8 @@ handle('data:vodInfo', (id) => xt.vodInfo(id));
 handle('data:seriesInfo', (id) => xt.seriesInfo(id));
 handle('data:epg', (id, limit) => xt.shortEpg(id, limit));
 handle('data:account', async () => ({ ...(await xt.auth()), name: accountName(loadStore().list.find((x) => x.id === activeId) || {}) }));
-handle('data:epgRange', (ids, from, to) => (xt.epgRange ? xt.epgRange(ids, from, to) : {}));
+// A source without a guide per period answers "nothing" for every channel asked; a channel left out of an answer means it did not answer.
+handle('data:epgRange', (ids, from, to) => (xt.epgRange ? xt.epgRange(ids, from, to) : Object.fromEntries((Array.isArray(ids) ? ids : []).map((id) => [id, []]))));
 handle('data:caps', () => ({ type: xt.type, ...xt.caps }));
 
 handle('user:get', () => user);
@@ -1162,7 +1171,7 @@ handle('backup:apply', () => {
   }
   // reload the open account so the restored favourites and lists show at once
   const acc = activeId && st.list.find((x) => x.id === activeId);
-  if (acc) { clearTimeout(saveTimer); const src = xt; openAccount(acc); xt = src; }
+  if (acc) { clearTimeout(saveTimer); saveTimer = null; const src = xt; openAccount(acc); xt = src; } // what was pending belongs to the data the backup just replaced
   applyTv(); applyRemote();
   return { added, profiles };
 });
@@ -1174,6 +1183,7 @@ function applyTv() {
   win.webContents.setZoomFactor(settings.tvMode ? 1.3 : 1);
   if (settings.tvMode && !win.isFullScreen()) win.setFullScreen(true);
   send('tv:mode', !!settings.tvMode);
+  if (playerOpen()) announceShape(); // the page measures in zoomed pixels: tell it again where the picture is
 }
 handle('tv:set', (v) => {
   settings.tvMode = !!v;
@@ -1502,6 +1512,7 @@ handle('rec:archive', async ({ channelId, channelName, title, start, end }) => {
 handle('lang:set', (lang) => {
   settings.lang = lang === 'nl' ? 'nl' : 'en';
   writeJson(SETTINGS_FILE, settings);
+  flushUser();
   for (const w of [win, ctrlWin, mv && mv.ctrl]) if (w && !w.isDestroyed()) w.webContents.reload();
   return settings.lang;
 });
@@ -1770,7 +1781,12 @@ function createWindow() {
   });
   win.on('closed', () => { win = null; if (playerOpen()) closePlayer(); });
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
-  win.webContents.on('will-navigate', (e) => e.preventDefault());
+  // The window never leaves its own page. Loading that same page again is fine (the page does it after a change of language).
+  win.webContents.on('will-navigate', (e, url) => {
+    let own = false;
+    try { const to = new URL(url), now = new URL(win.webContents.getURL()); own = to.protocol === 'file:' && to.pathname === now.pathname; } catch {}
+    if (own) flushUser(); else e.preventDefault();
+  });
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
   for (const fn of windowFns) fn(win);
 }
@@ -1782,7 +1798,7 @@ app.on('second-instance', (_e, argv) => {
   if (win) { win.show(); if (win.isMinimized()) win.restore(); win.focus(); }
   for (const fn of argFns) { try { fn(argv || [], true); } catch {} }
 });
-app.on('before-quit', () => { quitting = true; for (const fn of quitFns) { try { fn(); } catch {} } });
+app.on('before-quit', () => { quitting = true; flushUser(); for (const fn of quitFns) { try { fn(); } catch {} } });
 app.whenReady().then(() => {
   serveImages(); for (const fn of readyFns) fn(); createWindow(); initUpdater(); applyRemote(); applyStartup();
   for (const fn of argFns) { try { fn(process.argv, false); } catch {} }

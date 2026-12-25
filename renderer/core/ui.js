@@ -146,14 +146,30 @@ const pageOpen = () => pageStack.length > 0;
 
 // ---------- menus ----------
 // openMenu(event or {x, y}, [{ label, icon, run, danger } | { sep: true } | { head: 'Title' }])
-let ctxMenu = null;
-function closeCtx() { if (ctxMenu) { ctxMenu.remove(); ctxMenu = null; } }
+let ctxMenu = null, ctxBack = null;
+function closeCtx() {
+  if (!ctxMenu) return;
+  const inside = ctxMenu.contains(document.activeElement);
+  ctxMenu.remove(); ctxMenu = null;
+  // a menu that was used with the keyboard hands the focus back to where it came from
+  if (inside && ctxBack && ctxBack.isConnected) ctxBack.focus({ preventScroll: true });
+  ctxBack = null;
+}
 document.addEventListener('mousedown', (e) => { if (ctxMenu && !e.target.closest('.ctx')) closeCtx(); });
 window.addEventListener('blur', closeCtx);
+// Was the last thing the user touched a key? Then what opens takes the focus, so the arrows work at once.
+let keysLast = false;
+document.addEventListener('keydown', (e) => { if (!['Control', 'Shift', 'Alt', 'Meta'].includes(e.key)) keysLast = true; }, true);
+document.addEventListener('pointerdown', () => { keysLast = false; }, true);
+const usedKeys = () => keysLast;
 function fitMenu(el) {
-  const r = el.getBoundingClientRect(), pad = 10;
-  if (r.right > innerWidth - pad) el.style.left = Math.max(pad, innerWidth - pad - r.width) + 'px';
-  if (r.bottom > innerHeight - pad) el.style.top = Math.max(pad, innerHeight - pad - r.height) + 'px';
+  // The size the menu will have and the place it was given: while it opens it is still drawn smaller, so its
+  // drawn box is not the one to measure.
+  const pad = 10, w = el.offsetWidth, hgt = el.offsetHeight, r = el.getBoundingClientRect();
+  const left = el.style.left ? parseFloat(el.style.left) : r.left, top = el.style.top ? parseFloat(el.style.top) : r.top;
+  if (left + w > innerWidth - pad) el.style.left = Math.max(pad, innerWidth - pad - w) + 'px';
+  if (top + hgt > innerHeight - pad) el.style.top = Math.max(pad, innerHeight - pad - hgt) + 'px';
+  if (hgt > innerHeight - 2 * pad) { el.style.maxHeight = (innerHeight - 2 * pad) + 'px'; el.style.overflowY = 'auto'; }
 }
 // Menus made anywhere in the app stay inside the window.
 new MutationObserver((muts) => { for (const m of muts) for (const n of m.addedNodes) if (n.nodeType === 1 && n.classList.contains('ctx')) fitMenu(n); })
@@ -175,10 +191,15 @@ function openMenu(at, items) {
     const i = runs.indexOf(document.activeElement);
     if (e.key === 'ArrowDown') { e.preventDefault(); e.stopPropagation(); (runs[i + 1] || runs[0]).focus(); }
     else if (e.key === 'ArrowUp') { e.preventDefault(); e.stopPropagation(); (runs[i - 1] || runs[runs.length - 1]).focus(); }
+    else if (e.key === 'Home') { e.preventDefault(); e.stopPropagation(); if (runs[0]) runs[0].focus(); }
+    else if (e.key === 'End') { e.preventDefault(); e.stopPropagation(); if (runs.length) runs[runs.length - 1].focus(); }
     else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeCtx(); }
+    else if (e.key === 'Tab') { e.preventDefault(); e.stopPropagation(); closeCtx(); }
   });
+  const back = document.activeElement;
   document.body.appendChild(el);
-  ctxMenu = el;
+  ctxMenu = el; ctxBack = back && back !== document.body ? back : null;
+  if (usedKeys() && runs[0]) runs[0].focus({ preventScroll: true });
   return el;
 }
 

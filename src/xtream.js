@@ -222,7 +222,7 @@ class Xtream {
           start: int(p.start_timestamp) * 1000 || Date.parse(p.start), end: int(p.stop_timestamp) * 1000 || Date.parse(p.end),
           archive: String(p.has_archive) === '1',
         })).filter((p) => p.end > from && p.start < to).sort((a, b) => a.start - b.start);
-      } catch { out[id] = []; }
+      } catch { /* left out of the answer: "this channel did not answer" is not the same as "no guide" */ }
     };
     const queue = [...ids];
     await Promise.all(Array.from({ length: Math.min(6, queue.length) }, async () => { while (queue.length) await one(queue.shift()); }));

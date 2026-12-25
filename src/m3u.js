@@ -534,7 +534,7 @@ class M3u {
     const out = {};
     for (const id of ids || []) {
       const ch = this.entry('live', id);
-      if (!ch) continue;
+      if (!ch) { out[id] = []; continue; }
       out[id] = this.progs(byId, ch).filter((p) => p.end > fromMs && p.start < toMs).map((p) => ({ title: p.title, desc: p.desc, start: p.start, end: p.end }));
     }
     return out;
