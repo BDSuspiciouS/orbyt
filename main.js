@@ -7,6 +7,7 @@ const { Mpv } = require('./src/mpv');
 const { raiseVideo, setCorners, captureWindow, windowRect, setTopmost, isTopmost, toTop, isAbove, windowInfo, rawPos, rawShow, zOrder } = require('./src/win32');
 const { Recorder } = require('./src/recorder');
 const { wrapGuide, unwrapGuide } = require('./src/guidex');
+const { guideOk, guideFile, localOk } = require('./src/safe');
 
 app.setName('Orbyt');
 // The same id as the installer's shortcut, so Windows groups the taskbar button, jump list and notifications under Orbyt.
@@ -61,6 +62,52 @@ function readJson(f, fallback) { try { return JSON.parse(fs.readFileSync(f, 'utf
 function writeJson(f, data) { const t = f + '.tmp'; fs.writeFileSync(t, JSON.stringify(data)); fs.renameSync(t, f); }
 
 let settings = { ...DEFAULT_SETTINGS, ...readJson(SETTINGS_FILE, {}) };
+// What the window gets to see of the settings: everything but the secrets it has no use for.
+const pageSettings = () => { const { pinHash, remoteKey, ...rest } = settings; return rest; };
+// Settings the window may change through settings:set, each with the values it may take. Everything else has a
+// handler of its own (the PIN, TV mode, the phone remote, start-up, the language), so a page that was tricked into
+// sending something odd cannot switch off the lock or point Orbyt at another program.
+const PLAY_SETTINGS = {
+  fullscreen: 'bool', smooth: 'bool', deinterlace: 'bool', hwdec: 'bool', lockAdult: 'bool',
+  quality: ['high', 'normal'], liveFormat: ['ts', 'm3u8'], bufferMB: [256, 512, 1024],
+  audioLang: 'text', subLang: 'text', userAgent: 'text', mpvPath: 'text',
+};
+function playValue(rule, v) {
+  if (rule === 'bool') return typeof v === 'boolean' ? v : undefined;
+  if (rule === 'text') return typeof v === 'string' && !/[\u0000-\u001f]/.test(v) ? v.trim().slice(0, 500) : undefined;
+  return rule.includes(v) ? v : undefined;
+}
+// Another video player than the one Orbyt brings: its full path on a drive of this PC, and it has to be mpv.
+const mpvPathOk = (file) => localOk(file) && /[\\/]mpv\.(exe|com)$/i.test(file.trim());
+// Small choices as they may be stored: plain values under tidy names.
+function cleanPrefs(o) {
+  const out = {};
+  for (const [k, v] of Object.entries(o && typeof o === 'object' && !Array.isArray(o) ? o : {})) {
+    if (!/^[a-z][\w.-]{0,47}$/i.test(k)) continue;
+    if (typeof v === 'boolean' || (typeof v === 'number' && Number.isFinite(v)) || (typeof v === 'string' && v.length <= 300)) out[k] = v;
+    if (Object.keys(out).length >= 300) break;
+  }
+  return out;
+}
+// Settings taken from a backup file: only the ones Orbyt knows, each of the kind it expects. Never where the player
+// program is, never the phone remote or starting with Windows (a file may not open a door on the network or change
+// what Windows starts), and never the PIN or "lock adult categories": those have their own rule in backup:apply.
+function cleanSettings(o) {
+  const out = {};
+  if (!o || typeof o !== 'object' || Array.isArray(o)) return out;
+  for (const [k, rule] of Object.entries(PLAY_SETTINGS)) {
+    if (k === 'mpvPath' || k === 'lockAdult' || !(k in o)) continue;
+    const v = playValue(rule, o[k]);
+    if (v !== undefined) out[k] = v;
+  }
+  for (const k of ['cleanNames', 'mergeDupes', 'startLast', 'tvMode', 'keepInTray']) if (typeof o[k] === 'boolean') out[k] = o[k];
+  if (typeof o.autoRefresh === 'number' && o.autoRefresh >= 0 && o.autoRefresh <= 168) out.autoRefresh = o.autoRefresh;
+  if (typeof o.volume === 'number' && Number.isFinite(o.volume)) out.volume = Math.max(0, Math.min(130, Math.round(o.volume)));
+  for (const k of ['tmdbKey', 'osKey']) if (typeof o[k] === 'string') out[k] = o[k].trim().slice(0, 400);
+  if (o.lang === 'nl' || o.lang === 'en') out.lang = o.lang;
+  if (o.ui && typeof o.ui === 'object') out.ui = cleanPrefs(o.ui);
+  return out;
+}
 let xt = null;           // active source (Xtream, M3U playlist or Stalker portal); same interface for all three
 let activeId = null;
 let user = null;         // per-account data: favorites, progress, recent channels, locked/hidden categories
@@ -102,20 +149,75 @@ function accountName(c) {
   } catch { return 'Account'; }
 }
 
+// A name for an account that gives nothing away: the plain one holds the user name, or the MAC address a portal
+// takes as its password.
+function shyName(c) {
+  if (c.name) return c.name;
+  try {
+    const t = typeOf(c);
+    if (t === 'xtream') return new URL(c.server).hostname;
+    if (t === 'stalker') return new URL(/^https?:/i.test(c.portal) ? c.portal : 'http://' + c.portal).hostname;
+    return c.url ? new URL(c.url).hostname : path.basename(c.file || 'Playlist');
+  } catch { return 'Account'; }
+}
+const sText = (v, max = 500) => (typeof v === 'string' && !/[\u0000-\u001f]/.test(v) ? v.trim().slice(0, max) : '');
+const httpUrl = (v) => { const u = sText(v, 2000); return /^https?:\/\/\S+$/i.test(u) ? u : ''; };
+// An account taken from a backup file: only the fields Orbyt knows, each of the kind it expects, and an id worked out
+// here. Never the id in the file: it becomes part of file names, and a made-up one ("..\..") would let "Remove
+// account" delete folders that are not Orbyt's.
+function cleanAccount(a) {
+  if (!a || typeof a !== 'object' || Array.isArray(a)) return null;
+  const type = a.type === undefined ? 'xtream' : a.type;
+  let c = null;
+  if (type === 'xtream') {
+    const server = httpUrl(a.server), username = sText(a.username), password = typeof a.password === 'string' ? a.password.slice(0, 500) : '';
+    if (server && username && password) c = { type, server, username, password };
+  } else if (type === 'm3u') {
+    const url = httpUrl(a.url), file = localOk(a.file) ? a.file.trim() : '';
+    if (url) c = { type, url }; else if (file) c = { type, file };
+    if (c) { const g = sText(a.epgUrl, 2000); c.epgUrl = g && guideOk(g, true) ? g : ''; }
+  } else if (type === 'stalker') {
+    const portal = sText(a.portal, 2000), mac = sText(a.mac, 40);
+    if (portal && !/[\s\\]/.test(portal) && /^([0-9a-f]{2}:){5}[0-9a-f]{2}$/i.test(mac)) c = { type, portal, mac };
+  }
+  if (!c) return null;
+  const name = sText(a.name, 80);
+  if (name) c.name = name;
+  const guide = sText(a.guideUrl, 2000);
+  if (guide && guideOk(guide, true)) c.guideUrl = guide;
+  return { id: accountKey(c), ...c };
+}
+
 function readEncrypted(f) {
   const buf = fs.readFileSync(f);
   const raw = safeStorage.isEncryptionAvailable() ? safeStorage.decryptString(buf) : buf.toString();
   return JSON.parse(raw);
 }
+// Written beside the file and swapped in, and the file it replaces is kept as .bak: a crash or a power cut in the
+// middle of a write must never cost the saved accounts.
 function writeEncrypted(f, data) {
   const raw = JSON.stringify(data);
-  fs.writeFileSync(f, safeStorage.isEncryptionAvailable() ? safeStorage.encryptString(raw) : Buffer.from(raw));
+  const tmp = f + '.tmp';
+  fs.writeFileSync(tmp, safeStorage.isEncryptionAvailable() ? safeStorage.encryptString(raw) : Buffer.from(raw));
+  try { if (fs.existsSync(f)) fs.copyFileSync(f, f + '.bak'); } catch {}
+  fs.renameSync(tmp, f);
 }
+const ID_RE = /^[a-f0-9]{12}$/; // what accountKey() makes; ids become parts of file names, so nothing else may pass
 let store = null; // { active, list: [{ id, type, name, ...creds }] }
+let storeTrouble = false; // the accounts file was there but could not be read, and no earlier copy could either
 function loadStore() {
   if (store) return store;
+  const usable = (x) => !!x && typeof x === 'object' && Array.isArray(x.list);
   try { store = readEncrypted(ACCOUNTS_FILE); } catch { store = null; }
-  if (!store || !Array.isArray(store.list)) {
+  if (!usable(store) && fs.existsSync(ACCOUNTS_FILE)) {
+    // Unreadable: cut off while it was written, or Windows could not decrypt it. Never start empty over it: set it
+    // aside, and go on with the copy from before the last change when that one is whole.
+    try { fs.copyFileSync(ACCOUNTS_FILE, ACCOUNTS_FILE + '.unreadable'); } catch {}
+    try { store = readEncrypted(ACCOUNTS_FILE + '.bak'); } catch { store = null; }
+    if (usable(store)) { try { fs.copyFileSync(ACCOUNTS_FILE + '.bak', ACCOUNTS_FILE); } catch {} }
+    else { storeTrouble = true; try { fs.unlinkSync(ACCOUNTS_FILE); } catch {} }
+  }
+  if (!usable(store)) {
     store = { active: null, list: [] };
     try { // one-time move from the single-account file
       const c = readEncrypted(ACCOUNT_FILE);
@@ -123,20 +225,32 @@ function loadStore() {
       fs.unlinkSync(ACCOUNT_FILE);
     } catch {}
   }
+  // ids are used in file names: every one has to be what accountKey() makes
+  store.list = store.list.filter((a) => a && typeof a === 'object');
+  for (const a of store.list) if (!ID_RE.test(String(a.id))) a.id = accountKey(a);
   return store;
 }
 function saveStore() { writeEncrypted(ACCOUNTS_FILE, store); }
 const publicAccounts = () => loadStore().list.map((a) => ({ id: a.id, type: typeOf(a), name: accountName(a), active: a.id === store.active }));
 
+const plainObject = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
 function openAccount(acc) {
+  if (!ID_RE.test(String(acc.id))) throw new Error('Orbyt does not know this account.');
   flushUser();
   activeId = acc.id;
   xt = makeSource(acc, acc.id);
   if (acc.guideUrl) wrapGuide(xt, acc.guideUrl, path.join(DATA, 'cache', acc.id, 'myguide.json'), () => settings.userAgent);
   userFile = path.join(DATA, `user-${acc.id}.json`);
   user = { favorites: { live: [], vod: [], series: [] }, progress: {}, recent: [], locked: { live: [], vod: [], series: [] }, hidden: { live: [], vod: [], series: [] },
-    catOrder: { live: [], vod: [], series: [] }, catSetup: false, reminders: [], lists: [], schedule: [], ...readJson(userFile, {}) };
-  for (const k of ['locked', 'hidden', 'catOrder']) user[k] = { live: [], vod: [], series: [], ...(user[k] || {}) };
+    catOrder: { live: [], vod: [], series: [] }, catSetup: false, reminders: [], lists: [], schedule: [], ...plainObject(readJson(userFile, {})) };
+  // The file can come out of a backup or an older version and hold anything: here every list becomes a list and
+  // every table a table, so the rest of Orbyt can count on that.
+  for (const k of ['recent', 'reminders', 'lists', 'schedule']) if (!Array.isArray(user[k])) user[k] = [];
+  user.progress = plainObject(user.progress);
+  for (const k of ['favorites', 'locked', 'hidden', 'catOrder']) {
+    user[k] = { live: [], vod: [], series: [], ...plainObject(user[k]) };
+    for (const kind of ['live', 'vod', 'series']) if (!Array.isArray(user[k][kind])) user[k][kind] = [];
+  }
   guideIndex = null;
   scheduleReminders();
   scheduleRecordings();
@@ -441,6 +555,7 @@ function hwndOf(w) {
 function wid() { return hwndOf(videoWin); }
 
 async function startPlayback(queue, opts = {}) {
+  playAccount = activeId;
   publicQueue = {
     mode: queue.mode, index: queue.index,
     items: queue.items.map(({ title, logo, num, liveId, sub, poster, archive, quality, chId }) => ({ title, logo, num, liveId, sub, poster, archive, quality, chId })),
@@ -472,12 +587,23 @@ mpv.on('error', () => sendCtrl('pl:error'));
 mpv.on('osd', (o) => sendCtrl('pl:osd', o));
 mpv.on('ended', () => closePlayer());
 mpv.on('exit', () => { if (playerOpen()) closePlayer(); });
+let playAccount = null; // the account that started what is playing
 mpv.on('progress', ({ item, pos, dur }) => {
-  if (!user || !item.key) return;
-  const done = dur > 0 && pos / dur > 0.92;
-  user.progress[item.key] = { ...item.meta, pos: Math.floor(pos), dur: Math.floor(dur), done, t: Date.now() };
+  if (!item || !item.key) return;
+  const entry = { ...item.meta, pos: Math.floor(pos), dur: Math.floor(dur), done: dur > 0 && pos / dur > 0.92, t: Date.now() };
+  // The player reports where it was as it stops, and after a switch of account that arrives when the next account
+  // is already open. It goes to the account it belongs to (its file is on disk by then), never to the one open now.
+  if (playAccount && playAccount !== activeId) {
+    if (!ID_RE.test(playAccount)) return;
+    const f = path.join(DATA, `user-${playAccount}.json`);
+    const u = readJson(f, null);
+    if (u && typeof u === 'object' && !Array.isArray(u)) { u.progress = { ...plainObject(u.progress), [item.key]: entry }; try { writeJson(f, u); } catch {} }
+    return;
+  }
+  if (!user) return;
+  user.progress[item.key] = entry;
   saveUser();
-  send('progress', { key: item.key, entry: user.progress[item.key] });
+  send('progress', { key: item.key, entry });
 });
 
 let volTimer = null;
@@ -577,8 +703,12 @@ function pushRecent(id) {
 }
 
 // ---------- IPC ----------
-const handle = (ch, fn) => ipcMain.handle(ch, async (_e, ...a) => {
-  try { return { ok: true, data: await fn(...a) }; } catch (e) { return { ok: false, error: e.message || String(e) }; }
+// Only Orbyt's own window may ask, and only its page itself: not the controls over the video (they have their own
+// short list), not a frame inside the page.
+const fromApp = (e) => !!win && !win.isDestroyed() && e.sender === win.webContents && (!e.senderFrame || e.senderFrame === win.webContents.mainFrame);
+const handle = (ch, fn) => ipcMain.handle(ch, async (e, ...a) => {
+  if (!fromApp(e)) return { ok: false, error: 'Not allowed here.' };
+  try { return { ok: true, data: await fn(...a) }; } catch (err) { return { ok: false, error: err.message || String(err) }; }
 });
 
 handle('auth:restore', async () => {
@@ -603,6 +733,7 @@ handle('auth:login', async (input) => {
     const src = String(input.url || '').trim();
     if (!src && !input.file) throw new Error('Paste a playlist link or choose a file.');
     creds = { type, ...(input.file ? { file: input.file } : { url: /^https?:\/\//i.test(src) ? src : 'http://' + src }), epgUrl: String(input.epgUrl || '').trim() };
+    if (creds.epgUrl && !guideOk(creds.epgUrl, true)) throw new Error('The TV guide must be a link that starts with http:// or https://, or a file on a drive of this PC.');
   } else if (type === 'stalker') {
     if (!String(input.portal || '').trim() || !String(input.mac || '').trim()) throw new Error('Enter the portal address and MAC address.');
     const { normalizeMac } = require('./src/stalker');
@@ -610,7 +741,10 @@ handle('auth:login', async (input) => {
   } else throw new Error('Unknown source type.');
   if (input.name && String(input.name).trim()) creds.name = String(input.name).trim();
   const probe = makeSource(creds, 'probe');
-  await probe.auth();
+  // What the try-out keeps on disk holds this account's links (often with the password in them): it goes as soon as
+  // the answer is in, and once more a little later for what was still being written.
+  const dropProbe = () => { try { fs.rmSync(path.join(DATA, 'cache', 'probe'), { recursive: true, force: true }); } catch {} };
+  try { await probe.auth(); } finally { dropProbe(); setTimeout(dropProbe, 5000); }
   if (type === 'xtream') creds.server = probe.server;
   const id = accountKey(creds);
   const st = loadStore();
@@ -636,21 +770,32 @@ handle('accounts:rename', (id, name) => {
   return publicAccounts();
 });
 // Removes an account (and its cached lists). Favourites and progress stay, so adding it again brings them back.
+// The playlist and guide Orbyt keeps for an account hold its links, often with the password in them: they go with it.
+function dropCache(id) { if (ID_RE.test(String(id))) { try { fs.rmSync(path.join(DATA, 'cache', String(id)), { recursive: true, force: true }); } catch {} } }
+// No account is open any more: nothing of the last one may stay behind, not even a timer for a reminder or a recording.
+function closeAccount() {
+  closePlayer(); flushUser();
+  xt = null; user = null; userFile = null; activeId = null; guideIndex = null;
+  scheduleReminders(); scheduleRecordings();
+}
 handle('accounts:remove', (id) => {
+  id = String(id);
   const st = loadStore();
   st.list = st.list.filter((x) => x.id !== id);
-  try { fs.rmSync(path.join(DATA, 'cache', id), { recursive: true, force: true }); } catch {}
-  if (st.active === id) { st.active = st.list[0] ? st.list[0].id : null; if (activeId === id) { closePlayer(); flushUser(); xt = null; user = null; userFile = null; activeId = null; } }
+  if (st.active === id) st.active = st.list[0] ? st.list[0].id : null;
+  if (activeId === id) closeAccount();
   saveStore();
+  dropCache(id);
   return publicAccounts();
 });
 handle('auth:logout', async () => {
-  closePlayer();
+  const gone = activeId;
   const st = loadStore();
-  st.list = st.list.filter((x) => x.id !== activeId);
+  st.list = st.list.filter((x) => x.id !== gone);
   st.active = st.list[0] ? st.list[0].id : null;
   saveStore();
-  flushUser(); xt = null; user = null; userFile = null; activeId = null;
+  closeAccount();
+  dropCache(gone);
   return publicAccounts();
 });
 handle('dialog:playlist', async () => {
@@ -659,13 +804,48 @@ handle('dialog:playlist', async () => {
 });
 
 // ---------- parental lock ----------
-const pinHash = (pin) => crypto.createHash('sha256').update('orbyt-pin|' + String(pin)).digest('hex');
+// The PIN is kept as a slow, salted hash (scrypt), so the settings file does not give it away at a glance. Older
+// versions kept a plain SHA-256: that one still opens, and is replaced the first time the PIN is entered.
+// A PIN of a few digits can always be found by trying, so wrong tries are slowed down, here in the main process
+// where a page cannot skip it.
+const PIN_RE = /^(s1\$[a-f0-9]{32}\$[a-f0-9]{64}|[a-f0-9]{64})$/;
+const oldPinHash = (pin) => crypto.createHash('sha256').update('orbyt-pin|' + String(pin)).digest('hex');
+function makePinHash(pin) {
+  const salt = crypto.randomBytes(16);
+  return 's1$' + salt.toString('hex') + '$' + crypto.scryptSync(String(pin), salt, 32).toString('hex');
+}
+function pinMatches(pin) {
+  const h = settings.pinHash;
+  if (typeof h !== 'string' || !PIN_RE.test(h) || (typeof pin !== 'string' && typeof pin !== 'number')) return false;
+  if (!h.startsWith('s1$')) return oldPinHash(pin) === h;
+  const [, salt, want] = h.split('$');
+  return crypto.timingSafeEqual(crypto.scryptSync(String(pin), Buffer.from(salt, 'hex'), 32), Buffer.from(want, 'hex'));
+}
+let pinFails = 0, pinWait = 0, pinGrant = 0;
+// The one place a PIN is checked. After five wrong tries in a row every next try has to wait: 30 seconds, then
+// twice as long each time, up to a quarter of an hour.
+function pinOk(pin) {
+  if (!settings.pinHash) return false;
+  const now = Date.now();
+  if (now < pinWait) throw new Error(`Too many wrong tries. Try again in ${Math.ceil((pinWait - now) / 1000)} seconds.`);
+  if (!pinMatches(pin)) {
+    if (++pinFails >= 5) pinWait = now + Math.min(15 * 60000, 30000 * 2 ** (pinFails - 5));
+    return false;
+  }
+  pinFails = 0; pinWait = 0; pinGrant = now;
+  if (!settings.pinHash.startsWith('s1$')) { settings.pinHash = makePinHash(pin); writeJson(SETTINGS_FILE, settings); }
+  return true;
+}
+// "The PIN was entered a moment ago": what a step that takes the PIN asks, when the window asked for the PIN just
+// before it (always true while no PIN is set).
+const pinFresh = () => !settings.pinHash || Date.now() - pinGrant < 3 * 60000;
 handle('parental:status', () => ({ hasPin: !!settings.pinHash, lockAdult: settings.lockAdult !== false }));
-handle('parental:check', (pin) => !!settings.pinHash && pinHash(pin) === settings.pinHash);
+handle('parental:check', (pin) => pinOk(pin));
 handle('parental:setPin', ({ current, next }) => {
-  if (settings.pinHash && pinHash(current) !== settings.pinHash) throw new Error('The current PIN is not correct.');
+  if (settings.pinHash && !pinOk(current)) throw new Error('The current PIN is not correct.');
   if (next && !/^\d{4,8}$/.test(String(next))) throw new Error('Use 4 to 8 digits.');
-  settings.pinHash = next ? pinHash(next) : '';
+  settings.pinHash = next ? makePinHash(next) : '';
+  pinGrant = next ? Date.now() : 0;
   writeJson(SETTINGS_FILE, settings);
   return { hasPin: !!settings.pinHash };
 });
@@ -748,11 +928,12 @@ handle('reminders:toggle', (r) => {
 handle('user:pref', (k, v) => { user.prefs = user.prefs || {}; if (v == null) delete user.prefs[k]; else user.prefs[k] = v; saveUser(); return user.prefs; });
 // Display-only settings: saved without restarting the player.
 handle('settings:ui', (patch) => {
-  const ok = ['cleanNames', 'mergeDupes', 'startLast', 'autoRefresh', 'tmdbKey', 'osKey'];
-  for (const k of ['tmdbKey', 'osKey']) if (k in patch) patch[k] = String(patch[k] || '').trim().slice(0, 400);
-  for (const k of Object.keys(patch)) if (ok.includes(k)) settings[k] = patch[k];
+  patch = plainObject(patch);
+  for (const k of ['cleanNames', 'mergeDupes', 'startLast']) if (typeof patch[k] === 'boolean') settings[k] = patch[k];
+  if (typeof patch.autoRefresh === 'number' && patch.autoRefresh >= 0 && patch.autoRefresh <= 168) settings.autoRefresh = patch.autoRefresh;
+  for (const k of ['tmdbKey', 'osKey']) if (k in patch) settings[k] = String(patch[k] || '').trim().slice(0, 400);
   writeJson(SETTINGS_FILE, settings);
-  return settings;
+  return pageSettings();
 });
 handle('user:catFlag', (kind, catId, flag, on) => {
   if (!['locked', 'hidden'].includes(flag)) throw new Error('bad flag');
@@ -789,12 +970,20 @@ handle('user:markWatched', (key, meta) => {
   return user.progress[key];
 });
 
-handle('settings:get', () => ({ settings, mpvFound: mpv.available() }));
+handle('settings:get', () => ({ settings: pageSettings(), mpvFound: mpv.available() }));
 handle('settings:set', (patch) => {
-  settings = { ...settings, ...patch };
+  const next = {};
+  for (const [k, v] of Object.entries(plainObject(patch))) {
+    const val = PLAY_SETTINGS[k] ? playValue(PLAY_SETTINGS[k], v) : undefined;
+    if (val === undefined) throw new Error('Orbyt does not know this setting.');
+    next[k] = val;
+  }
+  if (next.mpvPath && !mpvPathOk(next.mpvPath)) throw new Error('Give the full path of mpv.exe on this PC, for example C:\\Programs\\mpv\\mpv.exe.');
+  if (next.lockAdult === false && !pinFresh()) throw new Error('Enter your PIN to change this.');
+  Object.assign(settings, next);
   writeJson(SETTINGS_FILE, settings);
   if (playerOpen()) closePlayer(); else mpv.stop(); // new options apply on next start
-  return settings;
+  return pageSettings();
 });
 
 const hdrs = (type, id) => { try { return (xt.getHeaders && xt.getHeaders(type, id)) || {}; } catch { return {}; } };
@@ -958,7 +1147,7 @@ handle('rec:play', async (id) => {
   const when = new Date(x.start).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
   const key = 'rec:' + x.id, p = user.progress[key];
   await startPlayback({ mode: 'vod', index: 0, start: p && !p.done ? p.pos : 0,
-    items: [{ key, title: x.title, sub: `${x.channelName} · recorded ${when}`, url: x.file, poster: '', meta: { kind: 'rec', id: x.id, name: x.title } }] });
+    items: [{ key, title: x.title, sub: `${x.channelName} · recorded ${when}`, url: x.file, own: true, poster: '', meta: { kind: 'rec', id: x.id, name: x.title } }] });
   return true;
 });
 handle('rec:folder', () => { fs.mkdirSync(recorder.dir, { recursive: true }); shell.openPath(recorder.dir); return true; });
@@ -1117,10 +1306,13 @@ handle('backup:export', async (opts = {}) => {
   const users = {};
   for (const a of st.list) { const u = readJson(path.join(DATA, `user-${a.id}.json`), null); if (u) users[a.id] = u; }
   const { mpvPath, remoteKey, ...keep } = settings;
+  // Without logins the file is one to pass around: no PIN in it, none of the user's own keys for online services,
+  // and account names that do not give away a user name or the MAC address a portal takes as its password.
+  if (!opts.logins) { delete keep.pinHash; delete keep.tmdbKey; delete keep.osKey; }
   const data = {
     app: 'Orbyt', kind: 'backup', format: 1, version: app.getVersion(), created: new Date().toISOString(), logins: !!opts.logins,
     settings: keep, active: st.active,
-    accounts: st.list.map((a) => (opts.logins ? a : { id: a.id, type: typeOf(a), name: accountName(a) })),
+    accounts: st.list.map((a) => (opts.logins ? a : { id: a.id, type: typeOf(a), name: shyName(a) })),
     users,
   };
   let file = testFile(opts);
@@ -1137,6 +1329,10 @@ handle('backup:export', async (opts = {}) => {
 });
 let pendingBackup = null;
 handle('backup:read', async (opts = {}) => {
+  // What a backup puts back replaces favourites, locks and hidden categories. With a PIN set it takes the PIN: the
+  // window asks for it just before it comes here.
+  if (!pinFresh()) throw new Error('Enter your PIN to restore a backup.');
+  opts = plainObject(opts);
   let file = testFile(opts);
   if (!file) {
     const r = await dialog.showOpenDialog(win, { title: 'Restore a backup', properties: ['openFile'], filters: [{ name: 'Orbyt backup', extensions: ['orbyt', 'json'] }] });
@@ -1144,31 +1340,46 @@ handle('backup:read', async (opts = {}) => {
     file = r.filePaths[0];
   }
   let data = null;
-  try { data = JSON.parse(fs.readFileSync(file, 'utf8')); } catch {}
-  if (!data || data.kind !== 'backup' || !data.users || typeof data.users !== 'object') throw new Error('This file is not an Orbyt backup.');
-  pendingBackup = data;
+  try { if (fs.statSync(file).size <= 64 * 1024 * 1024) data = JSON.parse(fs.readFileSync(file, 'utf8')); } catch {}
+  if (!data || typeof data !== 'object' || data.kind !== 'backup' || !data.users || typeof data.users !== 'object' || Array.isArray(data.users)) throw new Error('This file is not an Orbyt backup.');
+  // Everything in the file is checked here, once. Accounts are rebuilt from the fields Orbyt knows and get an id
+  // worked out here; what Orbyt keeps per account is only taken under an id of the right shape.
+  const accounts = [];
+  for (const raw of Array.isArray(data.accounts) ? data.accounts.slice(0, 200) : []) {
+    const acc = cleanAccount(raw);
+    if (acc) accounts.push({ acc, id: acc.id, name: accountName(acc), login: true });
+    else if (raw && typeof raw === 'object' && ID_RE.test(String(raw.id))) accounts.push({ acc: null, id: String(raw.id), name: sText(raw.name, 80) || 'Account', login: false });
+  }
+  const users = {};
+  for (const [id, u] of Object.entries(data.users)) if (ID_RE.test(id) && u && typeof u === 'object' && !Array.isArray(u)) users[id] = u;
+  pendingBackup = { settings: plainObject(data.settings), active: String(data.active || ''), accounts, users, pin: !!settings.pinHash };
   const have = new Set(loadStore().list.map((a) => a.id));
-  const accounts = (data.accounts || []).map((a) => ({ name: a.name || accountName(a), has: have.has(a.id), login: !!(a.server || a.url || a.file || a.portal), profile: !!data.users[a.id] }));
-  return { created: data.created, version: data.version, logins: !!data.logins, accounts };
+  return { created: sText(data.created, 40), version: sText(data.version, 20), logins: !!data.logins,
+    accounts: accounts.map((a) => ({ name: a.name, has: have.has(a.id), login: a.login, profile: !!users[a.id] })) };
 });
 handle('backup:apply', () => {
   const data = pendingBackup; pendingBackup = null;
   if (!data) throw new Error('Choose the backup again.');
+  if (settings.pinHash && !data.pin) throw new Error('Enter your PIN to restore a backup.'); // a PIN was set after the file was chosen
   closePlayer(); closeMulti();
-  settings = { ...settings, ...(data.settings || {}), mpvPath: settings.mpvPath, remoteKey: settings.remoteKey };
+  const hadPin = !!settings.pinHash;
+  Object.assign(settings, cleanSettings(data.settings));
+  // "Lock adult categories" and the PIN travel along only to a PC that has no PIN yet: a file never removes,
+  // replaces or loosens a lock that is here.
+  if (!hadPin) {
+    if (typeof data.settings.lockAdult === 'boolean') settings.lockAdult = data.settings.lockAdult;
+    if (typeof data.settings.pinHash === 'string' && PIN_RE.test(data.settings.pinHash)) settings.pinHash = data.settings.pinHash;
+  }
   writeJson(SETTINGS_FILE, settings);
   const st = loadStore();
   let added = 0, profiles = 0;
-  for (const a of data.accounts || []) {
-    if (!(a.server || a.url || a.file || a.portal) || st.list.some((x) => x.id === a.id)) continue;
-    st.list.push(a); added++;
+  for (const a of data.accounts) {
+    if (!a.acc || st.list.some((x) => x.id === a.id)) continue;
+    st.list.push(a.acc); added++;
   }
   if (!st.active || !st.list.some((x) => x.id === st.active)) st.active = (st.list.find((x) => x.id === data.active) || st.list[0] || {}).id || null;
   saveStore();
-  for (const [id, u] of Object.entries(data.users)) {
-    if (!/^[a-f0-9]{6,40}$/.test(id) || !u || typeof u !== 'object') continue;
-    writeJson(path.join(DATA, `user-${id}.json`), u); profiles++;
-  }
+  for (const [id, u] of Object.entries(data.users)) { writeJson(path.join(DATA, `user-${id}.json`), u); profiles++; }
   // reload the open account so the restored favourites and lists show at once
   const acc = activeId && st.list.find((x) => x.id === activeId);
   if (acc) { clearTimeout(saveTimer); saveTimer = null; const src = xt; openAccount(acc); xt = src; } // what was pending belongs to the data the backup just replaced
@@ -1214,7 +1425,7 @@ function remoteState() {
   return {
     open: playerOpen() || mvOpen(), multi: mvOpen(), mode: q ? q.mode : null, tv: !!settings.tvMode, lang: settings.lang || 'en',
     title: mvOpen() ? 'Multiview' : it ? it.title : '', sub: it ? it.sub || '' : '', num: it && it.num, logo: it && (it.logo || it.poster) || '',
-    paused: !!props.pause, volume: Math.round(props.volume ?? 100), mute: !!props.mute, recording: !!currentRecording(),
+    paused: !!props.pause, volume: Math.round(props.volume ?? settings.volume ?? 100), mute: !!props.mute, recording: !!currentRecording(),
   };
 }
 // keys go to whatever has focus: multiview, the player, or the app itself
@@ -1224,7 +1435,8 @@ function remoteKey(key) {
   send('remote:key', key);
 }
 async function remoteCmd(c) {
-  const vol = (d) => plHandlers.volume(Math.max(0, Math.min(130, Math.round((props.volume ?? 100) + d))));
+  // only what is playing has a volume: with nothing on, a tap must not write a made-up level over the saved one
+  const vol = (d) => { if (playerOpen() && Number.isFinite(props.volume)) plHandlers.volume(Math.max(0, Math.min(130, Math.round(props.volume + d)))); };
   switch (c.c) {
     case 'key': if (typeof c.k === 'string' && c.k.length < 20) remoteKey(c.k); break;
     case 'pp': if (playerOpen()) await plHandlers.pause(); break;
@@ -1247,10 +1459,14 @@ function startRemote() {
   if (remoteSrv) return Promise.resolve();
   if (!settings.remoteKey) { settings.remoteKey = crypto.randomBytes(12).toString('hex'); writeJson(SETTINGS_FILE, settings); }
   const page = fs.readFileSync(path.join(__dirname, 'renderer', 'remote.html'));
+  const digest = (v) => crypto.createHash('sha256').update(String(v)).digest();
   remoteSrv = http.createServer(async (req, res) => {
-    const u = new URL(req.url, 'http://x');
-    const ok = u.searchParams.get('k') === settings.remoteKey || req.headers['x-orbyt-key'] === settings.remoteKey;
     const json = (code, d) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(d)); };
+    // any device on the network can send anything here: an address that cannot be read is answered, not thrown
+    let u;
+    try { u = new URL(req.url, 'http://x'); } catch { res.writeHead(400, { 'Content-Type': 'text/plain' }); return res.end('Bad request'); }
+    const key = u.searchParams.get('k') || req.headers['x-orbyt-key'] || '';
+    const ok = !!settings.remoteKey && crypto.timingSafeEqual(digest(key), digest(settings.remoteKey));
     if (!ok) { res.writeHead(403, { 'Content-Type': 'text/plain' }); return res.end('Scan the QR code in Orbyt (Settings > Phone remote) to use this remote.'); }
     try {
       if (u.pathname === '/') { res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' }); return res.end(page); }
@@ -1264,6 +1480,8 @@ function startRemote() {
       json(404, { error: 'not found' });
     } catch (e) { json(400, { error: e.message }); }
   });
+  // a phone and a tablet or two, not a crowd, and nobody may keep a connection open without saying anything
+  remoteSrv.maxConnections = 32; remoteSrv.headersTimeout = 10000; remoteSrv.requestTimeout = 15000; remoteSrv.keepAliveTimeout = 5000;
   return new Promise((resolve) => {
     let port = REMOTE_PORT;
     remoteSrv.on('error', (e) => { if (e.code === 'EADDRINUSE' && port < REMOTE_PORT + 20) remoteSrv.listen(++port, '0.0.0.0'); else { remoteSrv = null; resolve(); } });
@@ -1397,7 +1615,9 @@ plHandlers.subGet = async ({ fileId, lang, name }) => {
 // ---------- your own TV guide ----------
 handle('guide:set', async (url) => {
   url = String(url || '').trim();
-  if (url && !/^https?:\/\//i.test(url) && !fs.existsSync(url)) throw new Error('Enter a link that starts with http:// or https://, or a file on this PC.');
+  // never a share on another computer: only asking whether such a file exists already makes Windows sign in there
+  if (url && !guideOk(url, true)) throw new Error('Enter a link that starts with http:// or https://, or a file on a drive of this PC.');
+  if (url && !/^https?:\/\//i.test(url) && !fs.existsSync(guideFile(url))) throw new Error("Orbyt can't find that file.");
   const st = loadStore();
   const acc = st.list.find((x) => x.id === activeId);
   if (!acc) throw new Error('No account is open.');
@@ -1498,7 +1718,7 @@ handle('rec:watch', async (id) => {
   const key = 'rec:' + id;
   // appending:// lets mpv keep reading a file that is still growing
   await startPlayback({ mode: 'vod', index: 0, start: 0,
-    items: [{ key, title: r.info.title, sub: `${r.info.channelName} · still recording`, url: 'appending://' + r.info.file, poster: '', meta: { kind: 'rec', id, name: r.info.title } }] });
+    items: [{ key, title: r.info.title, sub: `${r.info.channelName} · still recording`, url: 'appending://' + r.info.file, own: true, poster: '', meta: { kind: 'rec', id, name: r.info.title } }] });
   return true;
 });
 handle('rec:archive', async ({ channelId, channelName, title, start, end }) => {
@@ -1551,7 +1771,7 @@ function serveImages() {
 const xHandlers = new Map();
 const readyFns = [], windowFns = [], accountFns = [], argFns = [], quitFns = [];
 ipcMain.handle('x', async (e, name, ...a) => {
-  if (!win || e.sender !== win.webContents) return { ok: false, error: 'Not allowed here.' };
+  if (!fromApp(e)) return { ok: false, error: 'Not allowed here.' };
   const fn = xHandlers.get(String(name));
   if (!fn) return { ok: false, error: 'Unknown command: ' + name };
   try { return { ok: true, data: await fn(...a) }; } catch (err) { return { ok: false, error: err.message || String(err) }; }
@@ -1595,7 +1815,8 @@ const featureCtx = {
   setImageSource: (fn) => { imageSource = fn; },   // see serveImages
   IMG_MAX,
   hasPin: () => !!settings.pinHash,
-  checkPin: (pin) => !!settings.pinHash && pinHash(pin) === settings.pinHash,
+  checkPin: (pin) => pinOk(pin),   // false when wrong; throws (with words for the user) while too many wrong tries are cooling off
+  pinFresh: () => pinFresh(),      // the PIN was entered in the last few minutes, or there is none
   // Small choices (see pref/setPref in renderer/core/state.js): every side reads and writes the same ones.
   pref: (key, fallback) => { const u = settings.ui || {}; return key in u ? u[key] : fallback; },
   setPrefs: (patch) => setPrefs(patch),
@@ -1657,11 +1878,15 @@ featureCtx.handle('stage.hello', () => {
 });
 featureCtx.handle('stage.still', () => stillFrame());
 featureCtx.handle('stage.expand', () => (playerOpen() ? setShape('full') : null));
+// The saved accounts could not be read at start, and the copy from before could not either (asked once, by the sign-in screen).
+featureCtx.handle('accounts.trouble', () => { const t = storeTrouble; storeTrouble = false; return t; });
 featureCtx.handle('stage.dock', () => { if (!playerOpen()) return null; floatBack = null; return setShape(dockShape()); });
 featureCtx.handle('stage.float', () => { if (!playerOpen()) return null; floatBack = null; return setShape('float'); });
 if (QUIET) {
   // Hooks for the tests only: resize the window, see where the picture is, and look at what the video shows.
   featureCtx.handle('test.size', (w, h) => { win.setSize(Math.round(w), Math.round(h)); return win.getContentBounds(); });
+  // The PIN: forget that it was entered a moment ago, and forget the wrong tries (so a test need not wait them out).
+  featureCtx.handle('test.pin', () => { pinGrant = 0; pinFails = 0; pinWait = 0; return { hasPin: !!settings.pinHash, kind: !settings.pinHash ? '' : settings.pinHash.startsWith('s1$') ? 'slow' : 'old' }; });
   // A list of raw steps on our own windows: ['pos', 'video'|'ctrl'|'main', after, flags], ['show', which, cmd], ['wait', ms], ['info'].
   featureCtx.handle('test.w32', async (ops) => {
     if (!playerOpen()) return null;
@@ -1777,7 +2002,7 @@ function createWindow() {
     const n = recorder.active.size;
     const r = dialog.showMessageBoxSync(win, { type: 'question', buttons: ['Keep recording', 'Stop and quit'], defaultId: 0, cancelId: 0, title: 'Orbyt',
       message: `Orbyt is recording ${n === 1 ? 'a programme' : n + ' programmes'}.`, detail: 'Closing Orbyt stops the recording. What has been recorded so far is kept.' });
-    if (r === 0) e.preventDefault(); else recorder.stopAll();
+    if (r === 0) { e.preventDefault(); quitting = false; } else recorder.stopAll(); // "keep recording" also takes back the wish to quit
   });
   win.on('closed', () => { win = null; if (playerOpen()) closePlayer(); });
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));

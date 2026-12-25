@@ -27,7 +27,8 @@ test/                   mock provider, protocol tests, the DevTools helper
 ```
 node test/mock-server.js                      a fake provider on http://127.0.0.1:8899 (user test / test)
 ORBYT_DATA=<folder> npx electron . --remote-debugging-port=9555
-node test/m3u-test.js && node test/stalker-test.js
+node test/m3u-test.js && node test/stalker-test.js && node test/safe-test.js
+node test/sec-check.js <port> <profile> <scratch>   settings, PIN and backups in a running test instance (read its top)
 CDP_PORT=9555 node test/cdp.js eval "S.view"         run JavaScript in the main window
 CDP_PORT=9555 node test/cdp.js shot out.jpg          picture of the main window
 TARGET=player.html CDP_PORT=9555 node test/cdp.js shot player.jpg
@@ -205,7 +206,8 @@ picture. The place it would dock in has `data-stage="away"` then and shows a not
 For tests (only when `ORBYT_QUIET` is set): `orbyt.x('test.player')` tells where the picture really is
 (`shape`, `veiled`, `video`, `ctrl`, `topNative`, `ctrlAbove`, ...), `orbyt.x('test.win', 'minimize' | 'restore')`
 sends the main window to the taskbar and back without taking the keyboard, `orbyt.x('test.composite', file)`
-saves one picture of page, video and controls together, and `orbyt.x('test.w32', steps)` runs raw window steps.
+saves one picture of page, video and controls together, `orbyt.x('test.w32', steps)` runs raw window steps,
+and `orbyt.x('test.pin')` forgets that the PIN was entered a moment ago and forgets the wrong tries.
 
 ### The controls over the video
 
@@ -285,7 +287,11 @@ exports.register = (ctx) => {
   // ctx.headers('live', id)                  what the provider wants sent along with a stream
   // ctx.notify({ kind, title, body, data, click }), ctx.setNotifier(fn), ctx.show(view), ctx.tray, ctx.win
   // ctx.setImageSource(async (link) => Response)   answer for a picture yourself (orbyt-img://), ctx.IMG_MAX
-  // ctx.hasPin(), ctx.checkPin(pin)          the parental PIN; check it here, never trust the window to have done so
+  // ctx.hasPin(), ctx.checkPin(pin)          the parental PIN; check it here, never trust the window to have done so.
+  //                                          checkPin is false for a wrong PIN and throws (with words for the user)
+  //                                          while too many wrong tries are cooling off
+  // ctx.pinFresh()                           the PIN was entered in the last few minutes, or there is none: ask this
+  //                                          in a command that loosens a lock, after the window asked for the PIN
   // ctx.pref(key, fallback), ctx.setPrefs({ key: value })   the small choices every side shares
   // ctx.player.close()                       stops playing
   // ctx.DATA (the profile folder), ctx.readJson(file, fallback), ctx.writeJson(file, data), ctx.activeId (the account)
@@ -298,6 +304,17 @@ In the window: `await orbyt.x('sport.today', opts)`. Only the main window may ca
 
 - Anything from a provider, a playlist, a guide file or the network is untrusted: escape it with `esc()`
   before it goes into HTML, and never pass it to a shell or let it become a file path or an mpv option.
+- Addresses go through `src/safe.js` before the player or a file reader sees them: only network streams
+  (`streamOk`), a file on a drive of this PC only where the user chose it (`localOk`), never a share on another
+  computer (opening one makes Windows send it the user's sign-in) and never something that starts with a dash.
+  The player and the recorder check once more themselves. An item that plays a file Orbyt made itself (a
+  recording, a clip) carries `own: true`; without it a local file is refused.
+- The window is not trusted with secrets or with locks: it never gets the PIN hash, `settings:set` takes only
+  the settings and values it knows, and whatever loosens a lock (restoring a backup, switching off "lock adult
+  categories", changing the PIN) is checked in the main process with `pinFresh()` or the PIN itself.
+- A backup file is somebody else's data: accounts are rebuilt from known fields and get an id worked out here
+  (ids become parts of file names), settings come along only when Orbyt knows them, and a file never removes,
+  replaces or loosens a lock.
 - Titles in locked or hidden categories never appear anywhere (search, Home, suggestions, history) while locked.
 - No telemetry. Nothing leaves the PC except what goes to the user's own provider and the services they
   switched on themselves (film information, subtitles).

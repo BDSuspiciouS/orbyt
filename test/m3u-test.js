@@ -177,7 +177,9 @@ const mk = (creds) => new M3u(Object.assign({ type: 'm3u' }, creds), fs.mkdtempS
   await test('epgRange for the guide grid', async () => {
     const bbc = live.find((c) => c.name === 'BBC One HD'), itv = live.find((c) => c.name === 'ITV');
     const r = await p.epgRange([bbc.id, itv.id, 999], t0 - 90 * MIN, t0 + 40 * MIN);
-    assert.deepStrictEqual(Object.keys(r).sort(), [String(bbc.id), String(itv.id)].sort());
+    // a channel the playlist does not have gets an empty list: "no guide", which is not the same as "no answer" (left out)
+    assert.deepStrictEqual(Object.keys(r).sort(), [String(bbc.id), String(itv.id), '999'].sort());
+    assert.deepStrictEqual(r[999], []);
     assert.deepStrictEqual(r[bbc.id].map((x) => x.title), ['Earlier Show', 'News & Weather', 'Show 2']);
     assert.deepStrictEqual(r[itv.id].map((x) => x.title), ['ITV Now']); // ITV Next starts after the range
   });

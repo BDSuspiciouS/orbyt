@@ -5,11 +5,12 @@ const path = require('path');
 const zlib = require('zlib');
 const crypto = require('crypto');
 const { loadXmltv } = require('./xmltv');
+const { streamOk, localOk, guideOk } = require('./safe');
 
 const TTL = 6 * 60 * 60 * 1000; // parsed playlist + guide are cached for 6 hours
 const DEFAULT_UA = 'Orbyt/1.x';
 const UNCAT = 'Uncategorised';
-const MODEL_VERSION = 1;
+const MODEL_VERSION = 2; // 2: entries the player must never open are left out (src/safe.js)
 const VOD_EXT = new Set(['mp4', 'mkv', 'avi', 'mov', 'm4v', 'wmv', 'webm', 'mpg', 'mpeg']);
 
 const int = (v) => { const n = parseInt(v, 10); return Number.isFinite(n) ? n : 0; };
@@ -112,7 +113,10 @@ function typeFromAttr(t) {
 }
 
 // Whole playlist text -> compact model that is cached as JSON.
-function parsePlaylist(text) {
+// opts.local: the playlist is a file the user opened from this PC, so its entries may be files on this PC too.
+function parsePlaylist(text, opts) {
+  const local = !!(opts && opts.local);
+  let skipped = 0;
   if (text.charCodeAt(0) === 0xfeff) text = text.slice(1);
   const len = text.length;
   const groups = new Map();
@@ -139,7 +143,8 @@ function parsePlaylist(text) {
         if (!epgUrl) {
           const h = parseExtinf(text.slice(s + 7, end)).attrs;
           const u = h['url-tvg'] || h['x-tvg-url'] || h['tvg-url'] || '';
-          epgUrl = u.split(',')[0].trim();
+          const first = u.split(',')[0].trim();
+          if (guideOk(first, local)) epgUrl = first; // never a share on another computer, or a file named by a list from the internet
         }
       } else if (text.startsWith('#EXTVLCOPT:', s)) {
         const o = text.slice(s + 11, end);
@@ -157,6 +162,9 @@ function parsePlaylist(text) {
 
     // A stream URL line.
     const url = text.slice(s, end);
+    // Only what the player may open. A line that is an option for the player, a share on another computer or one of
+    // the player's own pseudo addresses is left out of the list (src/safe.js says why).
+    if (!(streamOk(url) || (local && localOk(url)))) { skipped++; pending = null; ua = ''; rf = ''; grp = ''; continue; }
     const a = pending ? pending.attrs : {};
     const tn = (a['tvg-name'] || '').trim();
     let name = pending ? pending.name : '';
@@ -227,7 +235,7 @@ function parsePlaylist(text) {
     }
     pending = null; ua = ''; rf = ''; grp = '';
   }
-  return { v: MODEL_VERSION, epgUrl, groups: Object.fromEntries(groups), live, vod, eps };
+  return { v: MODEL_VERSION, epgUrl, skipped, groups: Object.fromEntries(groups), live, vod, eps };
 }
 
 const showKey = (s) => s.toLowerCase().replace(/\s+/g, ' ').trim();
@@ -329,7 +337,7 @@ class M3u {
     if (text.charCodeAt(0) === 0xfeff) text = text.slice(1);
     const head = text.slice(0, 4096);
     if (head.indexOf('#EXTM3U') < 0 && head.indexOf('#EXTINF') < 0) throw new Error("This doesn't look like an M3U playlist.");
-    return parsePlaylist(text);
+    return parsePlaylist(text, { local: !this.url });
   }
 
   async ensure(force) {
@@ -454,6 +462,7 @@ class M3u {
     await this.ensure(false);
     const e = this.entry(type, id);
     if (!e) throw new Error('That item is no longer in the playlist.');
+    if (!(streamOk(e.url) || (!this.url && localOk(e.url)))) throw new Error('Orbyt does not open this kind of address.');
     return e.url;
   }
 

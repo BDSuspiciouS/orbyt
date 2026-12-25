@@ -3,6 +3,7 @@
 // This module queues what to play, zaps channels, tracks progress and reports player state.
 const { spawn, execFileSync } = require('child_process');
 const net = require('net');
+const { playable } = require('./safe');
 const fs = require('fs');
 const path = require('path');
 const EventEmitter = require('events');
@@ -274,6 +275,9 @@ class Mpv extends EventEmitter {
       if (this.current() !== it) return; // zapped on while resolving
       if (!url) { this.loading = false; this.osd("Can't open this stream.", 5000); this.emit('error'); return; }
     }
+    // The last check before the player: a network stream, or a file on a drive of this PC. Orbyt's own files
+    // (a recording, marked `own` where the item is made) are let through as they are.
+    if (!(it.own ? (typeof url === 'string' && !!url && url[0] !== '-') : playable(url, true))) { this.loading = false; this.osd('Orbyt does not open this kind of address.', 5000); this.emit('error'); return; }
     const s = this.getSettings(), h = it.headers || {};
     await this.set('user-agent', h.userAgent || s.userAgent || 'libmpv');
     await this.set('referrer', h.referrer || '');

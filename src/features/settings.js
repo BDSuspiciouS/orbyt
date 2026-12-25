@@ -11,6 +11,8 @@ exports.register = (ctx) => {
   // "Lock adult categories" only changes what the lists show. Saved here, it does not stop what is playing,
   // which the route for playback settings (settings:set) would do.
   ctx.handle('settings.lockAdult', (on) => {
+    // loosening the lock takes the PIN, entered a moment ago (the Settings screen asks for it first)
+    if (!on && !ctx.pinFresh()) throw new Error('Enter your PIN to change this.');
     ctx.saveSettings({ lockAdult: !!on });
     return { lockAdult: ctx.settings.lockAdult !== false };
   });

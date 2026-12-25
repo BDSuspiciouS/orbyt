@@ -3,6 +3,7 @@
 const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
+const { guideFile } = require('./safe');
 const crypto = require('crypto');
 const { Readable } = require('stream');
 const { StringDecoder } = require('string_decoder');
@@ -95,7 +96,10 @@ async function openSource(source, getUserAgent) {
     if (!res.body) throw new Error('The TV guide is empty.');
     raw = Readable.fromWeb(res.body);
   } else {
-    const file = source.startsWith('file:') ? require('url').fileURLToPath(source) : source;
+    // A file on a drive of this PC. Never a share on another computer: opening one makes Windows send it this
+    // user's sign-in, and a playlist from the internet may not choose which files Orbyt reads.
+    const file = guideFile(source);
+    if (!file) throw new Error('Orbyt reads a TV guide from a link that starts with http, or from a file on a drive of this PC.');
     if (!fs.existsSync(file)) throw new Error("Can't find the TV guide file.");
     raw = fs.createReadStream(file, { highWaterMark: 1 << 20 });
   }

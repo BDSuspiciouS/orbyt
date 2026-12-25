@@ -3,6 +3,7 @@
 // mpv writes the stream as it arrives (--stream-record) and skips decoding the picture, so a
 // recording costs almost no CPU and keeps running when the player is closed or shows another channel.
 const { spawn } = require('child_process');
+const { playable } = require('./safe');
 const { EventEmitter } = require('events');
 const fs = require('fs');
 const path = require('path');
@@ -27,6 +28,7 @@ class Recorder extends EventEmitter {
   start(info, url, headers = {}, userAgent = '') {
     const bin = this.findBin();
     if (!bin) throw new Error('mpv was not found, so Orbyt cannot record.');
+    if (!playable(url, true)) throw new Error('Orbyt does not record this kind of address.');
     if (!info.archive) for (const r of this.active.values()) if (r.info.channelId === info.channelId && !r.info.archive) return r.info; // already recording this channel
     fs.mkdirSync(this.dir, { recursive: true });
     const start = Date.now();
@@ -37,7 +39,7 @@ class Recorder extends EventEmitter {
     const end = info.archive ? start + Math.max(60000, info.duration) : Math.max(start + 60000, info.end || start + 3 * 3600000);
     const secs = Math.ceil((end - start) / 1000);
     const args = [
-      url, '--no-config', '--idle=no', '--force-window=no', '--vo=null', '--ao=null', '--sid=no',
+      '--no-config', '--idle=no', '--force-window=no', '--vo=null', '--ao=null', '--sid=no',
       // read the stream, write it to disk, don't spend CPU on decoding the picture
       '--vd-lavc-skipframe=all', '--vd-lavc-skiploopfilter=all', '--vd-lavc-skipidct=all',
       `--stream-record=${file}`, `--length=${secs + 30}`,
@@ -48,6 +50,7 @@ class Recorder extends EventEmitter {
     ];
     if (headers.referrer) args.push(`--referrer=${headers.referrer}`);
     if (headers.cookie) args.push(`--http-header-fields=Cookie: ${headers.cookie}`);
+    args.push('--', url); // after "--" the player reads addresses only, never options
     const proc = spawn(bin, args, { windowsHide: true, stdio: 'ignore' });
     const rec = { proc, info: { ...info, id, file, start, end }, stopped: false };
     rec.timer = setTimeout(() => this.stop(id), end - start);
