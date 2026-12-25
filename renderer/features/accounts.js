@@ -20,7 +20,7 @@ async function openAccounts() {
     <div class="ac-list">${list.map((a) => {
       const m = info.get(a.id) || { at: '' };
       return `<div class="ac-row ${a.active ? 'on' : ''}" data-id="${esc(a.id)}">
-        <button class="ac-main" data-a="use" ${a.active ? 'aria-current="true" autofocus' : ''}>
+        <button class="ac-main" data-a="use" ${a.active ? 'aria-current="true"' : ''}>
           <span class="ac-i" translate="no">${initials(a.name).slice(0, 1) || 'O'}</span>
           <span class="ac-t"><b translate="no" title="${esc(a.name)}">${esc(a.name)}</b>
             <span class="ac-m"><span>${ACC_KIND[a.type] || ''}</span>${m.at ? `<span class="at" translate="no" title="${esc(m.at)}">${esc(m.at)}</span>` : ''}${ends(m, a)}</span></span>
@@ -28,6 +28,8 @@ async function openAccounts() {
         <button class="ac-b" data-a="ren" title="Rename">${ACC_ICON.edit}</button><button class="ac-b del" data-a="del" title="Remove">${I.trash}</button></div>`;
     }).join('')}
     <button class="ac-add" data-a="add"><span class="ac-i">${I.plus}</span><span>Add an account</span></button></div></div>`, { size: 'ac-card' });
+  const now = $('.ac-row.on .ac-main', card);
+  if (now) requestAnimationFrame(() => { if (card.isConnected && !$('.edit', card)) now.focus({ preventScroll: true }); }); // the account in use, not the first one
   for (const a of list) $(`.ac-row[data-id="${CSS.escape(a.id)}"]`, card).style.setProperty('--c', css3(nameTint(a.name)));
   $('.m-close', card).onclick = closeModal;
   card.onclick = async (e) => {
@@ -221,7 +223,7 @@ async function loadAll(force) {
 function drawOffline() {
   const old = $('#offline-btn'); if (old) old.remove();
   if (!S.offline) return;
-  const b = h(`<button id="offline-btn" title="You see your saved lists. Click to try your provider again.">${ACC_ICON.cloudOff}<span>Saved lists</span></button>`);
+  const b = h(`<button id="offline-btn" aria-label="Saved lists" title="You see your saved lists. Click to try your provider again.">${ACC_ICON.cloudOff}<span>Saved lists</span></button>`);
   b.onclick = () => reconnect(false);
   $('#top-extras').prepend(b);
 }

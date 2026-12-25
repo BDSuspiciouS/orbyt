@@ -191,3 +191,4 @@ body:not(:has(#shell:not(.hidden))) :is(#cmd-btn, #acct-btn, #top-extras, #now-p
 @media (prefers-reduced-motion: reduce) { body #sky, body #sky .r0 { animation: none !important; } }
 /* little height (a small window in TV mode): the picture makes room for the words */
 @media (max-height: 620px) { body { --sky-R: min(26vh, 21vw); --sky-y: 37vh; --sky-m: 68px; } body:has(#login:not(.hidden)) #sky { transform: translate(-33vw, 13vh) scale(.95); } #loading-act { margin-top: -8px; } }
+@media (max-width: 1000px) { #offline-btn { width: 30px; padding: 0; justify-content: center; } #offline-btn span { display: none; } }

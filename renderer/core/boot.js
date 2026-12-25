@@ -459,6 +459,14 @@ function leaveScreens() {
   delete document.body.dataset.view;
 }
 
+// With arrow keys or a gamepad, moving starts from the marked element. On these screens Orbyt puts the focus somewhere
+// itself (a wrong field, the account in use), so the mark goes along with it.
+document.addEventListener('focusin', (e) => {
+  if (!e.target.closest('#login, #loading, .ac-card') || navEl === e.target) return;
+  if (navEl) navEl.classList.remove('tv-focus');
+  navEl = e.target;
+});
+
 // ---------- starting ----------
 // The page was drawn in another language than the one that was chosen (after restoring a backup, or on a new profile):
 // load it again in the right one. The main process does that; the window itself is not allowed to navigate.
