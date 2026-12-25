@@ -111,6 +111,8 @@ In the main window it adds itself with the registries of `core/ui.js`:
 ```js
 addView('sport', () => Sport(), { label: 'Sport', icon: I.ball, order: 40, show: () => hasKind('live') });
 addCommand({ id: 'sport.now', title: 'Sport that is on now', keywords: 'match football live', when: () => hasKind('live'), run: () => go('sport') });
+// a command may also carry: act (the word on the Enter label), arg(text) -> { title, hint, run } when what was typed is
+// an argument for it ("sleep 30"), and off: [title, text], shown when it is typed while when() is false
 addSettings({ id: 'sport', title: 'Sport', icon: I.ball, order: 60, keywords: 'match kick-off', render(box) { } });
 addHomeRow({ id: 'sport', order: 25, build: async () => rowEl('Sport on now', tiles) });   // nothing to show: return nothing
 addGuard((what, id) => !(kid && what === 'view' && id === 'settings'));                    // refuse a screen, command or section
