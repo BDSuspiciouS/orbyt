@@ -321,8 +321,13 @@ exports.register = (ctx) => {
   //                                          while too many wrong tries are cooling off
   // ctx.pinFresh()                           the PIN was entered in the last few minutes, or there is none: ask this
   //                                          in a command that loosens a lock, after the window asked for the PIN
+  // await ctx.isSecret('live', id)           true for a channel (or 'vod' film, 'series') in a locked or hidden category,
+  //                                          and when Orbyt cannot tell in time: ask it before a name leaves the main
+  //                                          window (a Windows notification, the tray, the taskbar, a jump list)
+  // await ctx.shown('live')                  the channels (films, series) that may be named there
   // ctx.pref(key, fallback), ctx.setPrefs({ key: value })   the small choices every side shares
   // ctx.player.close()                       stops playing
+  // ctx.player.sleep(minutes), ctx.player.sleepAt()   the sleep timer (0 switches it off); the controls hear 'sleep'
   // ctx.DATA (the profile folder), ctx.readJson(file, fallback), ctx.writeJson(file, data), ctx.activeId (the account)
 };
 ```
@@ -341,6 +346,10 @@ In the window: `await orbyt.x('sport.today', opts)`. Only the main window may ca
 - The window is not trusted with secrets or with locks: it never gets the PIN hash, `settings:set` takes only
   the settings and values it knows, and whatever loosens a lock (restoring a backup, switching off "lock adult
   categories", changing the PIN) is checked in the main process with `pinFresh()` or the PIN itself.
+- A locked or hidden title is not named outside the main window either. A Windows notification, the tray menu, the
+  taskbar and a jump list are read by whoever sits at the PC: ask `ctx.isSecret(kind, id)` first and use neutral words
+  when it says true ("A programme you wanted to see"). In a test nothing is shown outside Orbyt's windows:
+  `orbyt.x('test.notes')` returns the notifications that were held back.
 - A backup file is somebody else's data: accounts are rebuilt from known fields and get an id worked out here
   (ids become parts of file names), settings come along only when Orbyt knows them, and a file never removes,
   replaces or loosens a lock.

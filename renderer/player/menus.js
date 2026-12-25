@@ -130,6 +130,8 @@ function renderSleep() {
 }
 setInterval(renderSleep, 20000);
 P.setSleep = setSleep;
+// Set from somewhere else (the command bar, a feature): the pill and the sheet follow.
+pl.on('pl:sleep', (at) => { st.sleepAt = at || 0; renderSleep(); if (st.open === 'opts') P.refresh(); P.emit('sleep', st.sleepAt); });
 
 // ----- stream info -----
 function toggleStats(force) { st.stats = force ?? !st.stats; $('#stats').classList.toggle('hidden', !st.stats); if (st.stats) renderStats(); }

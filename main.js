@@ -688,14 +688,18 @@ const plHandlers = {
     await mpv.cmd(['screenshot', 'video']);
     mpv.osd('Screenshot saved to Pictures\\Orbyt', 2500);
   },
-  sleep: (min) => {
-    clearTimeout(sleepTimer); sleepAt = 0;
-    if (min > 0) { sleepAt = Date.now() + min * 60000; sleepTimer = setTimeout(() => { sleepAt = 0; closePlayer(); }, min * 60000); }
-    return sleepAt;
-  },
+  sleep: (min) => setSleep(min),
   sleepAt: () => sleepAt,
 };
+// The sleep timer: playback stops after so many minutes (0 switches it off). The controls over the video hear every change.
 let sleepTimer = null, sleepAt = 0;
+function setSleep(min) {
+  clearTimeout(sleepTimer); sleepAt = 0;
+  min = Math.max(0, Math.min(720, +min || 0));
+  if (min > 0 && playerOpen()) { sleepAt = Date.now() + min * 60000; sleepTimer = setTimeout(() => { sleepAt = 0; closePlayer(); }, min * 60000); }
+  sendCtrl('pl:sleep', sleepAt);
+  return sleepAt;
+}
 ipcMain.handle('pl', async (e, type, arg) => {
   if (!ctrlWin || e.sender !== ctrlWin.webContents) return { ok: false, error: 'no player' };
   if (typeof type !== 'string' || !Object.hasOwn(plHandlers, type)) return { ok: false, error: 'unknown request' };
@@ -925,13 +929,7 @@ async function fireReminder(r) {
   reminded.add(activeId + ':' + r.id);
   send('reminder', r); // the window shows it: a banner in the app, or a card over a picture that fills the window
   // Outside Orbyt's own windows a channel that is locked or hidden keeps its name to itself.
-  // The lists are asked for that, and a provider can be slow: when Orbyt does not know in time, it says nothing.
-  let secret = true;
-  try {
-    const s = await Promise.race([shutOut(), new Promise((_, no) => setTimeout(() => no(new Error('slow')), 4000))]);
-    const c = s.list.find((x) => String(x.id) === String(r.channelId));
-    secret = !!c && s.chan(c);
-  } catch {}
+  const secret = await isSecret('live', r.channelId);
   if (!user) return; // signed out meanwhile
   const when = r.start > Date.now() ? 'Starts in a minute' : 'Has started';
   if (secret) notify({ kind: 'reminder', title: 'A programme you wanted to see', body: `${when}. Click to open Orbyt.`, data: { id: r.id, secret: true }, click: () => { showWindow(); } });
@@ -1282,15 +1280,25 @@ function closeMulti() {
 }
 function winId(w) { const h = w.getNativeWindowHandle(); return h.length >= 8 ? h.readBigUInt64LE(0).toString() : String(h.readUInt32LE(0)); }
 
-// What stays out of sight outside the main window (the multiview picker, a Windows notification): hidden and locked
-// categories, adult ones while that lock is on, and channels hidden one by one.
+// What stays out of sight outside the main window (the multiview picker, a Windows notification, the taskbar): hidden
+// and locked categories, adult ones while that lock is on, and channels hidden one by one. kind: live, vod or series.
 const ADULT = /(^|[^a-z0-9])(adults?|xxx|porn|erotic|for adults)(?![a-z0-9])|(^|[^0-9])(18\s?\+|\+\s?18)(?![0-9])/i;
-async function shutOut() {
-  const [cats, list] = await Promise.all([xt.categories('live'), xt.list('live')]);
-  const out = new Set([...user.hidden.live, ...user.locked.live].map(String));
-  if (settings.pinHash && settings.lockAdult) for (const c of cats) if (ADULT.test(c.name)) out.add(String(c.id));
-  const gone = new Set((user.prefs && Array.isArray(user.prefs.hiddenChannels) ? user.prefs.hiddenChannels : []).map(String));
+async function shutOut(kind = 'live') {
+  if (!['live', 'vod', 'series'].includes(kind)) throw new Error('Unknown kind.');
+  const [cats, list] = await Promise.all([xt.categories(kind), xt.list(kind)]);
+  const out = new Set([...((user.hidden || {})[kind] || []), ...((user.locked || {})[kind] || [])].map(String));
+  if (settings.pinHash && settings.lockAdult !== false) for (const c of cats) if (ADULT.test(c.name)) out.add(String(c.id));
+  const gone = new Set((kind === 'live' && user.prefs && Array.isArray(user.prefs.hiddenChannels) ? user.prefs.hiddenChannels : []).map(String));
   return { cats, list, cat: (c) => out.has(String(c.id)), chan: (c) => out.has(String(c.cat)) || gone.has(String(c.id)) };
+}
+// True for a channel, film or series that must not be named outside the main window. The lists are asked for that, and
+// a provider can be slow: when Orbyt cannot tell in time the answer is true, so nothing is said by accident.
+async function isSecret(kind, id) {
+  try {
+    const s = await Promise.race([shutOut(kind), new Promise((_, no) => setTimeout(() => no(new Error('slow')), 4000))]);
+    const x = s.list.find((y) => String(y.id) === String(id));
+    return !!x && s.chan(x);
+  } catch { return true; }
 }
 handle('play:multi', (specs) => openMulti(specs || []));
 const mvHandlers = {
@@ -1847,6 +1855,10 @@ const featureCtx = {
   hasPin: () => !!settings.pinHash,
   checkPin: (pin) => pinOk(pin),   // false when wrong; throws (with words for the user) while too many wrong tries are cooling off
   pinFresh: () => pinFresh(),      // the PIN was entered in the last few minutes, or there is none
+  // Outside the main window (a Windows notification, the tray, the taskbar) a title from a locked or hidden category is
+  // never named. isSecret(kind, id) is true for those; shown(kind) is the list without them. kind: live, vod, series.
+  isSecret: (kind, id) => isSecret(kind, id),
+  shown: async (kind) => { const s = await shutOut(kind); return s.list.filter((x) => !s.chan(x)); },
   // Small choices (see pref/setPref in renderer/core/state.js): every side reads and writes the same ones.
   pref: (key, fallback) => { const u = settings.ui || {}; return key in u ? u[key] : fallback; },
   setPrefs: (patch) => setPrefs(patch),
@@ -1880,6 +1892,8 @@ featureCtx.player = {
   shape: () => (playerOpen() ? shape : null),
   look: lookNow,
   close: () => closePlayer(),
+  sleep: (minutes) => setSleep(minutes),   // the sleep timer: stop after so many minutes, 0 is off; returns when it ends (a time) or 0
+  sleepAt: () => sleepAt,
 };
 // The stage: the page says where the picture may dock and when something lies over it (renderer/core/stage.js).
 featureCtx.handle('stage.slot', (r) => {

@@ -13,6 +13,6 @@ contextBridge.exposeInMainWorld('pl', {
     return r.data;
   },
   on: (ch, cb) => {
-    if (['pl:queue', 'pl:state', 'pl:prop', 'pl:loaded', 'pl:error', 'pl:osd', 'pl:rec', 'pl:key', 'pl:shape', 'pl:moving'].includes(ch) || /^pl:x\.[\w.-]{1,48}$/.test(ch)) ipcRenderer.on(ch, (_e, d) => cb(d));
+    if (['pl:queue', 'pl:state', 'pl:prop', 'pl:loaded', 'pl:error', 'pl:osd', 'pl:rec', 'pl:key', 'pl:shape', 'pl:moving', 'pl:sleep'].includes(ch) || /^pl:x\.[\w.-]{1,48}$/.test(ch)) ipcRenderer.on(ch, (_e, d) => cb(d));
   },
 });
