@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Orbyt: licences</title>
+<meta name="description" content="The software of others that Orbyt works with.">
+<meta name="theme-color" content="#06070b">
+<link rel="icon" type="image/png" href="assets/icon.png">
+<style>
+body { margin: 0; background: #06070b; color: #aab1c3; font: 17px/1.65 "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, Arial, sans-serif; }
+main { max-width: 720px; margin: 0 auto; padding: 56px 24px 80px; }
+h1, h2, b { color: #f2f4f9; } h1 { font-size: 38px; line-height: 1.15; letter-spacing: -.02em; margin: 28px 0 8px; } h2 { font-size: 21px; margin: 38px 0 8px; }
+a { color: #7fb0ff; } li { margin: 6px 0; } .date { color: #858da3; font-size: 15px; }
+</style>
+</head>
+<body><main>
+<a href="./">← Orbyt</a>
+<h1>Licences</h1>
+<p>Orbyt itself is not open source (see the file <code>LICENSE.txt</code> that comes with it). It works with the software below, which keeps its own licence. The full texts of the GPL and the LGPL are in the folder <code>licenses</code> of the app and here: <a href="licenses/GPL-3.0.txt">GPL 3</a>, <a href="licenses/LGPL-3.0.txt">LGPL 3</a>, <a href="licenses/LGPL-2.1.txt">LGPL 2.1</a>.</p>
+<h2>Windows</h2>
+<ul>
+<li><a href="https://github.com/mpv-player/mpv"><b>mpv</b> media player (<code>resources/mpv/</code>), a separate program that Orbyt starts</a>: GPL-2.0-or-later</li>
+<li><a href="https://github.com/shinchiro/mpv-winbuild-cmake">mpv Windows build (shinchiro), with FFmpeg, libplacebo and other libraries inside</a>: GPL</li>
+<li><a href="https://github.com/electron/electron">Electron</a>: MIT</li>
+<li><a href="https://chromium.googlesource.com/chromium/src">Chromium (inside Electron)</a>: BSD-3-Clause and others</li>
+<li><a href="https://github.com/Koromix/koffi">koffi</a>: MIT</li>
+<li><a href="https://github.com/electron-userland/electron-builder">electron-updater</a>: MIT</li>
+</ul>
+<h2>Mac</h2>
+<p>The libraries are separate files in the app (<code>Contents/Resources/mac</code>), built without the GPL parts of mpv and FFmpeg. The clipboard, media keys and menu bar of mpv are left out; nothing else was changed.</p>
+<ul>
+<li><a href="https://github.com/mpv-player/mpv">mpv 0.42.0 (libmpv)</a>: LGPL-2.1-or-later</li>
+<li><a href="https://github.com/FFmpeg/FFmpeg">FFmpeg 8.1.4</a>: LGPL-3.0-or-later</li>
+<li><a href="https://github.com/haasn/libplacebo">libplacebo 7.387.0</a>: LGPL-2.1-or-later</li>
+<li><a href="https://github.com/fribidi/fribidi">FriBidi 1.0.18</a>: LGPL-2.1-or-later</li>
+<li><a href="https://github.com/libass/libass">libass 0.17.5</a>: ISC</li>
+<li><a href="https://github.com/harfbuzz/harfbuzz">HarfBuzz 15.2.0</a>: MIT</li>
+<li><a href="https://github.com/freetype/freetype">FreeType 2.15.0</a>: FreeType License. Portions of this software are copyright © The FreeType Project (www.freetype.org). All rights reserved.</li>
+<li><a href="https://github.com/videolan/dav1d">dav1d 1.6.0</a>: BSD-2-Clause</li>
+<li><a href="https://github.com/openssl/openssl">OpenSSL 3.6.5</a>: Apache-2.0</li>
+<li>Electron, Chromium, electron-updater: as for Windows</li>
+</ul>
+<h2>Android TV</h2>
+<ul>
+<li><a href="https://github.com/FFmpeg/FFmpeg">FFmpeg 6.1.7, sound decoders only (<code>libffmpegJNI.so</code>)</a>: LGPL-2.1-or-later</li>
+<li><a href="https://github.com/androidx">AndroidX, Jetpack Compose, Media3 (ExoPlayer) and its FFmpeg extension</a>: Apache-2.0</li>
+<li><a href="https://github.com/square/okhttp">OkHttp, Okio</a>: Apache-2.0</li>
+<li><a href="https://github.com/coil-kt/coil">Coil</a>: Apache-2.0</li>
+<li><a href="https://github.com/JetBrains/kotlin">Kotlin, kotlinx.coroutines</a>: Apache-2.0</li>
+</ul>
+<h2>Source code</h2>
+<p>The exact versions and the scripts that build the libraries under the LGPL are at <a href="https://github.com/BDSuspiciouS/orbyt/tree/main/libraries">https://github.com/BDSuspiciouS/orbyt/tree/main/libraries</a>. You can build them with your own changes and put them in place of the ones in the app. The mpv version in each Windows release is listed in the notes of that release. For three years after a release you can ask for a copy of the source of the GPL and LGPL parts in it, at <a href="https://github.com/BDSuspiciouS/orbyt/issues">https://github.com/BDSuspiciouS/orbyt/issues</a>.</p>
+<h2>Information about films and series</h2>
+<p>Film and series details come from TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB. Some series details come from TVmaze (<a href="https://www.tvmaze.com">https://www.tvmaze.com</a>), CC BY-SA. </p>
+</main></body>
+</html>
