@@ -12,7 +12,7 @@
 
 <p align="center">
   <b>Your IPTV subscription, finally beautiful.</b> Orbyt turns your Xtream Codes login, M3U playlist or MAC portal into<br>
-  an app that feels like a real streaming service. No ads, no account, no tracking.
+  an app that feels like a real streaming service. Free for 7 days, then $15 once. No ads, no tracking.
 </p>
 
 <p align="center">
@@ -166,7 +166,7 @@ Windows 10 or 11, 64-bit. Everything Orbyt needs, mpv included, comes in the ins
 
 ## Support Orbyt
 
-Orbyt has no ads and collects nothing about you. It's made by one person, in spare time. If it makes your evenings better, a sponsorship keeps it going: more features, more testing on different hardware, faster fixes.
+Orbyt has no ads and collects nothing about you. It's made by one person, in spare time. You can try everything for 7 days; after that, $15 in total sponsored on GitHub unlocks Orbyt on Windows and Android TV. Sign in to Orbyt with the same GitHub account and it is done. If you used Orbyt before this started, it stays free on that device.
 
 <p>
   <a href="https://github.com/sponsors/BDSuspiciouS"><img alt="Sponsor on GitHub" src="https://img.shields.io/badge/Sponsor%20on%20GitHub-%E2%9D%A4-ff5f9e?style=for-the-badge"></a>
