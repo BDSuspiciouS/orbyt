@@ -1,9 +1,9 @@
 {
-  "code": 13,
-  "version": "1.0.0",
-  "url": "https://github.com/BDSuspiciouS/orbyt/releases/download/tv-v1.0.0/Orbyt-TV.apk",
-  "sha256": "5d1f87b62589c6db0d83980983d597edce448bb653ef8af9569121de426d91a0",
-  "size": 8791414,
-  "en": "New channels, films and series now come in by themselves, and playing goes on after a hiccup.",
-  "nl": "Nieuwe zenders, films en series komen nu vanzelf binnen, en afspelen gaat verder na een storing."
+  "code": 14,
+  "version": "1.1.0",
+  "url": "https://github.com/BDSuspiciouS/orbyt/releases/download/tv-v1.1.0/Orbyt-TV.apk",
+  "sha256": "7cd26755ca92329a0052cc8d858b4bcd099a5767ddbd7d3b28184f72623db139",
+  "size": 9534425,
+  "en": "New sound decoders for Dolby and DTS, and a licence of its own. Everything is still free to use.",
+  "nl": "Nieuwe geluidsonderdelen voor Dolby en DTS, en een eigen licentie. Alles is nog steeds gratis te gebruiken."
 }
