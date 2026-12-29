@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Orbyt 2.0: the IPTV player that feels like a streaming app</title>
+<meta name="description" content="Orbyt is an IPTV player for Windows. Xtream Codes, M3U playlists and MAC portals: live TV, a TV guide with catch-up, movies and series, a command bar, and playback that repairs itself.">
+<meta name="theme-color" content="#06070b">
+<meta property="og:title" content="Orbyt 2.0: the IPTV player that feels like a streaming app">
+<meta property="og:description" content="Live TV with a guide and catch-up, movies and series, a command bar, sport, and playback that repairs itself. For Windows.">
+<meta property="og:image" content="https://bdsuspicious.github.io/orbyt/images/social.png">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" href="assets/icon.png">
+<style>
+:root {
+  --bg: #06070b; --ink: #f2f4f9; --ink2: #aab1c3; --ink3: #6d7489;
+  --glass: rgba(255,255,255,.045); --glass2: rgba(255,255,255,.08); --line: rgba(255,255,255,.09); --line2: rgba(255,255,255,.16);
+  --a1: #8b7bff; --a2: #4f8bff; --a3: #2fd6f0; --pink: #ff5f9e;
+  --r: 22px; --max: 1180px;
+  --sans: "Segoe UI Variable Display", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+}
+* { box-sizing: border-box; margin: 0; }
+html { scroll-behavior: smooth; }
+body { background: var(--bg); color: var(--ink); font: 17px/1.6 var(--sans); -webkit-font-smoothing: antialiased; overflow-x: hidden; }
+a { color: inherit; text-decoration: none; }
+img { display: block; max-width: 100%; height: auto; }
+.wrap { width: min(var(--max), calc(100% - 48px)); margin-inline: auto; }
+
+/* the light behind everything */
+.aurora { position: fixed; inset: 0; z-index: -1; pointer-events: none; overflow: hidden; }
+.aurora i { position: absolute; border-radius: 50%; filter: blur(110px); opacity: .5; }
+.aurora i:nth-child(1) { width: 720px; height: 720px; left: -180px; top: -260px; background: #4b3bd6; }
+.aurora i:nth-child(2) { width: 640px; height: 640px; right: -200px; top: -120px; background: #0f6f8f; opacity: .42; }
+.aurora i:nth-child(3) { width: 560px; height: 560px; left: 38%; top: 420px; background: #7a2466; opacity: .26; }
+
+/* top bar */
+header { position: sticky; top: 0; z-index: 20; backdrop-filter: blur(18px) saturate(1.4); background: rgba(6,7,11,.6); border-bottom: 1px solid var(--line); }
+.bar { display: flex; align-items: center; gap: 28px; height: 64px; }
+.brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 18px; letter-spacing: -.01em; }
+.brand img { width: 28px; height: 28px; border-radius: 8px; }
+nav { display: flex; gap: 26px; margin-left: auto; font-size: 15px; color: var(--ink2); }
+nav a:hover { color: var(--ink); }
+.btn { display: inline-flex; align-items: center; gap: 10px; height: 48px; padding: 0 22px; border-radius: 999px; font-weight: 650; font-size: 16px; border: 1px solid var(--line2); background: var(--glass2); transition: transform .18s, background .18s, box-shadow .18s; }
+.btn:hover { transform: translateY(-1px); background: rgba(255,255,255,.13); }
+.btn.primary { background: #fff; color: #0a0b10; border-color: #fff; box-shadow: 0 10px 40px rgba(139,123,255,.35); }
+.btn.primary:hover { box-shadow: 0 14px 52px rgba(139,123,255,.55); }
+.btn.small { height: 38px; padding: 0 16px; font-size: 14px; }
+.btn svg { width: 18px; height: 18px; }
+
+/* hero */
+.hero { padding: 92px 0 40px; text-align: center; }
+.pill { display: inline-flex; align-items: center; gap: 8px; padding: 6px 14px; border-radius: 999px; border: 1px solid var(--line2); background: var(--glass); font-size: 13.5px; color: var(--ink2); }
+.pill b { color: var(--ink); font-weight: 650; white-space: nowrap; }
+.pill::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--a3); box-shadow: 0 0 12px var(--a3); }
+h1 { font-size: clamp(42px, 7.2vw, 88px); line-height: 1.02; letter-spacing: -.035em; font-weight: 750; margin: 26px auto 22px; max-width: 14ch; }
+h1 em { font-style: normal; background: linear-gradient(100deg, #b9afff, #7fb2ff 45%, #6fe9ff); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.lead { font-size: clamp(17px, 1.9vw, 21px); color: var(--ink2); max-width: 60ch; margin: 0 auto 34px; }
+.cta { display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; }
+.note { margin-top: 18px; font-size: 14px; color: var(--ink3); }
+.shot { position: relative; margin: 64px auto 0; border-radius: var(--r); border: 1px solid var(--line2); overflow: hidden; background: #0b0d14; box-shadow: 0 50px 140px rgba(0,0,0,.7), 0 0 0 1px rgba(255,255,255,.03), 0 0 160px rgba(110,90,255,.22); }
+.shot img { width: 100%; }
+
+/* sections */
+section { padding: 104px 0 0; }
+.eyebrow { font-size: 13px; letter-spacing: .16em; text-transform: uppercase; color: var(--a3); font-weight: 650; }
+h2 { font-size: clamp(30px, 4.2vw, 52px); line-height: 1.08; letter-spacing: -.028em; font-weight: 720; margin: 12px 0 16px; max-width: 20ch; }
+.sub { color: var(--ink2); max-width: 62ch; font-size: 18px; }
+.center { text-align: center; }
+.center h2, .center .sub { margin-inline: auto; }
+
+/* feature rows */
+.row { display: grid; grid-template-columns: 1fr 1.35fr; gap: 56px; align-items: center; margin-top: 72px; }
+.row.flip { grid-template-columns: 1.35fr 1fr; }
+.row.flip .text { order: 2; }
+.row h3 { font-size: clamp(24px, 2.6vw, 32px); letter-spacing: -.02em; line-height: 1.15; margin-bottom: 14px; font-weight: 700; }
+.row p { color: var(--ink2); }
+.row ul { list-style: none; padding: 0; margin-top: 18px; display: grid; gap: 10px; color: var(--ink2); font-size: 16px; }
+.row li { padding-left: 26px; position: relative; }
+.row li::before { content: ""; position: absolute; left: 4px; top: .62em; width: 8px; height: 8px; border-radius: 50%; background: linear-gradient(135deg, var(--a1), var(--a3)); }
+.row .shot { margin: 0; box-shadow: 0 30px 90px rgba(0,0,0,.6), 0 0 110px rgba(79,139,255,.14); }
+kbd { font: 600 13px/1 var(--sans); padding: 5px 8px; border-radius: 7px; border: 1px solid var(--line2); background: var(--glass2); color: var(--ink); }
+
+/* cards */
+.grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; margin-top: 52px; }
+.card { padding: 28px; border-radius: var(--r); background: var(--glass); border: 1px solid var(--line); transition: border-color .2s, transform .2s, background .2s; }
+.card:hover { border-color: var(--line2); background: var(--glass2); transform: translateY(-3px); }
+.card .ic { width: 44px; height: 44px; border-radius: 13px; display: grid; place-items: center; margin-bottom: 18px; background: linear-gradient(135deg, rgba(139,123,255,.28), rgba(47,214,240,.18)); border: 1px solid var(--line2); }
+.card .ic svg { width: 22px; height: 22px; stroke: #fff; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.card h4 { font-size: 19px; letter-spacing: -.01em; margin-bottom: 8px; }
+.card p { color: var(--ink2); font-size: 15.5px; }
+.two { grid-template-columns: repeat(2, 1fr); }
+.two .card { padding: 0; overflow: hidden; }
+.two .card div { padding: 26px 28px 30px; }
+.two .card img { width: 100%; border-bottom: 1px solid var(--line); }
+
+/* sources */
+.srcs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; margin-top: 44px; }
+.src { padding: 26px 28px; border-radius: var(--r); border: 1px solid var(--line); background: var(--glass); }
+.src b { display: block; font-size: 20px; letter-spacing: -.01em; margin-bottom: 6px; }
+.src span { color: var(--ink2); font-size: 15.5px; }
+.fine { margin-top: 22px; color: var(--ink3); font-size: 14.5px; text-align: center; }
+
+/* sponsor, faq, download */
+.panel { margin-top: 104px; padding: 56px; border-radius: 30px; border: 1px solid var(--line2); background: linear-gradient(135deg, rgba(255,95,158,.14), rgba(139,123,255,.12) 55%, rgba(47,214,240,.1)); display: grid; grid-template-columns: 1.4fr auto; gap: 40px; align-items: center; }
+.panel h2 { margin-top: 0; }
+.panel p { color: var(--ink2); max-width: 56ch; }
+details { border-bottom: 1px solid var(--line); padding: 20px 0; }
+summary { cursor: pointer; font-weight: 650; font-size: 18px; list-style: none; display: flex; justify-content: space-between; gap: 20px; }
+summary::after { content: "+"; color: var(--ink3); font-weight: 400; font-size: 24px; line-height: 1; }
+details[open] summary::after { content: "\2212"; }
+details p { color: var(--ink2); margin-top: 12px; max-width: 70ch; }
+.faq { max-width: 820px; margin: 40px auto 0; }
+.get { text-align: center; padding: 120px 0 110px; }
+.get h2 { margin-inline: auto; max-width: 16ch; }
+footer { border-top: 1px solid var(--line); padding: 34px 0 46px; color: var(--ink3); font-size: 14.5px; }
+footer .wrap { display: flex; gap: 24px; flex-wrap: wrap; justify-content: space-between; }
+footer a:hover { color: var(--ink); }
+
+.rv { opacity: 0; transform: translateY(22px); transition: opacity .7s ease, transform .7s cubic-bezier(.2,.7,.2,1); }
+.rv.in { opacity: 1; transform: none; }
+@media (prefers-reduced-motion: reduce) { .rv { opacity: 1; transform: none; transition: none; } html { scroll-behavior: auto; } }
+@media (max-width: 900px) {
+  nav { display: none; } .bar .btn { margin-left: auto; }
+  .row, .row.flip { grid-template-columns: 1fr; gap: 28px; margin-top: 56px; } .row.flip .text { order: 0; }
+  .grid, .srcs, .two { grid-template-columns: 1fr; }
+  .panel { grid-template-columns: 1fr; padding: 34px; }
+  section { padding-top: 80px; } .hero { padding-top: 60px; }
+}
+</style>
+</head>
+<body>
+<div class="aurora" aria-hidden="true"><i></i><i></i><i></i></div>
+
+<header>
+  <div class="wrap bar">
+    <a class="brand" href="#top"><img src="assets/icon.png" alt="">Orbyt</a>
+    <nav>
+      <a href="#new">New in 2.0</a>
+      <a href="#watch">Watching</a>
+      <a href="#sources">Works with</a>
+      <a href="tv.html">Android TV</a>
+      <a href="#faq">Questions</a>
+      <a href="https://github.com/BDSuspiciouS/orbyt">GitHub</a>
+    </nav>
+    <a class="btn small primary" href="https://github.com/BDSuspiciouS/orbyt/releases/latest">Download</a>
+  </div>
+</header>
+
+<main id="top">
+<div class="wrap hero">
+  <span class="pill"><b>Orbyt 2.0</b> is here: a new look, a new player, a command bar</span>
+  <h1>Your IPTV, <em>finally beautiful.</em></h1>
+  <p class="lead">Orbyt turns your Xtream Codes login, M3U playlist or MAC portal into an app that feels like a real streaming service. No ads, no account, no tracking.</p>
+  <div class="cta">
+    <a class="btn primary" href="https://github.com/BDSuspiciouS/orbyt/releases/latest"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 20h14"/></svg>Download for Windows</a>
+    <a class="btn" href="tv.html">Get it for Android TV</a>
+  </div>
+  <p class="note">Windows 10 and 11 · 64-bit · updates itself</p>
+  <div class="shot rv"><img src="assets/screens/home.jpg" width="1480" height="900" alt="The Home screen of Orbyt: what is on now, with the live picture playing in the page"></div>
+</div>
+
+<section id="new"><div class="wrap">
+  <div class="center rv">
+    <div class="eyebrow">New in 2.0</div>
+    <h2>A new app on the same engine.</h2>
+    <p class="sub">Every screen was redesigned, the player never stops, and Orbyt now does the work you used to do yourself.</p>
+  </div>
+
+  <div class="row rv">
+    <div class="text">
+      <h3>One field for everything.</h3>
+      <p>Press <kbd>Ctrl</kbd> <kbd>K</kbd> and type what you want. Orbyt searches channels, films, series and the whole TV guide, and it understands plain questions.</p>
+      <ul>
+        <li><b>sport tonight</b> lists what your sports channels show this evening</li>
+        <li><b>movies above 8</b> filters your library by rating</li>
+        <li><b>sleep 30</b> stops playing in half an hour</li>
+      </ul>
+    </div>
+    <div class="shot"><img src="assets/screens/palette.jpg" width="1480" height="900" loading="lazy" alt="The command bar with results for the word harbor: a best match, films and series"></div>
+  </div>
+
+  <div class="row flip rv">
+    <div class="text">
+      <h3>Browse while you watch.</h3>
+      <p>Press down during live TV and your channels slide over the picture, with what is on now and what comes next. Nothing changes until you choose.</p>
+      <ul>
+        <li>Walk forward in time to set a reminder or a recording</li>
+        <li>Walk back on channels with catch-up</li>
+        <li>Leave the full picture and live TV keeps playing, in the page, in a corner or floating above your other programs</li>
+      </ul>
+    </div>
+    <div class="shot"><img src="assets/screens/surf.jpg" width="1480" height="900" loading="lazy" alt="Channels sliding over the live picture, with the programmes of the chosen channel"></div>
+  </div>
+
+  <div class="row rv">
+    <div class="text">
+      <h3>Never miss the kick-off.</h3>
+      <p>The Sport screen reads your TV guide for matches: what is live, what starts soon, grouped by sport. The same match on several channels is shown once, with the best version first.</p>
+      <ul>
+        <li>Follow a team or a competition and get a reminder at kick-off</li>
+        <li>Watch up to four matches at once</li>
+      </ul>
+    </div>
+    <div class="shot"><img src="assets/screens/sport.jpg" width="1480" height="900" loading="lazy" alt="The Sport screen with a live match on top and the matches that start soon"></div>
+  </div>
+
+  <div class="grid rv">
+    <div class="card"><div class="ic"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.6-5.9M20 4v5h-5"/></svg></div><h4>Playback that repairs itself</h4><p>When a stream stops, Orbyt tries again, switches to another version of the channel, and tells you in plain words what is wrong.</p></div>
+    <div class="card"><div class="ic"><svg viewBox="0 0 24 24"><path d="M13 3 5 13h6l-1 8 8-10h-6z"/></svg></div><h4>Opens at once</h4><p>Your lists are there the moment Orbyt starts. Fresh ones are fetched behind what you are looking at.</p></div>
+    <div class="card"><div class="ic"><svg viewBox="0 0 24 24"><path d="M4 12h3l2-6 4 12 2-6h5"/></svg></div><h4>What did they say?</h4><p>One key, <kbd>W</kbd>: ten seconds back with clear voices and subtitles on. Then everything returns to how it was.</p></div>
+  </div>
+</div></section>
+
+<section id="watch"><div class="wrap">
+  <div class="center rv">
+    <div class="eyebrow">Watching</div>
+    <h2>See what's on. Watch what you missed.</h2>
+    <p class="sub">Live TV, a real guide, catch-up, recordings, and your films and series laid out like a streaming service.</p>
+  </div>
+
+  <div class="row flip rv">
+    <div class="text">
+      <h3>A guide that keeps up.</h3>
+      <p>Every channel on one timeline, with a live line for now. Jump to tonight or tomorrow, find a programme, set a reminder or record it.</p>
+      <ul>
+        <li>Catch-up: start a programme from the beginning, or watch one from earlier</li>
+        <li>Recordings with a schedule, and a Recordings screen to watch them back</li>
+        <li>Your own XMLTV guide on top of the provider's</li>
+      </ul>
+    </div>
+    <div class="shot"><img src="assets/screens/guide.jpg" width="1480" height="900" loading="lazy" alt="The TV guide: channels on a timeline with a line for the current time"></div>
+  </div>
+
+  <div class="grid two rv">
+    <div class="card"><img src="assets/screens/live.jpg" width="1480" height="900" loading="lazy" alt="Live TV: categories, channels with what is on, and the picture playing beside the list"><div><h4>Live TV, tidy</h4><p>Clean channel names, one row per channel with its qualities merged, your own lists, and the picture playing beside the list while you look around.</p></div></div>
+    <div class="card"><img src="assets/screens/movie.jpg" width="1480" height="900" loading="lazy" alt="A film page with its story, cast and similar films"><div><h4>Films and series, with everything around them</h4><p>Posters, stories, cast, seasons and episodes, where you left off, and more like this.</p></div></div>
+    <div class="card"><img src="assets/screens/modes.jpg" width="1480" height="900" loading="lazy" alt="The options sheet over the video: picture modes, sharpening and sound modes"><div><h4>Picture and sound, your way</h4><p>Cinema, Sport and Vivid for the picture. Night, Clear voices and Headphones for the sound, an even volume across channels, and subtitles in your size and colour.</p></div></div>
+    <div class="card"><img src="assets/screens/movies.jpg" width="1480" height="900" loading="lazy" alt="The Movies screen with a featured film and rows of posters"><div><h4>A library worth browsing</h4><p>Just added, by genre, by rating. Fifty thousand titles scroll as smoothly as fifty.</p></div></div>
+  </div>
+</div></section>
+
+<section id="sources"><div class="wrap">
+  <div class="center rv">
+    <div class="eyebrow">Works with</div>
+    <h2>One app for every kind of IPTV subscription.</h2>
+    <p class="sub">Paste a link and Orbyt recognises what it is. Add as many accounts as you like and switch between them.</p>
+  </div>
+  <div class="srcs rv">
+    <div class="src"><b>Xtream Codes</b><span>Server, user name and password. Live, films, series, guide and catch-up.</span></div>
+    <div class="src"><b>M3U playlist</b><span>A link or a file, with an XMLTV guide when the playlist names one.</span></div>
+    <div class="src"><b>MAC portal</b><span>A Stalker or Ministra portal address and the MAC address of your box.</span></div>
+  </div>
+  <p class="fine">Orbyt is a player. It comes with no channels, films or subscriptions: you bring your own.</p>
+
+  <div class="grid rv">
+    <div class="card"><div class="ic"><svg viewBox="0 0 24 24"><path d="M5 5v14l14-7z"/></svg></div><h4>Playback that doesn't stutter</h4><p>mpv runs inside the app, with hardware decoding. The engine many people call the best video player there is.</p></div>
+    <div class="card"><div class="ic"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="12" rx="2"/><path d="M8 21h8"/></svg></div><h4>Made for the couch</h4><p>TV mode with large type, full control with a keyboard, a remote or a game controller, and your phone as a remote.</p></div>
+    <div class="card"><div class="ic"><svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></div><h4>Private by design</h4><p>No account with Orbyt, no ads, no tracking. A PIN locks categories you choose, and your logins stay encrypted on your PC.</p></div>
+  </div>
+</div></section>
+
+<section id="tv"><div class="wrap">
+  <div class="row flip rv" style="margin-top:0">
+    <div class="text">
+      <div class="eyebrow">New</div>
+      <h3 style="margin-top:12px">Now on your TV as well.</h3>
+      <p>Orbyt for Android TV and Google TV is made for the remote: a full guide, pause and rewind, recording, and profiles with one for the kids.</p>
+      <a class="btn" href="tv.html" style="margin-top:22px">Orbyt for Android TV</a>
+    </div>
+    <div class="shot"><img src="assets/screens/tv-home.jpg" width="1480" height="833" loading="lazy" alt="Orbyt on a TV"></div>
+  </div>
+</div></section>
+
+<div class="wrap"><div class="panel rv">
+  <div>
+    <div class="eyebrow" style="color:var(--pink)">Support</div>
+    <h2>Like Orbyt? Support the work.</h2>
+    <p>No ads and no data for sale. If Orbyt made your evenings better, a sponsorship pays for the time it takes to build it.</p>
+  </div>
+  <a class="btn primary" href="https://github.com/sponsors/BDSuspiciouS">Sponsor on GitHub</a>
+</div></div>
+
+<section id="faq"><div class="wrap">
+  <div class="center rv"><div class="eyebrow">Questions</div><h2>Good to know.</h2></div>
+  <div class="faq rv">
+    <details><summary>Does Orbyt come with channels?</summary><p>No. Orbyt is a player. You sign in with the details of an IPTV subscription or playlist you already have.</p></details>
+    <details><summary>What does it cost?</summary><p>The versions you can download now are free, without ads. A paid version may follow; what you have installed keeps working.</p></details>
+    <details><summary>Windows says the installer is unknown. Is that normal?</summary><p>Yes. Windows warns about every new program that is not code-signed; it means Windows does not know the file yet, not that something was found in it. Choose "More info", then "Run anyway". If that button is missing, the PC does not allow unknown programs, which is common on a PC from work or school. Only download Orbyt from this page or from GitHub.</p></details>
+    <details><summary>Is there a version for my TV?</summary><p>Yes, for Android TV and Google TV: see <a href="tv.html" style="text-decoration:underline">Orbyt for Android TV</a>.</p></details>
+    <details><summary>Where are my logins kept?</summary><p>On your own PC, encrypted with Windows. Orbyt has no server and nothing is sent anywhere except to your own provider.</p></details>
+    <details><summary>How do I update?</summary><p>Orbyt checks for a new version by itself and offers to install it. You can also download the latest installer and run it over the old one.</p></details>
+    <details><summary>Something does not work. Where do I report it?</summary><p>Open an issue on <a href="https://github.com/BDSuspiciouS/orbyt/issues" style="text-decoration:underline">GitHub</a> and say what you did and what happened. Never post your login.</p></details>
+  </div>
+</div></section>
+
+<div class="wrap get rv">
+  <div class="eyebrow">Ready when you are</div>
+  <h2>Make tonight's TV beautiful.</h2>
+  <div class="cta" style="margin-top:28px">
+    <a class="btn primary" href="https://github.com/BDSuspiciouS/orbyt/releases/latest">Download for Windows</a>
+    <a class="btn" href="https://github.com/BDSuspiciouS/orbyt/releases">All versions</a>
+  </div>
+  <p class="note">Windows 10 and 11, 64-bit</p>
+</div>
+</main>
+
+<footer><div class="wrap">
+  <span>Orbyt · built on <a href="https://mpv.io" style="text-decoration:underline">mpv</a></span>
+  <span><a href="https://github.com/BDSuspiciouS/orbyt">GitHub</a> · <a href="https://github.com/BDSuspiciouS/orbyt/releases">Releases</a> · <a href="privacy.html">Privacy</a> · <a href="https://github.com/sponsors/BDSuspiciouS">Sponsor</a></span>
+</div></footer>
+
+<script>
+const io = new IntersectionObserver((es) => { for (const e of es) if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } }, { threshold: .12 });
+document.querySelectorAll('.rv').forEach((el) => io.observe(el));
+</script>
+</body>
+</html>
