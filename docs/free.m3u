@@ -1,0 +1,18 @@
+#EXTM3U
+# Open movies by the Blender Foundation, free under Creative Commons. Credits and licences: https://bdsuspicious.github.io/orbyt/licenses.html
+#EXTINF:-1 tvg-logo="https://bdsuspicious.github.io/orbyt/free/bunny.jpg" group-title="Movies",Big Buck Bunny (2008)
+https://archive.org/download/BigBuckBunny_124/Content/big_buck_bunny_720p_surround.mp4
+#EXTINF:-1 tvg-logo="https://bdsuspicious.github.io/orbyt/free/sintel.jpg" group-title="Movies",Sintel (2010)
+https://archive.org/download/Sintel/sintel-2048-stereo.mp4
+#EXTINF:-1 tvg-logo="https://bdsuspicious.github.io/orbyt/free/steel.jpg" group-title="Movies",Tears of Steel (2012)
+https://archive.org/download/Tears-of-Steel/tears_of_steel_720p.mkv
+#EXTINF:-1 tvg-logo="https://bdsuspicious.github.io/orbyt/free/cosmos.jpg" group-title="Movies",Cosmos Laundromat (2015)
+https://archive.org/download/CosmosLaundromatFirstCycle/Cosmos%20Laundromat%20-%20First%20Cycle%20%281080p%29.mp4
+#EXTINF:-1 tvg-logo="https://bdsuspicious.github.io/orbyt/free/fright.jpg" group-title="Movies",Sprite Fright (2021)
+https://archive.org/download/sprite-fright/Sprite%20Fright%20-%20Open%20Movie%20by%20Blender%20Studio-804p.mp4
+#EXTINF:-1 tvg-logo="https://bdsuspicious.github.io/orbyt/free/llama1.jpg" group-title="Short films",Caminandes 1: Llama Drama (2013)
+https://archive.org/download/Caminandes1LlamaDrama/01_llama_drama_1080p.mp4
+#EXTINF:-1 tvg-logo="https://bdsuspicious.github.io/orbyt/free/llama2.jpg" group-title="Short films",Caminandes 2: Gran Dillama (2013)
+https://archive.org/download/Caminandes2GranDillama/02_gran_dillama_1080p.mp4
+#EXTINF:-1 tvg-logo="https://bdsuspicious.github.io/orbyt/free/llama3.jpg" group-title="Short films",Caminandes 3: Llamigos (2016)
+https://archive.org/download/CaminandesLlamigos/Caminandes_%20Llamigos-1080p.mp4
